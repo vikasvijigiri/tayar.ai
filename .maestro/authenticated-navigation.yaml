@@ -21,6 +21,7 @@ tags:
 - assertVisible: "Practice with purpose."
 - takeScreenshot: 03-practice
 - tapOn: "Restart set"
+- tapOn: "Start a new test / restart set"
 - takeScreenshot: 04-practice-restarted
 - tapOn: "^Progress$"
 - assertVisible: "Look how far"
@@ -39,9 +40,20 @@ tags:
 - assertVisible: "Learning services."
 - takeScreenshot: 09-services
 - tapOn: "Test all public endpoints"
+- assertVisible: "ONLINE"
+- tapOn: "Test endpoint"
+- assertVisible: "ONLINE"
 - takeScreenshot: 10-services-results
 - tapOn: "Back to practice"
 - assertVisible: "Practice with purpose."
+- tapOn: "^Progress$"
+- assertVisible: "Look how far"
+- tapOn: "Practice again"
+- assertVisible: "Practice with purpose."
+- tapOn: "Open profile and settings"
+- assertVisible: "Learning services."
+- tapOn: "Open analytics"
+- assertVisible: "Look how far"
 - tapOn: "Open profile and settings"
 - assertVisible: "Learning services."
 - tapOn: "Sign out securely"
