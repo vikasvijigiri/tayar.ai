@@ -86,7 +86,7 @@ For a strict no-spend setup, keep Codespaces spending disabled or set the Codesp
 
 ## Mobile QA
 
-The mobile QA architecture is documented in [mobile/QA.md](mobile/QA.md). Maestro YAML flows live in [.maestro/](.maestro/). The Mobile E2E workflow builds a debug APK and runs Maestro smoke and input-validation flows on a GitHub-hosted Pixel 7 Pro / Android 15 emulator. A separate manual-only workflow runs the same smoke flows on a physical Android handset attached to a private self-hosted runner labelled self-hosted, linux and android-device. Authenticated navigation additionally requires TEST_PHONE and TEST_OTP secrets backed by a dedicated non-production Supabase test project.
+The mobile QA architecture is documented in [mobile/QA.md](mobile/QA.md). Maestro YAML flows live in [.maestro/](.maestro/). The Mobile E2E workflow builds a normal auth-validation APK and a separate offline QA-demo APK, then runs Maestro on a GitHub-hosted Pixel 2 / Android 15 emulator. The QA-demo journey exercises the learner screens and non-destructive controls using local fixtures; it makes no live API calls and writes no database records. Authenticated navigation on the normal APK additionally requires TEST_PHONE and TEST_OTP secrets backed by a dedicated non-production Supabase test project. A separate manual-only workflow runs smoke flows on a physical Android handset attached to a private self-hosted runner labelled self-hosted, linux and android-device.
 
 The checked-in UI flows cover app launch, malformed-phone validation and authenticated navigation. They do not replace backend tests for grading, RLS, idempotency, token refresh or AI provider failure handling. See mobile/QA.md for the full scenario matrix and known gaps.
 
