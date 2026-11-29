@@ -49,22 +49,57 @@ tags:
 - takeScreenshot: 10-new-test
 - tapOn:
     id: "practice.open-analytics"
+- scrollUntilVisible:
+    element:
+      text: "Topic performance"
+    direction: DOWN
+    timeout: 10000
 - assertVisible: "Topic performance"
 - takeScreenshot: 11-progress-from-practice
+- scrollUntilVisible:
+    element:
+      id: "progress.open-revision"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "progress.open-revision"
+- scrollUntilVisible:
+    element:
+      text: "Revision routine"
+    direction: DOWN
+    timeout: 10000
 - assertVisible: "Revision routine"
 - takeScreenshot: 12-revision-plan
 - tapOn:
     id: "revision.start-practice"
 - assertVisible: "Practice with purpose."
 - takeScreenshot: 13-revision-practice
+- scrollUntilVisible:
+    element:
+      id: "practice.open-revision"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "practice.open-revision"
+- scrollUntilVisible:
+    element:
+      text: "Revision routine"
+    direction: DOWN
+    timeout: 10000
 - assertVisible: "Revision routine"
 - tapOn:
     id: "revision.open-analytics"
+- scrollUntilVisible:
+    element:
+      text: "Topic performance"
+    direction: DOWN
+    timeout: 10000
 - assertVisible: "Topic performance"
+- scrollUntilVisible:
+    element:
+      id: "progress.practice-again"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "progress.practice-again"
 - assertVisible: "Practice with purpose."
@@ -83,6 +118,11 @@ tags:
     direction: DOWN
     timeout: 10000
 - takeScreenshot: 15-progress-history
+- scrollUntilVisible:
+    element:
+      id: "progress.practice-another-set"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "progress.practice-another-set"
 - assertVisible: "Practice with purpose."
@@ -94,9 +134,24 @@ tags:
       id: "progress.review-weak-topics"
     direction: DOWN
     timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "progress.review-weak-topics"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "progress.review-weak-topics"
+- scrollUntilVisible:
+    element:
+      text: "Revision routine"
+    direction: DOWN
+    timeout: 10000
 - assertVisible: "Revision routine"
+- scrollUntilVisible:
+    element:
+      id: "revision.practice-workspace"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "revision.practice-workspace"
 - assertVisible: "Practice with purpose."
@@ -162,18 +217,38 @@ tags:
     text: "DEMO OK"
     text: "DEMO OK"
 - takeScreenshot: 17-services-checked
+- scrollUntilVisible:
+    element:
+      id: "services.test.health"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "services.test.health"
 - assertVisible:
     id: "services.status.health"
+- scrollUntilVisible:
+    element:
+      id: "services.test.ready"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "services.test.ready"
 - assertVisible:
     id: "services.status.ready"
+- scrollUntilVisible:
+    element:
+      id: "services.test.config"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "services.test.config"
 - assertVisible:
     id: "services.status.config"
+- scrollUntilVisible:
+    element:
+      id: "services.test.metrics"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "services.test.metrics"
 - assertVisible:
@@ -204,15 +279,35 @@ tags:
       id: "services.open-analytics"
     direction: DOWN
     timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "services.open-analytics"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "services.open-analytics"
+- scrollUntilVisible:
+    element:
+      text: "Topic performance"
+    direction: DOWN
+    timeout: 10000
 - assertVisible: "Topic performance"
+- scrollUntilVisible:
+    element:
+      id: "progress.check-history-api"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "progress.check-history-api"
 - assertVisible: "Learning services."
 - assertVisible:
     id: "services.status.history"
     text: "DEMO OK"
+- scrollUntilVisible:
+    element:
+      id: "services.back-practice"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "services.back-practice"
 - assertVisible: "Practice with purpose."
