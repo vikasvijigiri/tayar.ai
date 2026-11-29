@@ -158,6 +158,11 @@ tags:
 
 - tapOn:
     id: "tab.today"
+- tapOn:
+    id: "tab.practice"
+- assertVisible: "Practice with purpose."
+- tapOn:
+    id: "tab.today"
 - scrollUntilVisible:
     element:
       id: "today.start-test"
