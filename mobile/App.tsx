@@ -22,8 +22,10 @@ import { SurfaceCard } from "./src/components/SurfaceCard";
 import { ActionButton } from "./src/components/ActionButton";
 import { FormField } from "./src/components/FormField";
 import { ScreenContainer } from "./src/components/ScreenContainer";
+import { getQaDemoResponse } from "./src/qa/demoApi";
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "https://tayar-ai-api.onrender.com").replace(/\/+$/, "");
+const QA_DEMO_MODE = process.env.EXPO_PUBLIC_QA_DEMO_MODE === "1";
 const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
 
 async function apiFetch(
@@ -31,6 +33,7 @@ async function apiFetch(
   init: Parameters<typeof fetch>[1] = {},
   timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
 ): Promise<Response> {
+  if (QA_DEMO_MODE) return getQaDemoResponse(url, init);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -116,6 +119,11 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    if (QA_DEMO_MODE) {
+      setToken("qa-demo-session");
+      setSessionLoading(false);
+      return () => { active = false; };
+    }
     const restoreSession = async () => {
       try {
         const [savedAccess, savedRefresh] = await Promise.all([
@@ -783,10 +791,11 @@ export default function App() {
         }
       }
 
+      if (QA_DEMO_MODE) detail = `QA DEMO · local fixture · ${detail}`;
       setServiceChecks(current => ({ ...current, [key]: { status: healthy ? "online" : "attention", detail } }));
       if (key === "health") setApiStatus(healthy ? "online" : "offline");
     } catch {
-      setServiceChecks(current => ({ ...current, [key]: { status: "attention", detail: "Network failure or invalid response · check service availability and logs" } }));
+      setServiceChecks(current => ({ ...current, [key]: { status: "attention", detail: QA_DEMO_MODE ? "QA DEMO · local fixture route unavailable" : "Network failure or invalid response · check service availability and logs" } }));
       if (key === "health") setApiStatus("offline");
     }
   };
@@ -805,6 +814,7 @@ export default function App() {
       <StatusBar barStyle="light-content" backgroundColor={C.bg}/>
       <Animated.View style={{flex:1,opacity:screenMotion,transform:[{translateY:screenMotion.interpolate({inputRange:[0.94,1],outputRange:[12,0]})}]}}>
       <ScreenContainer style={s.contentScroll} contentContainerStyle={[s.page,{paddingHorizontal:pageGutter,width:"100%",maxWidth:contentMaxWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
+        {QA_DEMO_MODE && <View style={s.qaDemoBanner}><Text style={s.qaDemoBannerText}>QA DEMO · LOCAL FIXTURES · NO LIVE DATA</Text></View>}
         <View style={s.top}>
           <View><Text style={s.brand}>TAYAR<Text style={{color:C.teal}}>.AI</Text></Text><Text style={s.kicker}>YOUR PERSONAL EXAM INTELLIGENCE</Text></View>
           <TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Services")} accessibilityLabel="Open profile and settings" style={s.avatar}><Text style={{color:C.teal,fontWeight:"900",fontSize:17}}>V</Text></TouchableOpacity>
@@ -958,11 +968,11 @@ function percentWidth(value:number): `${number}%` {
   return `${Math.max(0, Math.min(100, value))}%`;
 }
 
-function Shortcut({title,detail,onPress}:{title:string,detail:string,onPress:()=>void}) {
-  return <TouchableOpacity accessibilityRole="button" onPress={onPress} style={s.shortcut}><Text style={s.shortcutTitle}>{title}</Text><Text style={s.shortcutDetail}>{detail}</Text></TouchableOpacity>;
+function Shortcut({title,detail,onPress,testID}:{title:string,detail:string,onPress:()=>void,testID?:string}) {
+  return <TouchableOpacity accessibilityRole="button" testID={testID} onPress={onPress} style={s.shortcut}><Text style={s.shortcutTitle}>{title}</Text><Text style={s.shortcutDetail}>{detail}</Text></TouchableOpacity>;
 }
 function ServiceStatus({status}:{status:ApiStatus}) {
-  return <View style={s.statusRow}><View style={[s.statusDot,{backgroundColor:status==="online"?C.teal:status==="offline"?C.red:C.amber}]}/><Text style={s.statusText}>{status==="online"?"Learning services connected":status==="offline"?"Service unavailable · retry later":"Connecting to learning services…"}</Text></View>;
+  return <View style={s.statusRow}><View style={[s.statusDot,{backgroundColor:QA_DEMO_MODE?C.teal:status==="online"?C.teal:status==="offline"?C.red:C.amber}]}/><Text style={s.statusText}>{QA_DEMO_MODE?"QA DEMO · local fixture data · no live API":status==="online"?"Learning services connected":status==="offline"?"Service unavailable · retry later":"Connecting to learning services…"}</Text></View>;
 }
 function Metric({label,value,color}:{label:string,value:string,color:string}) {
   const scale = useRef(new Animated.Value(0.94)).current;
@@ -989,6 +999,7 @@ const s=StyleSheet.create({
   authDivider:{flexDirection:"row",alignItems:"center",gap:10,marginVertical:16},authDividerLine:{flex:1,height:1,backgroundColor:C.border},authDividerText:{color:C.muted,fontSize:10,fontWeight:"700"},
   googleButton:{alignItems:"center",justifyContent:"center",minHeight:48,borderRadius:12,borderWidth:1,borderColor:C.border,backgroundColor:C.panel2,paddingHorizontal:14},googleButtonText:{color:C.text,fontSize:14,fontWeight:"700"},
   brandBlock:{marginBottom:30},brand:{color:C.text,fontSize:24,fontWeight:"900",letterSpacing:1.3},kicker:{color:C.muted,fontSize:9,letterSpacing:1.2,marginTop:4,fontWeight:"700"},
+  qaDemoBanner:{alignSelf:"stretch",borderWidth:1,borderColor:"#2D6B67",backgroundColor:"#123A3A",borderRadius:10,paddingVertical:8,paddingHorizontal:11,marginBottom:14},qaDemoBannerText:{color:"#8FE4D3",fontSize:9,fontWeight:"900",letterSpacing:1,textAlign:"center"},
   authHero:{marginBottom:22},eyebrow:{color:C.teal,fontSize:10,fontWeight:"800",letterSpacing:1.7,marginBottom:10},authTitle:{color:C.text,fontSize:31,lineHeight:37,fontWeight:"800",letterSpacing:-.6,marginBottom:12},
   body:{color:C.muted,fontSize:12,lineHeight:19},
   section:{color:C.text,fontSize:16,fontWeight:"800",marginBottom:14},fieldLabel:{color:C.muted,fontSize:10,fontWeight:"800",letterSpacing:1,marginTop:10,marginBottom:7},
