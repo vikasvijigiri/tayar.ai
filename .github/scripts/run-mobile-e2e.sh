@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 ARTIFACT_DIR="qa-artifacts"
 APK_PATH="mobile/android/app/build/outputs/apk/release/app-release.apk"
-mkdir -p "$ARTIFACT_DIR"
+mkdir -p "$ARTIFACT_DIR/maestro" "$ARTIFACT_DIR/maestro-debug"
 
 capture_diagnostics() {
   local status=$?
@@ -51,11 +51,11 @@ adb shell monkey -p ai.tayar.adaptive 1 >/dev/null
 sleep 5
 adb shell pidof ai.tayar.adaptive >/dev/null
 
-maestro test --format junit --output "$ARTIFACT_DIR/smoke.xml" .maestro/smoke.yaml
-maestro test --format junit --output "$ARTIFACT_DIR/auth-validation.xml" .maestro/auth-validation.yaml
+maestro test --test-output-dir="$ARTIFACT_DIR/maestro/smoke" --debug-output="$ARTIFACT_DIR/maestro-debug/smoke" --format junit --output "$ARTIFACT_DIR/smoke.xml" .maestro/smoke.yaml
+maestro test --test-output-dir="$ARTIFACT_DIR/maestro/auth-validation" --debug-output="$ARTIFACT_DIR/maestro-debug/auth-validation" --format junit --output "$ARTIFACT_DIR/auth-validation.xml" .maestro/auth-validation.yaml
 
 if [[ -n "${TEST_PHONE:-}" && -n "${TEST_OTP:-}" ]]; then
-  maestro test --format junit --output "$ARTIFACT_DIR/authenticated-navigation.xml" \
+  maestro test --test-output-dir="$ARTIFACT_DIR/maestro/authenticated-navigation" --debug-output="$ARTIFACT_DIR/maestro-debug/authenticated-navigation" --format junit --output "$ARTIFACT_DIR/authenticated-navigation.xml" \
     -e TEST_PHONE="$TEST_PHONE" -e TEST_OTP="$TEST_OTP" \
     .maestro/authenticated-navigation.yaml
 else
