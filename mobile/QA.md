@@ -99,6 +99,17 @@ Never use personal OTPs or production learner accounts. Do not place secrets in 
 
 A physical device is not required for the cloud-first workflow. If later needed, register a private self-hosted GitHub Actions runner with labels `self-hosted`, `linux`, `android-device`, connect a dedicated test handset and authorize it with ADB. The manual-only workflow at `.github/workflows/physical-android.yml` builds, installs and runs the smoke/validation flows. Keep the runner private and restrict its repository access. Never expose ADB to the public internet.
 
+## Offline visual QA mode
+
+The hosted Android E2E workflow builds two separate APK variants from the same commit:
+
+1. A normal APK for sign-in screen smoke and local input-validation checks. Authenticated navigation remains conditional on dedicated non-production TEST_PHONE / TEST_OTP secrets.
+2. A QA-only APK with EXPO_PUBLIC_QA_DEMO_MODE=1 and EXPO_PUBLIC_API_BASE_URL=https://qa-demo.invalid. It starts with a clearly labelled QA DEMO banner and serves local fixtures for questions, answer grading, hints, analytics, history and service checks.
+
+The demo API adapter intercepts every app API request in this variant. It does not call Render, Supabase, or an AI provider and it does not write attempts to any database. The fixtures are synthetic test data, not published exam content. The Maestro flow .maestro/qa-demo-journey.yaml exercises the main learner pages, answer selection/submission feedback, hints, revision, analytics, service checks, navigation and sign-out, then saves named screenshots and JUnit evidence.
+
+The production Android APK workflow explicitly rejects the QA demo flag and its fake API host. Never distribute the demo APK. A green demo journey proves UI wiring and local state behavior only; it does not replace authenticated staging integration tests against Supabase or a live AI provider.
+
 ## Checked-in flow inventory
 
 - `.maestro/smoke.yaml`: launches the app and checks the unauthenticated entry controls.
