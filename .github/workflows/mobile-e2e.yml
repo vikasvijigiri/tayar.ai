@@ -96,13 +96,30 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      - name: Build x86_64 release APK with embedded JavaScript bundle
+      - name: Build normal auth-validation APK
         timeout-minutes: 20
         working-directory: mobile
         run: |
+          set -euo pipefail
           cd android
           chmod +x gradlew
           ./gradlew --no-daemon --console=plain assembleRelease -PreactNativeArchitectures=x86_64
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/tayar-auth.apk"
+
+      - name: Build isolated local-fixture visual QA APK
+        timeout-minutes: 20
+        working-directory: mobile
+        env:
+          EXPO_PUBLIC_QA_DEMO_MODE: "1"
+          EXPO_PUBLIC_API_BASE_URL: "https://qa-demo.invalid"
+        run: |
+          set -euo pipefail
+          cd android
+          # Force the React Native bundle task to rebuild with the QA-only flags.
+          rm -rf app/build/generated/assets/createBundleReleaseJsAndAssets
+          rm -rf app/build/generated/res/createBundleReleaseJsAndAssets
+          ./gradlew --no-daemon --console=plain assembleRelease -PreactNativeArchitectures=x86_64
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/tayar-demo.apk"
 
       - name: Install Maestro CLI
         run: |
@@ -113,6 +130,8 @@ jobs:
       - name: Run Maestro flows on hosted Android emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
+          AUTH_APK_PATH: ${{ runner.temp }}/tayar-auth.apk
+          DEMO_APK_PATH: ${{ runner.temp }}/tayar-demo.apk
           TEST_PHONE: ${{ secrets.TEST_PHONE }}
           TEST_OTP: ${{ secrets.TEST_OTP }}
         with:
