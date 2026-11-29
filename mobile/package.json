@@ -18,11 +18,13 @@
     "expo-secure-store": "~15.0.8",
     "expo-linking": "~8.0.12",
     "expo-web-browser": "~15.0.11",
-    "expo-crypto": "~15.0.9"
+    "expo-crypto": "~15.0.9",
+    "expo-navigation-bar": "~5.0.10"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
-    "typescript": "~5.9.2"
+    "typescript": "~5.9.2",
+    "@expo/config-plugins": "54.0.6"
   },
   "overrides": {
     "postcss": "^8.5.31",

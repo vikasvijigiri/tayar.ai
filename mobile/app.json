@@ -20,7 +20,16 @@
           }
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-navigation-bar",
+        {
+          "backgroundColor": "#0A1020",
+          "barStyle": "light",
+          "visibility": "visible"
+        }
+      ],
+      "./plugins/withAndroidNavigationBarContrast"
     ],
     "scheme": "tayarai"
   }

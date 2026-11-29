@@ -1,6 +1,7 @@
 appId: ai.tayar.adaptive
 tags:
   - authenticated
+  - visual
 ---
 - launchApp:
     clearState: true
@@ -12,16 +13,49 @@ tags:
 - inputText: "${TEST_OTP}"
 - tapOn: "^Verify$"
 - assertVisible: "One step closer"
+- takeScreenshot: 01-today
 - tapOn: "^Learn$"
 - assertVisible: "Learn at your pace."
-- tapOn: "^Practice$"
+- takeScreenshot: 02-learn
+- tapOn: "Find my starting level"
 - assertVisible: "Practice with purpose."
-- assertVisible: "SOURCE-VERIFIED CONTENT"
+- takeScreenshot: 03-practice
+- tapOn: "Restart set"
+- tapOn: "Start a new test / restart set"
+- takeScreenshot: 04-practice-restarted
 - tapOn: "^Progress$"
 - assertVisible: "Look how far"
+- takeScreenshot: 05-progress
+- tapOn: "Your revision plan"
+- assertVisible: "Revision routine"
+- takeScreenshot: 06-revision
+- tapOn: "Go to practice workspace"
+- assertVisible: "Practice with purpose."
+- takeScreenshot: 07-practice-from-revision
+- tapOn: "View analytics"
+- assertVisible: "Look how far"
 - tapOn: "^Today$"
+- takeScreenshot: 08-today-shortcuts
+- tapOn: "Check services"
+- assertVisible: "Learning services."
+- takeScreenshot: 09-services
+- tapOn: "Test all public endpoints"
+- assertVisible: "ONLINE"
+- tapOn: "Test endpoint"
+- assertVisible: "ONLINE"
+- takeScreenshot: 10-services-results
+- tapOn: "Back to practice"
+- assertVisible: "Practice with purpose."
+- tapOn: "^Progress$"
+- assertVisible: "Look how far"
+- tapOn: "Practice again"
+- assertVisible: "Practice with purpose."
 - tapOn: "Open profile and settings"
 - assertVisible: "Learning services."
-- assertVisible: "Test all public endpoints"
+- tapOn: "Open analytics"
+- assertVisible: "Look how far"
+- tapOn: "Open profile and settings"
+- assertVisible: "Learning services."
 - tapOn: "Sign out securely"
 - assertVisible: "Continue with Google"
+- takeScreenshot: 11-signed-out

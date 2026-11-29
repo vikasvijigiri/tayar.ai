@@ -1,8 +1,10 @@
 appId: ai.tayar.adaptive
 tags:
   - smoke
+  - visual
 ---
 - launchApp:
     clearState: true
 - assertVisible: "Continue"
 - assertVisible: "Continue with Google"
+- takeScreenshot: 00-auth-phone
