@@ -1,0 +1,204 @@
+appId: ai.tayar.adaptive
+tags:
+  - qa-demo
+  - visual
+---
+- launchApp:
+    clearState: true
+- assertVisible: "QA DEMO · LOCAL FIXTURES · NO LIVE DATA"
+- assertVisible: "Establish your baseline"
+- takeScreenshot: 01-today-dashboard
+
+- tapOn:
+    id: "tab.learn"
+- assertVisible: "Learn at your pace."
+- takeScreenshot: 02-learn-hub
+- tapOn:
+    id: "learn.course.rrb-ntpc"
+- assertVisible: "Practice with purpose."
+- takeScreenshot: 03-course-entry
+- tapOn:
+    id: "tab.learn"
+- tapOn:
+    id: "learn.start-baseline"
+- assertVisible: "Practice with purpose."
+- takeScreenshot: 04-baseline-entry
+
+- tapOn:
+    id: "practice.hint"
+- assertVisible: "HINT"
+- takeScreenshot: 05-practice-hint
+- tapOn:
+    id: "practice.option.2"
+- takeScreenshot: 06-selected-answer
+- tapOn:
+    id: "practice.submit-answer"
+- assertVisible: "Correct answer"
+- takeScreenshot: 07-answer-feedback
+- tapOn:
+    id: "practice.next-question"
+- assertVisible: "What is 25% of 360?"
+- takeScreenshot: 08-next-question
+- tapOn:
+    id: "practice.restart-set"
+- assertVisible: "Four pens cost"
+- takeScreenshot: 09-restart-set
+- tapOn:
+    id: "practice.new-test"
+- assertVisible: "Four pens cost"
+- takeScreenshot: 10-new-test
+- tapOn:
+    id: "practice.open-analytics"
+- assertVisible: "Topic performance"
+- takeScreenshot: 11-progress-from-practice
+- tapOn:
+    id: "progress.open-revision"
+- assertVisible: "Revision routine"
+- takeScreenshot: 12-revision-plan
+- tapOn:
+    id: "revision.start-practice"
+- assertVisible: "Practice with purpose."
+- takeScreenshot: 13-revision-practice
+- tapOn:
+    id: "practice.open-revision"
+- assertVisible: "Revision routine"
+- tapOn:
+    id: "revision.open-analytics"
+- assertVisible: "Topic performance"
+- tapOn:
+    id: "progress.practice-again"
+- assertVisible: "Practice with purpose."
+- takeScreenshot: 14-practice-again
+- tapOn:
+    id: "tab.progress"
+- assertVisible: "Recent answer history"
+- scrollUntilVisible:
+    element:
+      id: "progress.practice-another-set"
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: 15-progress-history
+- tapOn:
+    id: "progress.practice-another-set"
+- assertVisible: "Practice with purpose."
+- tapOn:
+    id: "practice.open-analytics"
+- assertVisible: "Topic performance"
+- scrollUntilVisible:
+    element:
+      id: "progress.review-weak-topics"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "progress.review-weak-topics"
+- assertVisible: "Revision routine"
+- tapOn:
+    id: "revision.practice-workspace"
+- assertVisible: "Practice with purpose."
+
+- tapOn:
+    id: "tab.today"
+- assertVisible: "Always-available shortcuts"
+- scrollUntilVisible:
+    element:
+      id: "shortcut.start-test"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "shortcut.start-test"
+- assertVisible: "Practice with purpose."
+- tapOn:
+    id: "tab.today"
+- scrollUntilVisible:
+    element:
+      id: "shortcut.analytics"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "shortcut.analytics"
+- assertVisible: "Topic performance"
+- tapOn:
+    id: "tab.today"
+- scrollUntilVisible:
+    element:
+      id: "shortcut.revision"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "shortcut.revision"
+- assertVisible: "Revision routine"
+- tapOn:
+    id: "tab.today"
+- scrollUntilVisible:
+    element:
+      id: "shortcut.services"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "shortcut.services"
+- assertVisible: "Learning services."
+- takeScreenshot: 16-services-overview
+- tapOn:
+    id: "services.test-all"
+- assertVisible:
+    id: "services.status.health"
+- assertVisible: "DEMO"
+- takeScreenshot: 17-services-checked
+- tapOn:
+    id: "services.test.health"
+- assertVisible:
+    id: "services.status.health"
+- tapOn:
+    id: "services.test.ready"
+- assertVisible:
+    id: "services.status.ready"
+- tapOn:
+    id: "services.test.config"
+- assertVisible:
+    id: "services.status.config"
+- tapOn:
+    id: "services.test.metrics"
+- assertVisible:
+    id: "services.status.metrics"
+- scrollUntilVisible:
+    element:
+      id: "services.test.questions"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "services.test.questions"
+- assertVisible:
+    id: "services.status.questions"
+- tapOn:
+    id: "services.test.summary"
+- assertVisible:
+    id: "services.status.summary"
+- tapOn:
+    id: "services.test.history"
+- assertVisible:
+    id: "services.status.history"
+- takeScreenshot: 18-services-protected-routes-demo
+- scrollUntilVisible:
+    element:
+      id: "services.open-analytics"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "services.open-analytics"
+- assertVisible: "Topic performance"
+- tapOn:
+    id: "progress.check-history-api"
+- assertVisible: "Learning services."
+- assertVisible: "DEMO"
+- tapOn:
+    id: "services.back-practice"
+- assertVisible: "Practice with purpose."
+- tapOn:
+    id: "profile.open"
+- assertVisible: "Your space."
+- takeScreenshot: 19-profile-and-support
+- tapOn:
+    id: "profile.sign-out"
+- assertVisible: "Continue with Google"
+- assertVisible: "Continue"
+- takeScreenshot: 20-signed-out
