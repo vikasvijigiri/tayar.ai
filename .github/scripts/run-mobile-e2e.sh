@@ -2,7 +2,8 @@
 set -Eeuo pipefail
 
 ARTIFACT_DIR="qa-artifacts"
-APK_PATH="mobile/android/app/build/outputs/apk/release/app-release.apk"
+AUTH_APK_PATH="${AUTH_APK_PATH:-$RUNNER_TEMP/tayar-auth.apk}"
+DEMO_APK_PATH="${DEMO_APK_PATH:-$RUNNER_TEMP/tayar-demo.apk}"
 mkdir -p "$ARTIFACT_DIR"
 
 capture_diagnostics() {
@@ -45,8 +46,9 @@ if [[ "$ready" != "true" ]]; then
   exit 1
 fi
 
-test -s "$APK_PATH"
-adb install -r "$APK_PATH"
+test -s "$AUTH_APK_PATH"
+test -s "$DEMO_APK_PATH"
+adb install -r "$AUTH_APK_PATH"
 adb shell monkey -p ai.tayar.adaptive 1 >/dev/null
 sleep 5
 adb shell pidof ai.tayar.adaptive >/dev/null
@@ -62,3 +64,7 @@ else
   echo "Authenticated journey skipped: configure TEST_PHONE and TEST_OTP using a dedicated non-production Supabase test project." \
     >> "$GITHUB_STEP_SUMMARY"
 fi
+
+echo "Installing isolated QA demo build (all API calls use local fixtures; no backend writes)."
+adb install -r "$DEMO_APK_PATH"
+maestro test --format junit --output "$ARTIFACT_DIR/qa-demo-journey.xml" .maestro/qa-demo-journey.yaml
