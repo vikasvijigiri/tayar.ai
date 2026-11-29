@@ -225,6 +225,9 @@ tags:
     timeout: 10000
 - assertVisible: "Learning services."
 - takeScreenshot: 13-services-overview
+- assertVisible:
+    id: "services.status.health"
+    text: "DEMO OK"
 - tapOn:
     id: "services.test-all"
 - assertVisible:
@@ -330,6 +333,11 @@ tags:
     id: "profile.open"
 - assertVisible: "Your space."
 - takeScreenshot: 16-profile-and-support
+- scrollUntilVisible:
+    element:
+      id: "profile.sign-out"
+    direction: UP
+    timeout: 10000
 - tapOn:
     id: "profile.sign-out"
 - assertVisible: "Continue with Google"
