@@ -10,9 +10,11 @@ const output = path.join(root, ".test-build");
 try {
   execFileSync("npx", [
     "--no-install", "tsc", "--strict", "--target", "ES2020",
-    "--module", "commonjs", "--outDir", output, "src/domain/contracts.ts",
+    "--module", "commonjs", "--rootDir", "src", "--outDir", output,
+    "src/domain/contracts.ts", "src/qa/demoApi.ts",
   ], { cwd: root, stdio: "inherit" });
-  const contracts = require(path.join(output, "contracts.js"));
+  const contracts = require(path.join(output, "domain", "contracts.js"));
+  const { getQaDemoResponse } = require(path.join(output, "qa", "demoApi.js"));
 
   const question = {
     id: "verified-q-001",
@@ -99,6 +101,45 @@ try {
     assert.equal(contracts.isAnswerFeedback({ ...feedback, solution_steps: ["valid", 1] }), false);
     assert.equal(contracts.isAnswerFeedback({ ...feedback, source_document: "" }), false);
     assert.equal(contracts.isAnswerFeedback({ ...feedback, source_page: 12 }), true);
+  });
+
+  test("QA demo fixtures match the production API contracts without live services", async () => {
+    const questionResponse = await getQaDemoResponse("https://qa-demo.invalid/v1/questions?limit=1");
+    const questionPage = await questionResponse.json();
+    assert.equal(questionResponse.ok, true);
+    assert.equal(contracts.isQuestionPage(questionPage), true);
+
+    const summaryResponse = await getQaDemoResponse("https://qa-demo.invalid/v1/attempts/summary");
+    const summary = await summaryResponse.json();
+    assert.equal(contracts.isAttemptSummary(summary), true);
+
+    const historyResponse = await getQaDemoResponse("https://qa-demo.invalid/v1/attempts/history?limit=5&offset=0");
+    const history = await historyResponse.json();
+    assert.equal(contracts.isAttemptHistory(history), true);
+
+    const hintResponse = await getQaDemoResponse("https://qa-demo.invalid/v1/ai/hint", { method: "POST", body: "{}" });
+    const hint = await hintResponse.json();
+    assert.equal(typeof hint.hint, "string");
+    assert.equal(hint.provider, "QA demo fixture");
+
+    const before = summary.total_attempts;
+    const answerRequest = {
+      method: "POST",
+      headers: { "Idempotency-Key": "qa-contract-test-001" },
+      body: JSON.stringify({ answer_given: "C", elapsed_ms: 12000 }),
+    };
+    const answerResponse = await getQaDemoResponse("https://qa-demo.invalid/v1/questions/qa-q-01/answer", answerRequest);
+    const feedback = await answerResponse.json();
+    assert.equal(contracts.isAnswerFeedback(feedback), true);
+    assert.equal(feedback.is_correct, true);
+
+    const retryResponse = await getQaDemoResponse("https://qa-demo.invalid/v1/questions/qa-q-01/answer", answerRequest);
+    assert.deepEqual(await retryResponse.json(), feedback);
+    const after = await (await getQaDemoResponse("https://qa-demo.invalid/v1/attempts/summary")).json();
+    assert.equal(after.total_attempts, before + 1);
+
+    const unknown = await getQaDemoResponse("https://qa-demo.invalid/not-a-route");
+    assert.equal(unknown.status, 404);
   });
 } finally {
   fs.rmSync(output, { recursive: true, force: true });
