@@ -2,6 +2,7 @@ flows:
   - smoke.yaml
   - auth-validation.yaml
   - authenticated-navigation.yaml
+  - qa-demo-journey.yaml
 executionOrder:
   continueOnFailure: false
 testOutputDir: qa-artifacts/maestro
