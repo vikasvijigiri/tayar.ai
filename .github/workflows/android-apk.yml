@@ -89,6 +89,17 @@ jobs:
         timeout-minutes: 20
         run: cd android && chmod +x gradlew && ./gradlew --no-daemon --console=plain --stacktrace assembleRelease
 
+      - name: Verify production bundle excludes QA demo fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="android/app/build/generated/assets/createBundleReleaseJsAndAssets/index.android.bundle"
+          test -s "$bundle"
+          if grep -aE -q 'qa-demo\\.invalid|Tayar.ai QA fixture set|QA demo fixture|QA DEMO · LOCAL FIXTURES' "$bundle"; then
+            echo "::error::QA demo fixtures or fake API host leaked into the production JavaScript bundle."
+            exit 1
+          fi
+
       - name: Sign APK with persistent release key or one-time QA key
         id: sign_apk
         shell: bash
