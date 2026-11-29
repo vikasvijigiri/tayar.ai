@@ -24,10 +24,12 @@
       [
         "expo-navigation-bar",
         {
-          "enforceContrast": false,
-          "style": "light"
+          "backgroundColor": "#0A1020",
+          "barStyle": "light",
+          "visibility": "visible"
         }
-      ]
+      ],
+      "./plugins/withAndroidNavigationBarContrast"
     ],
     "scheme": "tayarai"
   }
