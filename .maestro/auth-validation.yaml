@@ -1,11 +1,14 @@
 appId: ai.tayar.adaptive
 tags:
   - smoke
+  - visual
 ---
 - launchApp:
     clearState: true
+- takeScreenshot: 00-auth-phone-empty
 - tapOn: "Phone number with country code"
 - inputText: "12345"
 - tapOn: "^Continue$"
 - hideKeyboard
 - assertVisible: "Enter phone with country code, e.g. +91…"
+- takeScreenshot: 01-auth-phone-invalid
