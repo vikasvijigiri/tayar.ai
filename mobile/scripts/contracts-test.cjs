@@ -104,6 +104,17 @@ try {
   });
 
   test("QA demo fixtures match the production API contracts without live services", async () => {
+    const health = await (await getQaDemoResponse("https://qa-demo.invalid/health")).json();
+    assert.equal(health.status, "ok");
+    const readiness = await (await getQaDemoResponse("https://qa-demo.invalid/health/ready")).json();
+    assert.equal(readiness.dependencies.supabase, "connected");
+    assert.equal(readiness.dependencies.question_bank, "available");
+    const config = await (await getQaDemoResponse("https://qa-demo.invalid/v1/config")).json();
+    assert.equal(config.supported_exams.some(item => item.id === "rrb_ntpc"), true);
+    const metrics = await (await getQaDemoResponse("https://qa-demo.invalid/metrics")).text();
+    assert.equal(metrics.includes("tayar_http_requests_total"), true);
+    assert.equal(metrics.includes("tayar_http_request_duration_seconds"), true);
+
     const questionResponse = await getQaDemoResponse("https://qa-demo.invalid/v1/questions?limit=1");
     const questionPage = await questionResponse.json();
     assert.equal(questionResponse.ok, true);
