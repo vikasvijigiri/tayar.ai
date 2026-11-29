@@ -115,6 +115,7 @@ The production Android APK workflow explicitly rejects the QA demo flag and its 
 - `.maestro/smoke.yaml`: launches the app and checks the unauthenticated entry controls.
 - `.maestro/auth-validation.yaml`: enters a malformed phone number and checks local validation.
 - `.maestro/authenticated-navigation.yaml`: signs in with the dedicated test account, visits Today/Learn/Practice/Progress/Services and signs out.
+- `.maestro/qa-demo-journey.yaml`: visits Today/Learn/Practice/Progress/Revision/Services, exercises non-destructive learner controls and endpoint checks, and captures named screenshots using local-only fixtures.
 - `.maestro/config.yaml`: selects flows, controls execution order and artifact output.
 
 ## Full test scenario matrix
