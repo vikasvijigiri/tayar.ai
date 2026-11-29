@@ -57,7 +57,7 @@ def main() -> int:
     expect(isinstance(anon_key, str) and bool(anon_key), "API config has no public Supabase anon key")
     print("PASS GET /v1/config (exam and auth config present)")
 
-    phone = input("Enter your phone in international format (e.g. +919494790344): ").strip()
+    phone = input("Enter your phone in international format (e.g. +91XXXXXXXXXX): ").strip()
     expect(phone.startswith("+") and phone[1:].isdigit(), "Use international phone format such as +919494790344")
 
     response, body = request_json(
