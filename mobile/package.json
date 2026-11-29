@@ -23,7 +23,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
-    "typescript": "~5.9.2"
+    "typescript": "~5.9.2",
+    "@expo/config-plugins": "54.0.6"
   },
   "overrides": {
     "postcss": "^8.5.31",
