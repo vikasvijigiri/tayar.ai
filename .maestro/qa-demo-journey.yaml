@@ -6,7 +6,7 @@ tags:
 - launchApp:
     clearState: true
 - assertVisible: "QA DEMO · LOCAL FIXTURES · NO LIVE DATA"
-- assertVisible: "TAYAR.AI"
+- assertVisible: "One step closer"
 - takeScreenshot: 01-today-dashboard
 
 - tapOn:
