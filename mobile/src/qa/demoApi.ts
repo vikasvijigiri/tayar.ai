@@ -2,16 +2,16 @@ import type { AttemptHistoryItem, AttemptSummary, Question } from "../domain/con
 
 const SOURCE = "Tayar.ai QA fixture set";
 const questions: Question[] = [
-  { id: "qa-q-01", exam_id: "rrb_ntpc", topic: "Ratio and Proportion", question_text: "Four pens cost ₹28. What is the cost of ten pens at the same rate?", options: ["A) ₹60", "B) ₹65", "C) ₹70", "D) ₹75"], source_document: SOURCE, source_page: "QA-01", difficulty: "easy" },
-  { id: "qa-q-02", exam_id: "rrb_ntpc", topic: "Percentage", question_text: "What is 25% of 360?", options: ["A) 80", "B) 90", "C) 100", "D) 110"], source_document: SOURCE, source_page: "QA-02", difficulty: "easy" },
-  { id: "qa-q-03", exam_id: "rrb_ntpc", topic: "Number System", question_text: "Find the HCF of 42 and 56.", options: ["A) 7", "B) 14", "C) 21", "D) 28"], source_document: SOURCE, source_page: "QA-03", difficulty: "easy" },
-  { id: "qa-q-04", exam_id: "rrb_ntpc", topic: "Time and Work", question_text: "A can complete a job in 10 days and B in 15 days. How many days will they take together?", options: ["A) 5", "B) 6", "C) 7", "D) 8"], source_document: SOURCE, source_page: "QA-04", difficulty: "medium" },
-  { id: "qa-q-05", exam_id: "rrb_ntpc", topic: "Speed, Time and Distance", question_text: "A 150 m train moves at 54 km/h. How long does it take to pass a pole?", options: ["A) 8 seconds", "B) 9 seconds", "C) 10 seconds", "D) 12 seconds"], source_document: SOURCE, source_page: "QA-05", difficulty: "medium" },
-  { id: "qa-q-06", exam_id: "rrb_ntpc", topic: "Average", question_text: "What is the average of 8, 12, 16 and 20?", options: ["A) 12", "B) 14", "C) 15", "D) 16"], source_document: SOURCE, source_page: "QA-06", difficulty: "easy" },
-  { id: "qa-q-07", exam_id: "rrb_ntpc", topic: "Simple Interest", question_text: "Find the simple interest on ₹2,000 at 5% per annum for 3 years.", options: ["A) ₹250", "B) ₹280", "C) ₹300", "D) ₹350"], source_document: SOURCE, source_page: "QA-07", difficulty: "easy" },
-  { id: "qa-q-08", exam_id: "rrb_ntpc", topic: "Ratio and Proportion", question_text: "Two numbers are in the ratio 2:3 and their sum is 75. What is the smaller number?", options: ["A) 25", "B) 30", "C) 35", "D) 45"], source_document: SOURCE, source_page: "QA-08", difficulty: "easy" },
-  { id: "qa-q-09", exam_id: "rrb_ntpc", topic: "LCM and HCF", question_text: "Find the LCM of 15 and 20.", options: ["A) 30", "B) 45", "C) 60", "D) 75"], source_document: SOURCE, source_page: "QA-09", difficulty: "easy" },
-  { id: "qa-q-10", exam_id: "rrb_ntpc", topic: "Pipe and Cistern", question_text: "One pipe fills a tank in 6 hours and another in 3 hours. How long do they take together?", options: ["A) 1 hour", "B) 2 hours", "C) 3 hours", "D) 4 hours"], source_document: SOURCE, source_page: "QA-10", difficulty: "medium" },
+  { id: "qa-q-01", exam_id: "rrb_ntpc", topic: "Ratio and Proportion", question_text: "Four pens cost ₹28. What is the cost of ten pens at the same rate?", options: ["A) ₹60", "B) ₹65", "C) ₹70", "D) ₹75"], source_document: SOURCE, source_page: "QA-01", difficulty: 1 },
+  { id: "qa-q-02", exam_id: "rrb_ntpc", topic: "Percentage", question_text: "What is 25% of 360?", options: ["A) 80", "B) 90", "C) 100", "D) 110"], source_document: SOURCE, source_page: "QA-02", difficulty: 1 },
+  { id: "qa-q-03", exam_id: "rrb_ntpc", topic: "Number System", question_text: "Find the HCF of 42 and 56.", options: ["A) 7", "B) 14", "C) 21", "D) 28"], source_document: SOURCE, source_page: "QA-03", difficulty: 1 },
+  { id: "qa-q-04", exam_id: "rrb_ntpc", topic: "Time and Work", question_text: "A can complete a job in 10 days and B in 15 days. How many days will they take together?", options: ["A) 5", "B) 6", "C) 7", "D) 8"], source_document: SOURCE, source_page: "QA-04", difficulty: 2 },
+  { id: "qa-q-05", exam_id: "rrb_ntpc", topic: "Speed, Time and Distance", question_text: "A 150 m train moves at 54 km/h. How long does it take to pass a pole?", options: ["A) 8 seconds", "B) 9 seconds", "C) 10 seconds", "D) 12 seconds"], source_document: SOURCE, source_page: "QA-05", difficulty: 2 },
+  { id: "qa-q-06", exam_id: "rrb_ntpc", topic: "Average", question_text: "What is the average of 8, 12, 16 and 20?", options: ["A) 12", "B) 14", "C) 15", "D) 16"], source_document: SOURCE, source_page: "QA-06", difficulty: 1 },
+  { id: "qa-q-07", exam_id: "rrb_ntpc", topic: "Simple Interest", question_text: "Find the simple interest on ₹2,000 at 5% per annum for 3 years.", options: ["A) ₹250", "B) ₹280", "C) ₹300", "D) ₹350"], source_document: SOURCE, source_page: "QA-07", difficulty: 1 },
+  { id: "qa-q-08", exam_id: "rrb_ntpc", topic: "Ratio and Proportion", question_text: "Two numbers are in the ratio 2:3 and their sum is 75. What is the smaller number?", options: ["A) 25", "B) 30", "C) 35", "D) 45"], source_document: SOURCE, source_page: "QA-08", difficulty: 1 },
+  { id: "qa-q-09", exam_id: "rrb_ntpc", topic: "LCM and HCF", question_text: "Find the LCM of 15 and 20.", options: ["A) 30", "B) 45", "C) 60", "D) 75"], source_document: SOURCE, source_page: "QA-09", difficulty: 1 },
+  { id: "qa-q-10", exam_id: "rrb_ntpc", topic: "Pipe and Cistern", question_text: "One pipe fills a tank in 6 hours and another in 3 hours. How long do they take together?", options: ["A) 1 hour", "B) 2 hours", "C) 3 hours", "D) 4 hours"], source_document: SOURCE, source_page: "QA-10", difficulty: 2 },
 ];
 const answerKeys: Record<string, string> = {
   "qa-q-01": "C", "qa-q-02": "B", "qa-q-03": "B", "qa-q-04": "B", "qa-q-05": "C",
@@ -60,9 +60,9 @@ function textResponse(body: string): Response {
 
 function buildSummary(): AttemptSummary {
   const topicPerformance = [
-    { topic: "Time and Work", attempts: 4, correct: 2, accuracy_pct: 50, average_time_ms: 31000, confidence_pct: 62, repeat_accuracy_pct: 50, revision_priority: 1 },
-    { topic: "Percentage", attempts: 4, correct: 3, accuracy_pct: 75, average_time_ms: 22000, confidence_pct: 78, repeat_accuracy_pct: 75, revision_priority: 2 },
-    { topic: "Number System", attempts: 4, correct: 4, accuracy_pct: 100, average_time_ms: 19000, confidence_pct: 90, repeat_accuracy_pct: 100, revision_priority: 3 },
+    { slug: "time-and-work", topic: "Time and Work", attempts: 4, accuracy_pct: 50, average_time_seconds: 31 },
+    { slug: "percentage", topic: "Percentage", attempts: 4, accuracy_pct: 75, average_time_seconds: 22 },
+    { slug: "number-system", topic: "Number System", attempts: 4, accuracy_pct: 100, average_time_seconds: 19 },
   ];
   return {
     exam_id: "rrb_ntpc",
@@ -71,6 +71,7 @@ function buildSummary(): AttemptSummary {
     last_5_accuracy_pct: 80,
     average_time_seconds: 24,
     repeat_accuracy_pct: 75,
+    recent_attempts: Math.min(attemptCount, 5),
     topic_performance: topicPerformance,
     weakest_topic: topicPerformance[0],
   };
