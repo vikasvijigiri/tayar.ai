@@ -42,11 +42,15 @@ tags:
 - tapOn:
     id: "practice.restart-set"
 - assertVisible: "Four pens cost"
-- takeScreenshot: 09-restart-set
 - tapOn:
     id: "practice.new-test"
 - assertVisible: "Four pens cost"
-- takeScreenshot: 10-new-test
+- takeScreenshot: 09-restarted-practice
+- scrollUntilVisible:
+    element:
+      id: "practice.open-analytics"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "practice.open-analytics"
 - scrollUntilVisible:
@@ -55,7 +59,7 @@ tags:
     direction: DOWN
     timeout: 10000
 - assertVisible: "Topic performance"
-- takeScreenshot: 11-progress-from-practice
+- takeScreenshot: 10-progress-from-practice
 - scrollUntilVisible:
     element:
       id: "progress.open-revision"
@@ -69,11 +73,10 @@ tags:
     direction: DOWN
     timeout: 10000
 - assertVisible: "Revision routine"
-- takeScreenshot: 12-revision-plan
+- takeScreenshot: 11-revision-plan
 - tapOn:
     id: "revision.start-practice"
 - assertVisible: "Practice with purpose."
-- takeScreenshot: 13-revision-practice
 - scrollUntilVisible:
     element:
       id: "practice.open-revision"
@@ -86,7 +89,6 @@ tags:
       text: "Revision routine"
     direction: DOWN
     timeout: 10000
-- assertVisible: "Revision routine"
 - tapOn:
     id: "revision.open-analytics"
 - scrollUntilVisible:
@@ -94,7 +96,6 @@ tags:
       text: "Topic performance"
     direction: DOWN
     timeout: 10000
-- assertVisible: "Topic performance"
 - scrollUntilVisible:
     element:
       id: "progress.practice-again"
@@ -103,7 +104,6 @@ tags:
 - tapOn:
     id: "progress.practice-again"
 - assertVisible: "Practice with purpose."
-- takeScreenshot: 14-practice-again
 - tapOn:
     id: "tab.progress"
 - scrollUntilVisible:
@@ -112,12 +112,24 @@ tags:
     direction: DOWN
     timeout: 10000
 - assertVisible: "Recent answer history"
+- takeScreenshot: 12-progress-history
+- tapOn:
+    id: "progress.check-history-api"
+- assertVisible: "Learning services."
+- assertVisible:
+    id: "services.status.history"
+    text: "DEMO OK"
 - scrollUntilVisible:
     element:
-      id: "progress.practice-another-set"
+      id: "services.back-practice"
     direction: DOWN
     timeout: 10000
-- takeScreenshot: 15-progress-history
+- tapOn:
+    id: "services.back-practice"
+- assertVisible: "Practice with purpose."
+
+- tapOn:
+    id: "tab.progress"
 - scrollUntilVisible:
     element:
       id: "progress.practice-another-set"
@@ -128,12 +140,6 @@ tags:
 - assertVisible: "Practice with purpose."
 - tapOn:
     id: "practice.open-analytics"
-- assertVisible: "Topic performance"
-- scrollUntilVisible:
-    element:
-      id: "progress.review-weak-topics"
-    direction: DOWN
-    timeout: 10000
 - scrollUntilVisible:
     element:
       id: "progress.review-weak-topics"
@@ -141,12 +147,6 @@ tags:
     timeout: 10000
 - tapOn:
     id: "progress.review-weak-topics"
-- scrollUntilVisible:
-    element:
-      text: "Revision routine"
-    direction: DOWN
-    timeout: 10000
-- assertVisible: "Revision routine"
 - scrollUntilVisible:
     element:
       id: "revision.practice-workspace"
@@ -158,7 +158,16 @@ tags:
 
 - tapOn:
     id: "tab.today"
-- assertVisible: "Always-available shortcuts"
+- scrollUntilVisible:
+    element:
+      id: "today.start-test"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "today.start-test"
+- assertVisible: "Practice with purpose."
+- tapOn:
+    id: "tab.today"
 - scrollUntilVisible:
     element:
       id: "shortcut.start-test"
@@ -176,7 +185,11 @@ tags:
     timeout: 10000
 - tapOn:
     id: "shortcut.analytics"
-- assertVisible: "Topic performance"
+- scrollUntilVisible:
+    element:
+      text: "Topic performance"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "tab.today"
 - scrollUntilVisible:
@@ -186,7 +199,11 @@ tags:
     timeout: 10000
 - tapOn:
     id: "shortcut.revision"
-- assertVisible: "Revision routine"
+- scrollUntilVisible:
+    element:
+      text: "Revision routine"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "tab.today"
 - scrollUntilVisible:
@@ -196,27 +213,29 @@ tags:
     timeout: 10000
 - tapOn:
     id: "shortcut.services"
+- scrollUntilVisible:
+    element:
+      text: "Learning services."
+    direction: DOWN
+    timeout: 10000
 - assertVisible: "Learning services."
-- takeScreenshot: 16-services-overview
+- takeScreenshot: 13-services-overview
 - tapOn:
     id: "services.test-all"
 - assertVisible:
     id: "services.status.health"
     text: "DEMO OK"
-    text: "DEMO OK"
 - assertVisible:
     id: "services.status.ready"
-    text: "DEMO OK"
     text: "DEMO OK"
 - assertVisible:
     id: "services.status.config"
     text: "DEMO OK"
-    text: "DEMO OK"
 - assertVisible:
     id: "services.status.metrics"
     text: "DEMO OK"
-    text: "DEMO OK"
-- takeScreenshot: 17-services-checked
+- takeScreenshot: 14-services-public-checks
+
 - scrollUntilVisible:
     element:
       id: "services.test.health"
@@ -226,6 +245,7 @@ tags:
     id: "services.test.health"
 - assertVisible:
     id: "services.status.health"
+    text: "DEMO OK"
 - scrollUntilVisible:
     element:
       id: "services.test.ready"
@@ -235,6 +255,7 @@ tags:
     id: "services.test.ready"
 - assertVisible:
     id: "services.status.ready"
+    text: "DEMO OK"
 - scrollUntilVisible:
     element:
       id: "services.test.config"
@@ -244,6 +265,7 @@ tags:
     id: "services.test.config"
 - assertVisible:
     id: "services.status.config"
+    text: "DEMO OK"
 - scrollUntilVisible:
     element:
       id: "services.test.metrics"
@@ -253,6 +275,7 @@ tags:
     id: "services.test.metrics"
 - assertVisible:
     id: "services.status.metrics"
+    text: "DEMO OK"
 - scrollUntilVisible:
     element:
       id: "services.test.questions"
@@ -263,22 +286,28 @@ tags:
 - assertVisible:
     id: "services.status.questions"
     text: "DEMO OK"
+- scrollUntilVisible:
+    element:
+      id: "services.test.summary"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "services.test.summary"
 - assertVisible:
     id: "services.status.summary"
     text: "DEMO OK"
+- scrollUntilVisible:
+    element:
+      id: "services.test.history"
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: "services.test.history"
 - assertVisible:
     id: "services.status.history"
     text: "DEMO OK"
-- takeScreenshot: 18-services-protected-routes-demo
-- scrollUntilVisible:
-    element:
-      id: "services.open-analytics"
-    direction: DOWN
-    timeout: 10000
+- takeScreenshot: 15-services-all-endpoints
+
 - scrollUntilVisible:
     element:
       id: "services.open-analytics"
@@ -292,31 +321,12 @@ tags:
     direction: DOWN
     timeout: 10000
 - assertVisible: "Topic performance"
-- scrollUntilVisible:
-    element:
-      id: "progress.check-history-api"
-    direction: DOWN
-    timeout: 10000
-- tapOn:
-    id: "progress.check-history-api"
-- assertVisible: "Learning services."
-- assertVisible:
-    id: "services.status.history"
-    text: "DEMO OK"
-- scrollUntilVisible:
-    element:
-      id: "services.back-practice"
-    direction: DOWN
-    timeout: 10000
-- tapOn:
-    id: "services.back-practice"
-- assertVisible: "Practice with purpose."
 - tapOn:
     id: "profile.open"
 - assertVisible: "Your space."
-- takeScreenshot: 19-profile-and-support
+- takeScreenshot: 16-profile-and-support
 - tapOn:
     id: "profile.sign-out"
 - assertVisible: "Continue with Google"
 - assertVisible: "Continue"
-- takeScreenshot: 20-signed-out
+- takeScreenshot: 17-signed-out
