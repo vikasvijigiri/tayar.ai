@@ -48,6 +48,15 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Refuse QA demo configuration in production APK workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${EXPO_PUBLIC_QA_DEMO_MODE:-0}" == "1" || "${EXPO_PUBLIC_API_BASE_URL:-}" == *"qa-demo.invalid"* ]]; then
+            echo "::error::QA demo mode or its fake API host must never be used for a production APK."
+            exit 1
+          fi
+
       - name: Install mobile dependencies
         run: npm ci --no-audit --no-fund
 
