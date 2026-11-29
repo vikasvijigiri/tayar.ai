@@ -6,7 +6,7 @@ tags:
 - launchApp:
     clearState: true
 - assertVisible: "QA DEMO · LOCAL FIXTURES · NO LIVE DATA"
-- assertVisible: "Establish your baseline"
+- assertVisible: "TAYAR.AI"
 - takeScreenshot: 01-today-dashboard
 
 - tapOn:
@@ -71,6 +71,11 @@ tags:
 - takeScreenshot: 14-practice-again
 - tapOn:
     id: "tab.progress"
+- scrollUntilVisible:
+    element:
+      id: "progress.check-history-api"
+    direction: DOWN
+    timeout: 10000
 - assertVisible: "Recent answer history"
 - scrollUntilVisible:
     element:
@@ -142,7 +147,20 @@ tags:
     id: "services.test-all"
 - assertVisible:
     id: "services.status.health"
-- assertVisible: "DEMO"
+    text: "DEMO OK"
+    text: "DEMO OK"
+- assertVisible:
+    id: "services.status.ready"
+    text: "DEMO OK"
+    text: "DEMO OK"
+- assertVisible:
+    id: "services.status.config"
+    text: "DEMO OK"
+    text: "DEMO OK"
+- assertVisible:
+    id: "services.status.metrics"
+    text: "DEMO OK"
+    text: "DEMO OK"
 - takeScreenshot: 17-services-checked
 - tapOn:
     id: "services.test.health"
@@ -169,14 +187,17 @@ tags:
     id: "services.test.questions"
 - assertVisible:
     id: "services.status.questions"
+    text: "DEMO OK"
 - tapOn:
     id: "services.test.summary"
 - assertVisible:
     id: "services.status.summary"
+    text: "DEMO OK"
 - tapOn:
     id: "services.test.history"
 - assertVisible:
     id: "services.status.history"
+    text: "DEMO OK"
 - takeScreenshot: 18-services-protected-routes-demo
 - scrollUntilVisible:
     element:
@@ -189,7 +210,9 @@ tags:
 - tapOn:
     id: "progress.check-history-api"
 - assertVisible: "Learning services."
-- assertVisible: "DEMO"
+- assertVisible:
+    id: "services.status.history"
+    text: "DEMO OK"
 - tapOn:
     id: "services.back-practice"
 - assertVisible: "Practice with purpose."
