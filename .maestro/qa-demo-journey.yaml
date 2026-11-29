@@ -228,6 +228,15 @@ tags:
 - assertVisible:
     id: "services.status.health"
     text: "DEMO OK"
+- assertVisible:
+    id: "services.status.ready"
+    text: "DEMO OK"
+- assertVisible:
+    id: "services.status.config"
+    text: "DEMO OK"
+- assertVisible:
+    id: "services.status.metrics"
+    text: "DEMO OK"
 - tapOn:
     id: "services.test-all"
 - assertVisible:
