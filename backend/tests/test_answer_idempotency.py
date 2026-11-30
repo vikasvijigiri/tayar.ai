@@ -9,6 +9,15 @@ QUESTION_ID = "00000000-0000-0000-0000-000000000001"
 IDEMPOTENCY_KEY = "00000000-0000-4000-8000-000000000001"
 
 
+@pytest.fixture(autouse=True)
+def isolate_outbound_http_pool_for_fake_clients():
+    # Ensure these tests exercise the patched HTTPX client, not a cached real pool
+    # created by another test module.
+    main._HTTP_CLIENTS.clear()
+    yield
+    main._HTTP_CLIENTS.clear()
+
+
 @pytest.mark.parametrize(
     ("existing_attempt", "expected_status", "expected_detail"),
     [
