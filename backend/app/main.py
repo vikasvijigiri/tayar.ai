@@ -72,10 +72,10 @@ _api_admission = asyncio.Semaphore(API_MAX_INFLIGHT)
 async def pooled_http_client(timeout_seconds: float):
     timeout_key = float(timeout_seconds)
     client = _HTTP_CLIENTS.get(timeout_key)
-    if client is None or client.is_closed:
+    if client is None or getattr(client, "is_closed", False):
         async with _HTTP_CLIENTS_LOCK:
             client = _HTTP_CLIENTS.get(timeout_key)
-            if client is None or client.is_closed:
+            if client is None or getattr(client, "is_closed", False):
                 client = httpx.AsyncClient(
                     timeout=httpx.Timeout(
                         timeout_key,
