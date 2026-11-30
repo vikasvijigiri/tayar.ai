@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 import hmac
 import json
 import logging
@@ -14,7 +15,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, Field
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 app = FastAPI(
     title="Tayar.ai Adaptive API",
@@ -55,6 +56,50 @@ AI_PROVIDER_LATENCY = Histogram(
 
 
 logger = logging.getLogger("tayar.api")
+
+# Reuse outbound TCP/TLS connections instead of creating a new pool per request.
+# Separate pools retain the endpoint-specific timeout budgets while bounding sockets.
+_HTTP_CLIENTS: dict[float, httpx.AsyncClient] = {}
+_HTTP_CLIENTS_LOCK = asyncio.Lock()
+HTTP_MAX_CONNECTIONS = max(10, min(int(os.getenv("HTTP_MAX_CONNECTIONS", "100")), 500))
+HTTP_MAX_KEEPALIVE = max(5, min(int(os.getenv("HTTP_MAX_KEEPALIVE", "20")), HTTP_MAX_CONNECTIONS))
+API_MAX_INFLIGHT = max(10, min(int(os.getenv("API_MAX_INFLIGHT_REQUESTS", "100")), 2000))
+API_ADMISSION_TIMEOUT = max(0.05, min(float(os.getenv("API_ADMISSION_TIMEOUT_SECONDS", "0.25")), 5.0))
+_api_admission = asyncio.Semaphore(API_MAX_INFLIGHT)
+
+
+@asynccontextmanager
+async def pooled_http_client(timeout_seconds: float):
+    timeout_key = float(timeout_seconds)
+    client = _HTTP_CLIENTS.get(timeout_key)
+    if client is None or client.is_closed:
+        async with _HTTP_CLIENTS_LOCK:
+            client = _HTTP_CLIENTS.get(timeout_key)
+            if client is None or client.is_closed:
+                client = httpx.AsyncClient(
+                    timeout=httpx.Timeout(
+                        timeout_key,
+                        connect=min(5.0, timeout_key),
+                        pool=min(2.0, timeout_key),
+                    ),
+                    limits=httpx.Limits(
+                        max_connections=HTTP_MAX_CONNECTIONS,
+                        max_keepalive_connections=HTTP_MAX_KEEPALIVE,
+                        keepalive_expiry=30.0,
+                    ),
+                )
+                _HTTP_CLIENTS[timeout_key] = client
+    yield client
+
+
+@app.on_event("shutdown")
+async def close_outbound_http_pools():
+    clients = list(_HTTP_CLIENTS.values())
+    _HTTP_CLIENTS.clear()
+    if clients:
+        await asyncio.gather(*(client.aclose() for client in clients), return_exceptions=True)
+
+
 
 # Single-instance in-memory guardrails for the current low-cost Render deployment.
 # Move these to a shared Redis/KV store before running multiple API instances.
@@ -149,7 +194,26 @@ async def observe_requests(request: Request, call_next):
         request_id = str(uuid4())
     request.state.request_id = request_id
 
-    response = await call_next(request)
+    # Bounded admission prevents unbounded in-process request queues from exhausting
+    # memory and upstream sockets during bursts. Clients receive an explicit retry hint.
+    bypass_admission = request.url.path in {"/health", "/health/ready", "/metrics"}
+    acquired = False
+    if not bypass_admission:
+        try:
+            await asyncio.wait_for(_api_admission.acquire(), timeout=API_ADMISSION_TIMEOUT)
+            acquired = True
+        except asyncio.TimeoutError:
+            response = JSONResponse(
+                status_code=503,
+                content={"detail": "Service is at capacity. Retry shortly.", "request_id": request_id},
+                headers={"Retry-After": "1", "X-Request-ID": request_id, "Cache-Control": "no-store"},
+            )
+            return response
+    try:
+        response = await call_next(request)
+    finally:
+        if acquired:
+            _api_admission.release()
     duration = perf_counter() - started
     route_obj = request.scope.get("route")
     route = getattr(route_obj, "path", "unmatched")
@@ -304,7 +368,7 @@ async def readiness():
 
     headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with pooled_http_client(5.0) as client:
             exam_response = await client.get(
                 f"{base_url}/rest/v1/exams",
                 params={"select": "id", "id": "eq.rrb_ntpc", "limit": "1"},
@@ -450,7 +514,7 @@ async def provider_completion(provider: str, system_prompt: str, user_prompt: st
     }
     started = perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with pooled_http_client(15.0) as client:
             response = await client.post(
                 url, json=body, headers={"Authorization": f"Bearer {key}"}
             )
@@ -490,7 +554,7 @@ async def get_hint(payload: HintIn, request: Request):
     headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
+        async with pooled_http_client(12.0) as client:
             user_response = await client.get(f"{base_url}/auth/v1/user", headers=user_headers)
             if user_response.status_code in (401, 403):
                 raise HTTPException(status_code=401, detail="Invalid or expired access token.")
