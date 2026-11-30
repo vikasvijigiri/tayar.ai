@@ -793,16 +793,12 @@ def test_readiness_reports_connected_supabase_without_leaking_secrets(monkeypatc
 
     class FakeAsyncClient:
         def __init__(self, *args, **kwargs):
-            self.open = False
+            # Pooled clients remain open between requests and close at app shutdown.
+            self.open = True
             self.request_count = 0
 
-        async def __aenter__(self):
-            self.open = True
-            return self
-
-        async def __aexit__(self, *args):
+        async def aclose(self):
             self.open = False
-            return False
 
         async def get(self, url, params=None, headers=None):
             assert self.open, "Readiness must use the HTTP client only while its context is open"
