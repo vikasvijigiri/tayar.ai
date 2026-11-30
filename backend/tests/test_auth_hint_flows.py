@@ -8,6 +8,15 @@ from app.main import app
 client = TestClient(app)
 
 
+@pytest.fixture(autouse=True)
+def isolate_outbound_http_pool_for_fake_clients():
+    # Ensure these tests exercise the patched HTTPX client, not a cached real pool
+    # created by another test module.
+    main._HTTP_CLIENTS.clear()
+    yield
+    main._HTTP_CLIENTS.clear()
+
+
 class FakeResponse:
     def __init__(self, status_code=200, payload=None):
         self.status_code = status_code
