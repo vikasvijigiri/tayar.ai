@@ -1,3 +1,4 @@
+# ruff: noqa: I001
 import pytest
 from fastapi.testclient import TestClient
 
