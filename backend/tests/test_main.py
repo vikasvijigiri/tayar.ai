@@ -1,11 +1,21 @@
 import asyncio
 
 from fastapi.testclient import TestClient
+import pytest
 
 from app import main
 from app.main import app
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def reset_outbound_http_pool_between_tests():
+    # Upstream tests replace httpx.AsyncClient with different test doubles.
+    # Keep each test isolated from the process-wide production connection pools.
+    main._HTTP_CLIENTS.clear()
+    yield
+    main._HTTP_CLIENTS.clear()
 
 
 def test_health():
