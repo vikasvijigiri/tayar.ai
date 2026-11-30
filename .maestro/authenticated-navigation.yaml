@@ -21,7 +21,7 @@ tags:
 - tapOn: "^Progress$"
 - assertVisible: "Look how far"
 # Exercise the revision workspace and its navigation actions.
-- tapOn: "Revision plan →"
+- tapOn: "Your revision plan"
 - assertVisible: "CURRENT PRIORITY"
 - tapOn: "Go to practice workspace →"
 - assertVisible: "Practice with purpose."
