@@ -42,6 +42,11 @@ REQUEST_LATENCY = Histogram(
     ["method", "route"],
     buckets=(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
 )
+API_ADMISSION_REJECTIONS = Counter(
+    "tayar_api_admission_rejections_total",
+    "Requests rejected because the bounded in-process API admission queue is full",
+    ["method", "route"],
+)
 AI_PROVIDER_REQUESTS = Counter(
     "tayar_ai_provider_requests_total",
     "AI provider completion attempts by provider and outcome",
@@ -203,6 +208,7 @@ async def observe_requests(request: Request, call_next):
             await asyncio.wait_for(_api_admission.acquire(), timeout=API_ADMISSION_TIMEOUT)
             acquired = True
         except asyncio.TimeoutError:
+            API_ADMISSION_REJECTIONS.labels(request.method, request.url.path).inc()
             response = JSONResponse(
                 status_code=503,
                 content={"detail": "Service is at capacity. Retry shortly.", "request_id": request_id},
