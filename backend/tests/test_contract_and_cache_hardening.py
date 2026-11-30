@@ -53,8 +53,10 @@ def test_public_question_contract_rejects_invalid_fields(mutate):
 
 
 def test_public_question_contract_rejects_duplicate_ids():
-    with pytest.raises(HTTPException, match="duplicate question IDs"):
+    with pytest.raises(HTTPException) as error:
         main._validate_public_questions([valid_question(), valid_question()], "rrb_ntpc")
+    assert error.value.status_code == 502
+    assert "duplicate question IDs" in error.value.detail
 
 
 @pytest.mark.parametrize(
