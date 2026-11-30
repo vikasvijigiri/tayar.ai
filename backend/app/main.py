@@ -690,7 +690,7 @@ async def auth_refresh(payload: RefreshCredentials):
     if not base_url or not anon_key:
         raise HTTPException(status_code=503, detail="Supabase authentication is not configured.")
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
+        async with pooled_http_client(12.0) as client:
             response = await client.post(
                 f"{base_url}/auth/v1/token?grant_type=refresh_token",
                 headers={"apikey": anon_key, "Content-Type": "application/json"},
@@ -769,7 +769,7 @@ async def list_verified_questions(
     focus_topic_id = None
 
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
+        async with pooled_http_client(12.0) as client:
             if token:
                 user_response = await client.get(
                     f"{base_url}/auth/v1/user",
@@ -932,7 +932,7 @@ async def answer_verified_question(
     user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
+        async with pooled_http_client(12.0) as client:
             user_response = await client.get(f"{base_url}/auth/v1/user", headers=user_headers)
             if user_response.status_code in (401, 403):
                 raise HTTPException(status_code=401, detail="Invalid or expired access token.")
@@ -1158,7 +1158,7 @@ async def attempts_history(
     user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
+        async with pooled_http_client(12.0) as client:
             user_response = await client.get(f"{base_url}/auth/v1/user", headers=user_headers)
             if user_response.status_code in (401, 403):
                 raise HTTPException(status_code=401, detail="Invalid or expired access token.")
@@ -1224,7 +1224,7 @@ async def attempts_summary(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb
     user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
+        async with pooled_http_client(12.0) as client:
             user_response = await client.get(f"{base_url}/auth/v1/user", headers=user_headers)
             if user_response.status_code in (401, 403):
                 raise HTTPException(status_code=401, detail="Invalid or expired access token.")
