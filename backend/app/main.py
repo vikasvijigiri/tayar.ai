@@ -144,22 +144,48 @@ async def _acquire_ai_provider_slot() -> bool:
 
 
 _hint_locks: OrderedDict[str, asyncio.Lock] = OrderedDict()
+# Reservations include holders AND tasks waiting to acquire a lock. A lock with
+# waiters must never be evicted just because Lock.locked() is momentarily false.
+_hint_lock_refs: dict[str, int] = {}
 
 
 def _get_hint_lock(key: str) -> asyncio.Lock | None:
-    """Return a per-key lock while strictly bounding attacker-influenced registry growth."""
+    """Reserve a bounded per-key lock until the caller releases its reference."""
     lock = _hint_locks.get(key)
     if lock is not None:
         _hint_locks.move_to_end(key)
+        _hint_lock_refs[key] = _hint_lock_refs.get(key, 0) + 1
         return lock
     while len(_hint_locks) >= HINT_LOCK_MAX_ENTRIES:
-        idle_key = next((item_key for item_key, item_lock in _hint_locks.items() if not item_lock.locked()), None)
+        idle_key = next(
+            (
+                item_key
+                for item_key, item_lock in _hint_locks.items()
+                if _hint_lock_refs.get(item_key, 0) == 0 and not item_lock.locked()
+            ),
+            None,
+        )
         if idle_key is None:
             return None
         del _hint_locks[idle_key]
+        _hint_lock_refs.pop(idle_key, None)
     lock = asyncio.Lock()
     _hint_locks[key] = lock
+    _hint_lock_refs[key] = 1
     return lock
+
+
+def _release_hint_lock(key: str, lock: asyncio.Lock) -> None:
+    """Release a reservation; remove the entry when no holder or waiter remains."""
+    if _hint_locks.get(key) is not lock:
+        return
+    refs = _hint_lock_refs.get(key, 0)
+    if refs <= 1:
+        _hint_lock_refs.pop(key, None)
+        if not lock.locked():
+            _hint_locks.pop(key, None)
+    else:
+        _hint_lock_refs[key] = refs - 1
 
 
 def _get_cached_hint(key: str) -> dict[str, str | None] | None:
@@ -630,7 +656,7 @@ async def get_hint(payload: HintIn, request: Request):
         json.dumps({"steps": steps, "topic": topic}, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ).hexdigest()
     cache_key = f"v1:{payload.question_id}:{payload.hint_level}:{cache_digest}"
-    # Per-key async locks prevent concurrent requests from paying for the same inference twice.
+    # Reserve the lock before awaiting it so queued waiters cannot lose their lock.
     lock = _get_hint_lock(cache_key)
     if lock is None:
         raise HTTPException(
@@ -638,60 +664,63 @@ async def get_hint(payload: HintIn, request: Request):
             detail="Hint service is busy. Try again shortly.",
             headers={"Retry-After": "5"},
         )
-    async with lock:
-        cached = _get_cached_hint(cache_key)
-        if cached is not None:
-            return cached
+    try:
+        async with lock:
+            cached = _get_cached_hint(cache_key)
+            if cached is not None:
+                return cached
 
-        retry_after = _consume_hint_request(str(user_id))
-        if retry_after is not None:
-            raise HTTPException(
-                status_code=429,
-                detail="Hint rate limit reached. Try again shortly.",
-                headers={"Retry-After": str(retry_after)},
+            retry_after = _consume_hint_request(str(user_id))
+            if retry_after is not None:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Hint rate limit reached. Try again shortly.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+
+            order = [
+                p.strip().lower()
+                for p in os.getenv("AI_PROVIDER_ORDER", "groq,gemini,cerebras").split(",")
+            ]
+            system = (
+                "You are a careful exam tutor. Never invent or change an answer key. "
+                "Use only the supplied server-stored verified solution steps. If insufficient, say a verified solution is needed. "
+                "Do not state an answer key unless it is explicitly present in the supplied steps. Be concise."
             )
-
-        order = [
-            p.strip().lower()
-            for p in os.getenv("AI_PROVIDER_ORDER", "groq,gemini,cerebras").split(",")
-        ]
-        system = (
-            "You are a careful exam tutor. Never invent or change an answer key. "
-            "Use only the supplied server-stored verified solution steps. If insufficient, say a verified solution is needed. "
-            "Do not state an answer key unless it is explicitly present in the supplied steps. Be concise."
-        )
-        user = (
-            f"Topic: {topic}\nHint level: {payload.hint_level}\n"
-            f"Stored verified solution steps: {steps}\n"
-            "Give a useful hint based only on this information."
-        )
-        errors = []
-        for provider in order:
-            if provider not in PROVIDERS or not os.getenv(PROVIDERS[provider][0]):
-                continue
-            if not await _acquire_ai_provider_slot():
+            user = (
+                f"Topic: {topic}\nHint level: {payload.hint_level}\n"
+                f"Stored verified solution steps: {steps}\n"
+                "Give a useful hint based only on this information."
+            )
+            errors = []
+            for provider in order:
+                if provider not in PROVIDERS or not os.getenv(PROVIDERS[provider][0]):
+                    continue
+                if not await _acquire_ai_provider_slot():
+                    raise HTTPException(
+                        status_code=503,
+                        detail="AI hint service is busy. Try again shortly.",
+                        headers={"Retry-After": "5"},
+                    )
+                try:
+                    result = {
+                        "provider": provider,
+                        "hint": await provider_completion(provider, system, user),
+                    }
+                    _store_cached_hint(cache_key, result)
+                    return result
+                except (httpx.HTTPError, KeyError, RuntimeError, ValueError) as exc:
+                    errors.append(f"{provider}: {type(exc).__name__}")
+                finally:
+                    _ai_provider_semaphore.release()
+            if errors:
                 raise HTTPException(
                     status_code=503,
-                    detail="AI hint service is busy. Try again shortly.",
-                    headers={"Retry-After": "5"},
+                    detail={"message": "AI providers unavailable", "providers": errors},
                 )
-            try:
-                result = {
-                    "provider": provider,
-                    "hint": await provider_completion(provider, system, user),
-                }
-                _store_cached_hint(cache_key, result)
-                return result
-            except (httpx.HTTPError, KeyError, RuntimeError, ValueError) as exc:
-                errors.append(f"{provider}: {type(exc).__name__}")
-            finally:
-                _ai_provider_semaphore.release()
-        if errors:
-            raise HTTPException(
-                status_code=503,
-                detail={"message": "AI providers unavailable", "providers": errors},
-            )
-        raise HTTPException(status_code=503, detail="No AI provider configured.")
+            raise HTTPException(status_code=503, detail="No AI provider configured.")
+    finally:
+        _release_hint_lock(cache_key, lock)
 
 
 class RefreshCredentials(BaseModel):
