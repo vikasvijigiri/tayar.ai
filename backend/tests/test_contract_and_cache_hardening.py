@@ -10,10 +10,12 @@ from app import main
 def isolate_in_memory_registries():
     main._hint_cache.clear()
     main._hint_locks.clear()
+    main._hint_lock_refs.clear()
     main._hint_requests.clear()
     yield
     main._hint_cache.clear()
     main._hint_locks.clear()
+    main._hint_lock_refs.clear()
     main._hint_requests.clear()
 
 
@@ -142,6 +144,7 @@ def test_hint_lock_registry_evicts_idle_lock_when_full(monkeypatch):
     monkeypatch.setattr(main, "HINT_LOCK_MAX_ENTRIES", 1)
     first = main._get_hint_lock("first")
     assert first is not None
+    main._release_hint_lock("first", first)
     second = main._get_hint_lock("second")
     assert second is not None
     assert "first" not in main._hint_locks
@@ -168,3 +171,26 @@ def test_hint_rate_limit_registry_evicts_oldest_user(monkeypatch):
     assert main._consume_hint_request("user-a") is None
     assert main._consume_hint_request("user-b") is None
     assert list(main._hint_requests) == ["user-b"]
+
+
+def test_hint_lock_registry_does_not_evict_a_lock_with_queued_waiters(monkeypatch):
+    monkeypatch.setattr(main, "HINT_LOCK_MAX_ENTRIES", 1)
+
+    async def exercise():
+        first = main._get_hint_lock("shared")
+        assert first is not None
+        second = main._get_hint_lock("shared")
+        assert second is first
+        await first.acquire()
+        try:
+            # The second reservation represents a waiter, even before it is scheduled.
+            assert main._get_hint_lock("different") is None
+            assert main._hint_lock_refs["shared"] == 3
+        finally:
+            first.release()
+            main._release_hint_lock("shared", first)
+            main._release_hint_lock("shared", second)
+        assert "shared" not in main._hint_locks
+        assert not main._hint_lock_refs
+
+    asyncio.run(exercise())
