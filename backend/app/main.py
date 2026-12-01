@@ -189,6 +189,37 @@ def _release_hint_lock(key: str, lock: asyncio.Lock) -> None:
         _hint_lock_refs[key] = refs - 1
 
 
+HINT_PROMPT_VERSION = "2026-12-01-v1"
+HINT_TEMPERATURE = 0.2
+HINT_MAX_TOKENS = 500
+
+
+def _build_hint_cache_key(question_id: str, hint_level: str, steps: list[str], topic: str) -> str:
+    """Version hint results by every generation input that can change the answer."""
+    provider_order = [
+        provider.strip().lower()
+        for provider in os.getenv("AI_PROVIDER_ORDER", "groq,gemini,cerebras").split(",")
+        if provider.strip().lower() in PROVIDERS
+    ]
+    provider_models = {
+        provider: os.getenv(PROVIDERS[provider][2], PROVIDERS[provider][3])
+        for provider in provider_order
+    }
+    material = {
+        "prompt_version": HINT_PROMPT_VERSION,
+        "question_id": str(question_id),
+        "hint_level": hint_level,
+        "steps": steps,
+        "topic": topic,
+        "provider_order": provider_order,
+        "provider_models": provider_models,
+        "temperature": HINT_TEMPERATURE,
+        "max_tokens": HINT_MAX_TOKENS,
+    }
+    digest = sha256(json.dumps(material, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    return f"v2:{question_id}:{hint_level}:{digest}"
+
+
 def _get_cached_hint(key: str) -> dict[str, str | None] | None:
     now = monotonic()
     for cached_key, (created_at, _) in list(_hint_cache.items()):
@@ -552,8 +583,8 @@ async def provider_completion(provider: str, system_prompt: str, user_prompt: st
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        "temperature": 0.2,
-        "max_tokens": 500,
+        "temperature": HINT_TEMPERATURE,
+        "max_tokens": HINT_MAX_TOKENS,
     }
     started = perf_counter()
     try:
@@ -653,10 +684,7 @@ async def get_hint(payload: HintIn, request: Request):
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Verified solution service returned an invalid response.") from exc
 
-    cache_digest = sha256(
-        json.dumps({"steps": steps, "topic": topic}, sort_keys=True, ensure_ascii=False).encode("utf-8")
-    ).hexdigest()
-    cache_key = f"v1:{payload.question_id}:{payload.hint_level}:{cache_digest}"
+    cache_key = _build_hint_cache_key(str(payload.question_id), payload.hint_level, steps, topic)
     # Reserve the lock before awaiting it so queued waiters cannot lose their lock.
     lock = _get_hint_lock(cache_key)
     if lock is None:
