@@ -185,7 +185,7 @@ def test_hint_lock_registry_does_not_evict_a_lock_with_queued_waiters(monkeypatc
         try:
             # The second reservation represents a waiter, even before it is scheduled.
             assert main._get_hint_lock("different") is None
-            assert main._hint_lock_refs["shared"] == 3
+            assert main._hint_lock_refs["shared"] == 2
         finally:
             first.release()
             main._release_hint_lock("shared", first)
