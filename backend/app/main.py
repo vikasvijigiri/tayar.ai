@@ -17,10 +17,20 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse, Response
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Own shared outbound HTTP pools for the full ASGI application lifetime."""
+    try:
+        yield
+    finally:
+        await close_outbound_http_pools()
+
+
 app = FastAPI(
     title="Tayar.ai Adaptive API",
     version="0.1.0",
     description="Exam-agnostic adaptive learning API; RRB NTPC is the first exam.",
+    lifespan=lifespan,
 )
 origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "https://app.tayar.ai").split(",") if x.strip()]
 app.add_middleware(
@@ -97,8 +107,8 @@ async def pooled_http_client(timeout_seconds: float):
     yield client
 
 
-@app.on_event("shutdown")
 async def close_outbound_http_pools():
+    """Close every shared outbound pool; safe to call during ASGI shutdown."""
     clients = list(_HTTP_CLIENTS.values())
     _HTTP_CLIENTS.clear()
     if clients:
