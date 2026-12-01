@@ -1,11 +1,21 @@
 import asyncio
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import main
 from app.main import app
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def reset_outbound_http_pool_between_tests():
+    # Upstream tests replace httpx.AsyncClient with different test doubles.
+    # Keep each test isolated from the process-wide production connection pools.
+    main._HTTP_CLIENTS.clear()
+    yield
+    main._HTTP_CLIENTS.clear()
 
 
 def test_health():
@@ -783,16 +793,12 @@ def test_readiness_reports_connected_supabase_without_leaking_secrets(monkeypatc
 
     class FakeAsyncClient:
         def __init__(self, *args, **kwargs):
-            self.open = False
+            # Pooled clients remain open between requests and close at app shutdown.
+            self.open = True
             self.request_count = 0
 
-        async def __aenter__(self):
-            self.open = True
-            return self
-
-        async def __aexit__(self, *args):
+        async def aclose(self):
             self.open = False
-            return False
 
         async def get(self, url, params=None, headers=None):
             assert self.open, "Readiness must use the HTTP client only while its context is open"
