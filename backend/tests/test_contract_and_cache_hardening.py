@@ -194,3 +194,30 @@ def test_hint_lock_registry_does_not_evict_a_lock_with_queued_waiters(monkeypatc
         assert not main._hint_lock_refs
 
     asyncio.run(exercise())
+
+
+
+def test_hint_cache_key_changes_when_model_configuration_changes(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER_ORDER", "groq,gemini")
+    monkeypatch.setenv("GROQ_MODEL", "model-a")
+    first = main._build_hint_cache_key("question-1", "nudge", ["step"], "Arithmetic")
+
+    monkeypatch.setenv("GROQ_MODEL", "model-b")
+    second = main._build_hint_cache_key("question-1", "nudge", ["step"], "Arithmetic")
+    assert first != second
+
+
+def test_hint_cache_key_changes_when_provider_fallback_order_changes(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER_ORDER", "groq,gemini")
+    first = main._build_hint_cache_key("question-1", "method", ["step"], "Arithmetic")
+
+    monkeypatch.setenv("AI_PROVIDER_ORDER", "gemini,groq")
+    second = main._build_hint_cache_key("question-1", "method", ["step"], "Arithmetic")
+    assert first != second
+
+
+def test_hint_cache_key_is_stable_for_identical_generation_inputs(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER_ORDER", "groq,gemini")
+    first = main._build_hint_cache_key("question-1", "steps", ["step"], "Arithmetic")
+    second = main._build_hint_cache_key("question-1", "steps", ["step"], "Arithmetic")
+    assert first == second
