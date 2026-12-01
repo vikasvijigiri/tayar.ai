@@ -17,6 +17,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse, Response
 
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Own shared outbound HTTP pools for the full ASGI application lifetime."""
