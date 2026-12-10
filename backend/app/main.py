@@ -821,6 +821,25 @@ async def get_hint(payload: HintIn, request: Request):
                         detail="AI hint service is busy. Try again shortly.",
                         headers={"Retry-After": "5"},
                     )
+
+                ai_slot_token = None
+                if _redis_coordination is not None:
+                    try:
+                        ai_slot_token = await _redis_coordination.acquire_ai_slot(
+                            limit=AI_PROVIDER_MAX_CONCURRENCY
+                        )
+                    except RedisError:
+                        _ai_provider_semaphore.release()
+                        raise
+                    if ai_slot_token is None:
+                        _ai_provider_semaphore.release()
+                        await _redis_coordination.release_provider_probe(provider, probe_token)
+                        raise HTTPException(
+                            status_code=503,
+                            detail="AI hint service is busy. Try again shortly.",
+                            headers={"Retry-After": "5"},
+                        )
+
                 probe_completed = False
                 try:
                     try:
@@ -854,7 +873,11 @@ async def get_hint(payload: HintIn, request: Request):
                             await _redis_coordination.release_provider_probe(provider, probe_token)
                         else:
                             breaker.release_probe(provider)
-                    _ai_provider_semaphore.release()
+                    try:
+                        if ai_slot_token is not None and _redis_coordination is not None:
+                            await _redis_coordination.release_ai_slot(ai_slot_token)
+                    finally:
+                        _ai_provider_semaphore.release()
             if errors:
                 raise HTTPException(
                     status_code=503,
