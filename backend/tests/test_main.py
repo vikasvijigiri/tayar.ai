@@ -1210,3 +1210,26 @@ def test_ai_provider_queue_is_bounded_and_fails_fast_when_full(monkeypatch):
                 semaphore.release()
 
     asyncio.run(exercise())
+
+
+def test_metrics_endpoint_requires_configured_bearer_token(monkeypatch):
+    monkeypatch.setenv("METRICS_BEARER_TOKEN", "test-only-metrics-secret")
+
+    missing = client.get("/metrics")
+    incorrect = client.get("/metrics", headers={"Authorization": "Bearer wrong-token"})
+    valid = client.get("/metrics", headers={"Authorization": "Bearer test-only-metrics-secret"})
+
+    assert missing.status_code == 401
+    assert incorrect.status_code == 401
+    assert valid.status_code == 200
+    assert "tayar_http_requests_total" in valid.text
+
+
+def test_invalid_request_id_is_replaced_with_server_generated_uuid():
+    from uuid import UUID
+
+    response = client.get("/health", headers={"X-Request-ID": "attacker-controlled-not-a-uuid"})
+
+    assert response.status_code == 200
+    UUID(response.headers["X-Request-ID"])
+    assert response.headers["X-Request-ID"] != "attacker-controlled-not-a-uuid"
