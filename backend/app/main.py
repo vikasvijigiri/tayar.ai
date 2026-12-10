@@ -18,8 +18,8 @@ from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse, Response
 
 from app.circuit_breaker import CircuitBreaker
-from app.resilience import safe_get
 from app.identity import resolve_app_user_id
+from app.resilience import safe_get
 
 
 @asynccontextmanager
@@ -530,7 +530,11 @@ async def readiness():
 @app.post("/v1/auth/link")
 async def link_firebase_account(request: Request):
     """Link a verified Firebase identity to the currently authenticated legacy account."""
-    from app.firebase_auth import FirebaseAuthConfigurationError, FirebaseTokenError, verify_firebase_id_token
+    from app.firebase_auth import (
+        FirebaseAuthConfigurationError,
+        FirebaseTokenError,
+        verify_firebase_id_token,
+    )
     from app.identity import verify_legacy_supabase_user
     scheme, _, firebase_token = request.headers.get("authorization", "").partition(" ")
     legacy_token = request.headers.get("x-legacy-supabase-token", "").strip()
