@@ -34,8 +34,8 @@ jobs:
       - name: Run bounded staging-only read workload
         working-directory: backend
         env:
-          STAGING_API_BASE_URL: \${{ secrets.STAGING_API_BASE_URL }}
-          LOAD_PROFILE: \${{ inputs.profile }}
+          STAGING_API_BASE_URL: ${{ secrets.STAGING_API_BASE_URL }}
+          LOAD_PROFILE: ${{ inputs.profile }}
           STAGING_LOAD_P95_LIMIT_MS: "2000"
           STAGING_LOAD_MAX_ERROR_RATE: "0.01"
         run: |
