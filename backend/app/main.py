@@ -11,6 +11,8 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
@@ -19,14 +21,35 @@ from starlette.responses import JSONResponse, Response
 
 from app.circuit_breaker import CircuitBreaker
 from app.resilience import safe_get
+from app.redis_coordination import RedisCoordination
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Own shared outbound HTTP pools for the full ASGI application lifetime."""
+    """Own shared HTTP pools and optional cross-replica Redis coordination."""
+    global _redis_coordination
+    redis_client = None
     try:
+        redis_url = os.getenv("REDIS_URL", "").strip()
+        if redis_url:
+            redis_client = Redis.from_url(
+                redis_url,
+                decode_responses=True,
+                socket_connect_timeout=2,
+                socket_timeout=2,
+                health_check_interval=30,
+                max_connections=20,
+            )
+            await redis_client.ping()
+            _redis_coordination = RedisCoordination(
+                redis_client,
+                namespace=os.getenv("REDIS_NAMESPACE", "tayar:prod:v1"),
+            )
         yield
     finally:
+        _redis_coordination = None
+        if redis_client is not None:
+            await redis_client.aclose()
         await close_outbound_http_pools()
 
 
@@ -80,6 +103,7 @@ logger = logging.getLogger("tayar.api")
 # Separate pools retain the endpoint-specific timeout budgets while bounding sockets.
 _HTTP_CLIENTS: dict[float, httpx.AsyncClient] = {}
 _HTTP_CLIENTS_LOCK = asyncio.Lock()
+_redis_coordination: RedisCoordination | None = None
 HTTP_MAX_CONNECTIONS = max(10, min(int(os.getenv("HTTP_MAX_CONNECTIONS", "100")), 500))
 HTTP_MAX_KEEPALIVE = max(5, min(int(os.getenv("HTTP_MAX_KEEPALIVE", "20")), HTTP_MAX_CONNECTIONS))
 API_MAX_INFLIGHT = max(10, min(int(os.getenv("API_MAX_INFLIGHT_REQUESTS", "100")), 2000))
