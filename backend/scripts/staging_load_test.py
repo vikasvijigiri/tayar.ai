@@ -1,6 +1,9 @@
 """Low-impact staging-only API load test. Never targets production or writes data."""
 from __future__ import annotations
-import asyncio, json, os, time
+import asyncio
+import json
+import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -35,7 +38,8 @@ def validate_staging_url(value: str) -> str:
         raise ValueError("Target hostname must contain a staging, preview, test or qa label.")
     return value.strip().rstrip("/")
 def percentile(values: list[float], fraction: float) -> float:
-    if not values: return 0.0
+    if not values:
+        return 0.0
     ordered = sorted(values)
     index = min(len(ordered)-1, max(0, int((len(ordered)-1)*fraction + 0.999999)))
     return ordered[index]
@@ -101,4 +105,5 @@ async def main() -> int:
     print("Report: {}; thresholds p95<={}ms, errors<={:.2%}; result={}".format(
         output,p95_limit,max_error_rate,"FAIL" if failed else "PASS"))
     return 1 if failed else 0
-if __name__ == "__main__": raise SystemExit(asyncio.run(main()))
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))
