@@ -35,7 +35,7 @@ Use one managed Redis-compatible service exposed as REDIS_URL with TLS in stagin
 
 ## Implementation status
 
-The repository now includes an optional asynchronous Redis adapter for versioned verified-hint caching, atomic sliding-window quotas, owner-token single-flight locks, and shared AI-provider circuit state/half-open probes. The application initializes and closes the Redis client through FastAPI lifespan when REDIS_URL is configured; with REDIS_URL absent, the existing bounded single-instance controls remain active. Backend CI exercises the adapter against an ephemeral Redis 7 service. The production Render service does not yet have REDIS_URL configured, and must remain at one instance.
+The repository now includes an optional asynchronous Redis adapter for versioned verified-hint caching, atomic sliding-window quotas, owner-token single-flight locks, shared AI-provider circuit state/half-open probes, and a global AI-provider concurrency cap. The application initializes and closes the Redis client through FastAPI lifespan when REDIS_URL is configured; with REDIS_URL absent, the existing bounded single-instance controls remain active. Backend CI exercises the adapter against an ephemeral Redis 7 service. The production Render service does not yet have REDIS_URL configured, and must remain at one instance.
 
 ## Rollout gates
 
