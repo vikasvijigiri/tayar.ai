@@ -38,9 +38,9 @@ Status: mandatory engineering standard for every Tayar.ai backend service, API, 
 
 ## Current implementation and known gaps
 
-The current FastAPI backend already has a bounded process-local verified-hint cache and per-key single-flight locks, per-user hint throttling, AI concurrency semaphore and provider fallback, answer-submission idempotency, and (in the pooled-networking PR) lifecycle-managed HTTPX pools plus bounded API admission. These controls are not yet globally consistent across multiple instances.
+The current FastAPI backend already has a bounded process-local verified-hint cache and per-key single-flight locks, per-user hint throttling, AI concurrency semaphore, provider fallback with per-provider process-local circuit breakers, answer-submission idempotency, lifecycle-managed HTTPX pools, bounded API admission, and authenticated metrics. These controls are not yet globally consistent across multiple instances.
 
-The pooled-networking increment adds a bounded retry helper for safe upstream GET requests only. It deliberately does not retry answer writes, refresh-token rotation, or billable AI POSTs. Distributed Redis/KV cache, distributed idempotency coordination, global quotas, circuit breakers and production fault-injection/load evidence remain separate rollout items.
+The pooled-networking increment adds a bounded retry helper for safe upstream GET requests only. It deliberately does not retry answer writes, refresh-token rotation, or billable AI POSTs. AI provider circuit breakers currently protect each process independently; they do not share state across replicas. Distributed Redis/KV cache, distributed idempotency coordination, global quotas, multi-instance breaker coordination, and production fault-injection/load evidence remain separate rollout items.
 
 
 ## Current FastAPI route policy matrix
