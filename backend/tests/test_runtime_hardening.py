@@ -283,3 +283,55 @@ def test_ai_circuit_trips_only_for_transient_upstream_failures():
     assert not main._should_trip_ai_circuit(status_error(403))
     assert main._should_trip_ai_circuit(main.httpx.ConnectTimeout("upstream timeout"))
     assert not main._should_trip_ai_circuit(RuntimeError("invalid provider payload"))
+
+
+def test_app_lifespan_initializes_and_closes_optional_redis(monkeypatch):
+    class FakeRedis:
+        def __init__(self):
+            self.closed = False
+
+        async def ping(self):
+            return True
+
+        async def aclose(self):
+            self.closed = True
+
+    client = FakeRedis()
+    monkeypatch.setenv("REDIS_URL", "redis://redis.test:6379/0")
+    monkeypatch.setenv("REDIS_NAMESPACE", "tayar:test:v1")
+    monkeypatch.setattr(main.Redis, "from_url", lambda *args, **kwargs: client)
+
+    async def exercise():
+        async with main.lifespan(main.app):
+            assert main._redis_coordination is not None
+            assert main._redis_coordination.client is client
+        assert main._redis_coordination is None
+        assert client.closed
+
+    asyncio.run(exercise())
+
+
+def test_app_lifespan_fails_closed_when_configured_redis_is_unavailable(monkeypatch):
+    class UnavailableRedis:
+        closed = False
+
+        async def ping(self):
+            raise main.RedisError("redis unavailable")
+
+        async def aclose(self):
+            self.closed = True
+
+    client = UnavailableRedis()
+    monkeypatch.setenv("REDIS_URL", "redis://redis.test:6379/0")
+    monkeypatch.setattr(main.Redis, "from_url", lambda *args, **kwargs: client)
+
+    async def exercise():
+        try:
+            async with main.lifespan(main.app):
+                raise AssertionError("Startup must not continue without configured Redis.")
+        except main.RedisError:
+            pass
+        assert main._redis_coordination is None
+        assert client.closed
+
+    asyncio.run(exercise())
