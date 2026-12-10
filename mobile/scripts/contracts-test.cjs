@@ -9,7 +9,7 @@ const output = path.join(root, ".test-build");
 
 try {
   execFileSync("npx", [
-    "--no-install", "tsc", "--strict", "--target", "ES2020",
+    "--no-install", "tsc", "--ignoreConfig", "--strict", "--target", "ES2020",
     "--module", "commonjs", "--outDir", output, "src/domain/contracts.ts",
   ], { cwd: root, stdio: "inherit" });
   const contracts = require(path.join(output, "contracts.js"));
