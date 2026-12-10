@@ -20,11 +20,11 @@ return 0
 
 _STORE_HINT = """
 local clock = redis.call('TIME')
-local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
-local ttl_ms = tonumber(ARGV[2]) * 1000
+local now = tonumber(clock[1]) * 1000000 + tonumber(clock[2])
+local ttl_us = tonumber(ARGV[2]) * 1000000
 redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
 redis.call('ZADD', KEYS[2], now, KEYS[1])
-redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now - ttl_ms)
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now - ttl_us)
 local count = redis.call('ZCARD', KEYS[2])
 local excess = count - tonumber(ARGV[3])
 if excess > 0 then
