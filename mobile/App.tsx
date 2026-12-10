@@ -772,10 +772,6 @@ export default function App() {
           : notReady
             ? "HTTP 503 · dependency readiness check failed"
             : `HTTP ${response.status} · endpoint contract failed`;
-      } else if (key === "metrics") {
-        const body = await response.text();
-        healthy = body.includes("tayar_http_requests_total") && body.includes("tayar_http_request_duration_seconds");
-        detail = healthy ? "HTTP 200 · required Prometheus metrics are present" : "HTTP 200 · required Prometheus metrics are missing";
       } else {
         const body: any = await response.json().catch(() => null);
         if (key === "health") {
@@ -829,7 +825,7 @@ export default function App() {
 
   const checkAllServices = async () => {
     setServiceCheckLoading(true);
-    await Promise.all([checkService("health","/health"),checkService("ready","/health/ready"),checkService("config","/v1/config"),checkService("metrics","/metrics")]);
+    await Promise.all([checkService("health","/health"),checkService("ready","/health/ready"),checkService("config","/v1/config")]);
     setServiceCheckLoading(false);
   };
 
@@ -866,7 +862,7 @@ export default function App() {
           <Shortcut title="Start a new test" detail="Fresh 8-minute set" onPress={startNewTest}/>
           <Shortcut title="View analytics" detail="Accuracy and topic trends" onPress={() => setScreen("Progress")}/>
           <Shortcut title="Revise weak topic" detail={summary?.weakest_topic?.topic || "Build your baseline first"} onPress={() => setScreen("Revision")}/>
-          <Shortcut title="Check services" detail="API, readiness and metrics" onPress={() => { setScreen("Services"); checkAllServices(); }}/>
+          <Shortcut title="Check services" detail="API and readiness" onPress={() => { setScreen("Services"); checkAllServices(); }}/>
         </View>
         <Text style={s.section}>Your next best action</Text>
         <SurfaceCard>
@@ -970,11 +966,11 @@ export default function App() {
         {screen === "Services" && <>
           <PageHeader eyebrow="PROFILE & SUPPORT" title="Your space." description="Manage your learning experience and get help when needed." compact={compactWidth} /><SurfaceCard><Text style={s.cardTitle}>Tayar.ai learner account</Text><Text style={s.body}>Your practice history and progress are linked to your secure sign-in. Your answers remain private to your account.</Text><ActionButton label="Sign out securely" onPress={signOut} variant="danger" /></SurfaceCard>
           <PageHeader eyebrow="SERVICE CENTRE" title="Learning services." description="Check endpoints when something feels stuck." compact={compactWidth} />
-          <SurfaceCard><Text style={s.cardTitle}>Backend API</Text><Text style={s.body}>{API_BASE_URL}</Text><TouchableOpacity accessibilityRole="button" disabled={serviceCheckLoading} onPress={checkAllServices} style={s.primaryButton}>{serviceCheckLoading?<ActivityIndicator color={C.bg}/>:<Text style={s.primaryButtonText}>Test all public endpoints</Text>}</TouchableOpacity></SurfaceCard>
+          <SurfaceCard><Text style={s.cardTitle}>Backend API</Text><Text style={s.body}>{API_BASE_URL}</Text><Text style={s.small}>Prometheus metrics are restricted to authorized monitoring scrapers and are not exposed in the app.</Text><TouchableOpacity accessibilityRole="button" disabled={serviceCheckLoading} onPress={checkAllServices} style={s.primaryButton}>{serviceCheckLoading?<ActivityIndicator color={C.bg}/>:<Text style={s.primaryButtonText}>Test core service checks</Text>}</TouchableOpacity></SurfaceCard>
           {[
             {key:"health",label:"Liveness",path:"/health",description:"Is the API process responding?"},
             {key:"ready",label:"Readiness",path:"/health/ready",description:"Is the database dependency configured?"},
-            {key:"config",label:"App configuration",path:"/v1/config",description:"Which exam and metrics are supported?"},
+            {key:"config",label:"App configuration",path:"/v1/config",description:"Which exam and adaptive features are enabled?"},
             {key:"questions",label:"Verified question bank",path:"/v1/questions?exam_id=rrb_ntpc&limit=1&offset=0",description:"Can the signed-in user retrieve published verified questions?"},
             {key:"summary",label:"Analytics summary",path:"/v1/attempts/summary?exam_id=rrb_ntpc",description:"Can the API retrieve this user's exam-specific analytics?"},
             {key:"history",label:"Attempt history",path:"/v1/attempts/history?exam_id=rrb_ntpc&limit=5&offset=0",description:"Can the API retrieve recent saved answers for this user?"},
