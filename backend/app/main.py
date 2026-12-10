@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse, Response
 
 from app.circuit_breaker import CircuitBreaker
+from app.identity import resolve_app_user_id
 from app.resilience import safe_get
 
 
@@ -42,7 +43,7 @@ app.add_middleware(
     allow_origins=origins,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "Authorization", "Idempotency-Key", "X-Request-ID"],
+    allow_headers=["Content-Type", "Authorization", "Idempotency-Key", "X-Request-ID", "X-Legacy-Supabase-Token"],
 )
 
 REQUEST_COUNT = Counter(
@@ -526,6 +527,59 @@ async def readiness():
     }
 
 
+@app.post("/v1/auth/link")
+async def link_firebase_account(request: Request):
+    """Link a verified Firebase identity to the currently authenticated legacy account."""
+    from app.firebase_auth import (
+        FirebaseAuthConfigurationError,
+        FirebaseTokenError,
+        verify_firebase_id_token,
+    )
+    from app.identity import verify_legacy_supabase_user
+    scheme, _, firebase_token = request.headers.get("authorization", "").partition(" ")
+    legacy_token = request.headers.get("x-legacy-supabase-token", "").strip()
+    if scheme.lower() != "bearer" or not firebase_token.strip() or not legacy_token:
+        raise HTTPException(status_code=401, detail="Firebase bearer token and legacy Supabase session are both required.")
+    base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    anon_key = os.getenv("SUPABASE_ANON_KEY", "")
+    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not base_url or not anon_key or not service_key:
+        raise HTTPException(status_code=503, detail="Account linking is not configured.")
+    try:
+        claims = await asyncio.to_thread(verify_firebase_id_token, firebase_token.strip(), check_revoked=True)
+    except FirebaseAuthConfigurationError as exc:
+        raise HTTPException(status_code=503, detail="Firebase authentication is not configured.") from exc
+    except FirebaseTokenError as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired Firebase ID token.") from exc
+    try:
+        async with pooled_http_client(12.0) as client:
+            legacy_user_id = await verify_legacy_supabase_user(client, legacy_token, base_url, anon_key)
+            admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+            response = await client.post(
+                f"{base_url}/rest/v1/rpc/link_firebase_identity",
+                headers={**admin_headers, "Content-Type": "application/json"},
+                json={"p_supabase_subject": legacy_user_id, "p_firebase_subject": claims["uid"]},
+            )
+            if response.status_code in (400, 409):
+                raise HTTPException(status_code=409, detail="These sign-in accounts are already linked to different learner profiles.")
+            if response.status_code in (401, 403):
+                raise HTTPException(status_code=503, detail="Account linking database permissions are not configured.")
+            response.raise_for_status()
+            try:
+                linked_user_id = response.json()
+            except ValueError as exc:
+                raise HTTPException(status_code=502, detail="Account linking returned an invalid response.") from exc
+            if not isinstance(linked_user_id, str) or not linked_user_id:
+                raise HTTPException(status_code=502, detail="Account linking could not confirm the learner profile.")
+    except HTTPException:
+        raise
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail="Account linking database request failed.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Account linking service is temporarily unreachable.") from exc
+    return {"linked": True, "learner_id": linked_user_id}
+
+
 @app.get("/v1/config")
 def config():
     return {
@@ -648,16 +702,11 @@ async def get_hint(payload: HintIn, request: Request):
         raise HTTPException(status_code=503, detail="Verified solution service is not configured.")
 
     headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
-    user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
+
     try:
         async with pooled_http_client(12.0) as client:
-            user_response = await safe_get(client,f"{base_url}/auth/v1/user", headers=user_headers)
-            if user_response.status_code in (401, 403):
-                raise HTTPException(status_code=401, detail="Invalid or expired access token.")
-            user_response.raise_for_status()
-            user_id = _upstream_object(user_response, "Authentication provider returned invalid user data.").get("id")
-            if not user_id:
-                raise HTTPException(status_code=401, detail="Supabase did not return a user.")
+            user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
+
             question_response = await safe_get(client,
                 f"{base_url}/rest/v1/questions",
                 params={
@@ -879,16 +928,8 @@ async def list_verified_questions(
     try:
         async with pooled_http_client(12.0) as client:
             if token:
-                user_response = await safe_get(client,
-                    f"{base_url}/auth/v1/user",
-                    headers={"apikey": anon_key, "Authorization": f"Bearer {token}"},
-                )
-                if user_response.status_code in (401, 403):
-                    raise HTTPException(status_code=401, detail="Invalid or expired access token.")
-                user_response.raise_for_status()
-                user_id = _upstream_object(user_response, "Authentication provider returned invalid user data.").get("id")
-                if not user_id:
-                    raise HTTPException(status_code=401, detail="Supabase did not return a user.")
+                user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
+    
 
                 history_response = await safe_get(client,
                     f"{base_url}/rest/v1/attempts",
@@ -1037,17 +1078,12 @@ async def answer_verified_question(
     if not base_url or not anon_key or not service_key:
         raise HTTPException(status_code=503, detail="Question and attempt services are not configured.")
 
-    user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
+
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
         async with pooled_http_client(12.0) as client:
-            user_response = await safe_get(client,f"{base_url}/auth/v1/user", headers=user_headers)
-            if user_response.status_code in (401, 403):
-                raise HTTPException(status_code=401, detail="Invalid or expired access token.")
-            user_response.raise_for_status()
-            user_id = _upstream_object(user_response, "Authentication provider returned invalid user data.").get("id")
-            if not user_id:
-                raise HTTPException(status_code=401, detail="Supabase did not return a user.")
+            user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
+
 
             question_response = await safe_get(client,
                 f"{base_url}/rest/v1/questions",
@@ -1144,7 +1180,7 @@ async def answer_verified_question(
                         "idempotency_key": f"eq.{idempotency_key}",
                         "limit": "1",
                     },
-                    headers=user_headers,
+                    headers=admin_headers,
                 )
                 existing_response.raise_for_status()
                 saved_rows = _upstream_list(existing_response, "Attempt database returned invalid idempotency data.")
@@ -1263,17 +1299,12 @@ async def attempts_history(
     if not base_url or not anon_key or not service_key:
         raise HTTPException(status_code=503, detail="Attempt history is not configured.")
 
-    user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
+
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
         async with pooled_http_client(12.0) as client:
-            user_response = await safe_get(client,f"{base_url}/auth/v1/user", headers=user_headers)
-            if user_response.status_code in (401, 403):
-                raise HTTPException(status_code=401, detail="Invalid or expired access token.")
-            user_response.raise_for_status()
-            user_id = _upstream_object(user_response, "Authentication provider returned invalid user data.").get("id")
-            if not user_id:
-                raise HTTPException(status_code=401, detail="Supabase did not return a user.")
+            user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
+
             response = await safe_get(client,
                 f"{base_url}/rest/v1/attempts",
                 params={
@@ -1329,17 +1360,12 @@ async def attempts_summary(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb
     if not base_url or not anon_key or not service_key:
         raise HTTPException(status_code=503, detail="Attempt history is not configured.")
 
-    user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
+
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
         async with pooled_http_client(12.0) as client:
-            user_response = await safe_get(client,f"{base_url}/auth/v1/user", headers=user_headers)
-            if user_response.status_code in (401, 403):
-                raise HTTPException(status_code=401, detail="Invalid or expired access token.")
-            user_response.raise_for_status()
-            user_id = _upstream_object(user_response, "Authentication provider returned invalid user data.").get("id")
-            if not user_id:
-                raise HTTPException(status_code=401, detail="Supabase did not return a user.")
+            user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
+
             response = await safe_get(client,
                 f"{base_url}/rest/v1/attempts",
                 params={

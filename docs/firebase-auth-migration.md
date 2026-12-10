@@ -71,3 +71,13 @@ The Admin SDK verifier checks token validity and revocation by default. It does 
 - Do not run this migration in production until staging backup/restore and foreign-key validation pass.
 - The migration is additive except for changing the attempts foreign key target from auth.users to app_users; rollback must restore the FK only after confirming all attempts belong to extant auth.users rows.
 - Do not disable Supabase Auth during the staged rollout. Existing sessions are required for safe account linking.
+
+## Phase 2: dual-token account linking and backend identity resolution
+
+- `POST /v1/auth/link` requires a Firebase ID token in `Authorization: Bearer` and a still-valid legacy Supabase access token in `X-Legacy-Supabase-Token`.
+- The API verifies both tokens independently. It never links by email or phone.
+- A service-role-only Postgres function links identities atomically and rejects cross-account collisions. Repeating the same link is idempotent.
+- Protected learner endpoints resolve Firebase UIDs to stable `app_users.id` only when `FIREBASE_AUTH_ENABLED=true`; legacy Supabase sessions continue using their preserved UUID.
+- Firebase identities without an explicit link are rejected. Firebase Admin configuration errors fail closed.
+- The feature flag remains off by default. Apply both migrations to a staging database, configure staging Firebase Admin credentials, and run identity-continuity tests before enabling it.
+- Production cutover and mobile Firebase sign-in are out of scope for this PR.
