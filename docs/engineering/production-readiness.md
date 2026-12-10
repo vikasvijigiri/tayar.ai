@@ -190,7 +190,7 @@ The following repository changes are present on the mainline after the backend r
 - The hosted Android E2E workflow can run the authenticated navigation journey only when dedicated non-production TEST_PHONE and TEST_OTP secrets are configured. Without them, the authenticated journey is skipped.
 - The current automated Android APK is QA-signed. Persistent production signing and upgrade verification remain required.
 
-A guarded, manual-only staging load workflow and an explicit Redis coordination architecture decision are being added in the release-readiness increment. Neither has been run against a real staging deployment or provisioned Redis service yet.
+A guarded, manual-only staging load workflow and the Redis coordination adapter are now merged into the repository. Redis adapter integration tests run against ephemeral Redis 7 in CI. The staging load workflow has not been run because no isolated Tayar staging service or STAGING_API_BASE_URL is configured; the production Render service has no REDIS_URL and remains single-instance.
 
 ## 7. External release gates
 
@@ -200,6 +200,6 @@ These require account-owner access and must not be fabricated by repository auto
 2. Create and securely back up a persistent Android release keystore; configure the four ANDROID_KEYSTORE_* GitHub Actions secrets.
 3. Configure METRICS_BEARER_TOKEN in Render only when a private metrics scraper is ready.
 4. Provision an isolated staging API deployment and configure STAGING_API_BASE_URL before running the manual staging workload.
-5. Approve a managed Redis-compatible service and its cost, provision it in staging, then implement and verify distributed coordination before scaling beyond one API instance.
+5. Approve a managed Redis-compatible service and its cost, provision it in staging, configure REDIS_URL and REDIS_NAMESPACE there, then complete two-process and Redis-failure staging tests before scaling beyond one API instance.
 
 A release remains blocked until the required external evidence is collected. Green repository CI does not waive these gates.
