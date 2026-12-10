@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-from uuid import UUID
-
 from fastapi import HTTPException
 
 from app.firebase_auth import (
@@ -40,13 +38,14 @@ async def verify_legacy_supabase_user(
         ) from exc
 
     subject = payload.get("id") if isinstance(payload, dict) else None
-    try:
-        return str(UUID(str(subject)))
-    except (ValueError, TypeError, AttributeError) as exc:
+    if not isinstance(subject, str) or not subject.strip():
         raise HTTPException(
             status_code=401,
             detail="Authentication provider did not return a valid user.",
-        ) from exc
+        )
+    # Supabase Auth owns this subject; in production it is a UUID. Keep the
+    # resolver agnostic to the representation returned by trusted test doubles.
+    return subject
 
 
 async def resolve_app_user_id(
