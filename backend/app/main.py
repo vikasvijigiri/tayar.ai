@@ -698,7 +698,7 @@ async def get_hint(payload: HintIn, request: Request):
         raise HTTPException(status_code=503, detail="Verified solution service is not configured.")
 
     headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
-    user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
+
     try:
         async with pooled_http_client(12.0) as client:
             user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
@@ -1074,7 +1074,7 @@ async def answer_verified_question(
     if not base_url or not anon_key or not service_key:
         raise HTTPException(status_code=503, detail="Question and attempt services are not configured.")
 
-    user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
+
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
         async with pooled_http_client(12.0) as client:
@@ -1295,7 +1295,7 @@ async def attempts_history(
     if not base_url or not anon_key or not service_key:
         raise HTTPException(status_code=503, detail="Attempt history is not configured.")
 
-    user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
+
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
         async with pooled_http_client(12.0) as client:
@@ -1356,7 +1356,7 @@ async def attempts_summary(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb
     if not base_url or not anon_key or not service_key:
         raise HTTPException(status_code=503, detail="Attempt history is not configured.")
 
-    user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
+
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
         async with pooled_http_client(12.0) as client:
