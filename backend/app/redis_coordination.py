@@ -20,21 +20,43 @@ return 0
 
 _STORE_HINT = """
 local clock = redis.call('TIME')
-local now = tonumber(clock[1]) * 1000000 + tonumber(clock[2])
-local ttl_us = tonumber(ARGV[2]) * 1000000
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local ttl_ms = tonumber(ARGV[2]) * 1000
+local previous = redis.call('HGET', KEYS[4], KEYS[1])
+if previous then
+  redis.call('ZREM', KEYS[2], previous)
+end
+local sequence = redis.call('INCR', KEYS[3])
+local member = string.format('%020d|%s', sequence, KEYS[1])
 redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
-redis.call('ZADD', KEYS[2], now, KEYS[1])
-redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now - ttl_us)
+redis.call('ZADD', KEYS[2], now, member)
+redis.call('HSET', KEYS[4], KEYS[1], member)
+local expired = redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', now - ttl_ms)
+for _, old_member in ipairs(expired) do
+  local separator = string.find(old_member, '|', 1, true)
+  local old_key = string.sub(old_member, separator + 1)
+  if redis.call('HGET', KEYS[4], old_key) == old_member then
+    redis.call('HDEL', KEYS[4], old_key)
+  end
+  redis.call('ZREM', KEYS[2], old_member)
+end
 local count = redis.call('ZCARD', KEYS[2])
 local excess = count - tonumber(ARGV[3])
 if excess > 0 then
   local victims = redis.call('ZRANGE', KEYS[2], 0, excess - 1)
   for _, victim in ipairs(victims) do
-    redis.call('DEL', victim)
+    local separator = string.find(victim, '|', 1, true)
+    local victim_key = string.sub(victim, separator + 1)
+    redis.call('DEL', victim_key)
     redis.call('ZREM', KEYS[2], victim)
+    if redis.call('HGET', KEYS[4], victim_key) == victim then
+      redis.call('HDEL', KEYS[4], victim_key)
+    end
   end
 end
 redis.call('PEXPIRE', KEYS[2], ttl_ms * 2)
+redis.call('PEXPIRE', KEYS[3], ttl_ms * 2)
+redis.call('PEXPIRE', KEYS[4], ttl_ms * 2)
 return 1
 """
 
@@ -177,9 +199,11 @@ class RedisCoordination:
             raise ValueError("Hint cache payload exceeds the configured size limit.")
         await self.client.eval(
             _STORE_HINT,
-            2,
+            4,
             self._key("hint-cache", cache_key),
             f"{self.namespace}:hint-cache-index",
+            f"{self.namespace}:hint-cache-sequence",
+            f"{self.namespace}:hint-cache-members",
             serialized,
             self.hint_cache_ttl_seconds,
             self.hint_cache_max_entries,
