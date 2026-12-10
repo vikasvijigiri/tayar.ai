@@ -1,4 +1,4 @@
-const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
+export const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
 
 const SAFE_RETRY_STATUSES = new Set([502, 503, 504]);
 
@@ -50,4 +50,3 @@ export async function apiFetch(
   throw new Error("Network request could not be completed.");
 }
 
-export const DEFAULT_REQUEST_TIMEOUT_MS_FOR_TESTS = DEFAULT_REQUEST_TIMEOUT_MS;
