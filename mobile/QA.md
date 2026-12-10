@@ -100,7 +100,7 @@ One-time setup in the GitHub repository:
 4. Optionally add repository secret `APPETIZE_PUBLIC_KEY`. Leave it absent for the first upload; the action creates an Appetize app and exposes its public key in the workflow summary. Then save that key as `APPETIZE_PUBLIC_KEY` so later builds update the same app instead of creating new apps.
 5. Add repository variable `APPETIZE_PREVIEW_ENABLED` with value `true`.
 
-The Appetize upload runs only for successful non-PR builds (push to `main` or manual workflow dispatch), never for pull-request code. The token is not required for GitHub-hosted emulator tests or APK artifact creation. The Appetize action is pinned to a commit SHA.
+The Appetize upload runs only for successful non-PR runs on the `main` branch (push or manual workflow dispatch), never for pull-request code or manually dispatched feature branches. The token is not required for GitHub-hosted emulator tests or APK artifact creation. The Appetize action is pinned to a commit SHA.
 
 Appetize's published Free plan currently lists 30 streaming minutes per month, two active devices and a 3-minute session limit. Treat it as a quick visual preview, not a substitute for automated Maestro tests or full-device compatibility testing. See [Appetize pricing](https://appetize.io/pricing), [uploading apps](https://docs.appetize.io/platform/app-management/uploading-apps) and [REST API](https://docs.appetize.io/rest-api).
 
