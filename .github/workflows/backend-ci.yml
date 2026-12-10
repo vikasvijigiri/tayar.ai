@@ -46,3 +46,4 @@ jobs:
           docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/seed_verified_math.sql
           docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/seed_verified_math.sql
           docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/seed_assertions.sql
+          docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/rls_integration_test.sql
