@@ -37,13 +37,16 @@ class CircuitBreaker:
         self._opened_at: float | None = None
         self._half_open_probe_in_flight = False
 
+    def _state_unlocked(self) -> str:
+        if self._opened_at is None:
+            return "closed"
+        if self._clock() - self._opened_at >= self.recovery_timeout_seconds:
+            return "half_open"
+        return "open"
+
     def state(self) -> str:
         with self._lock:
-            if self._opened_at is None:
-                return "closed"
-            if self._clock() - self._opened_at >= self.recovery_timeout_seconds:
-                return "half_open"
-            return "open"
+            return self._state_unlocked()
 
     def _publish_state(self, provider: str, state: str) -> None:
         for candidate in _STATES:
@@ -82,7 +85,7 @@ class CircuitBreaker:
             self._half_open_probe_in_flight = False
             if self._failures >= self.failure_threshold:
                 self._opened_at = self._clock()
-            state = self.state()
+            state = self._state_unlocked()
         self._publish_state(provider, state)
 
     def release_probe(self, provider: str) -> None:
