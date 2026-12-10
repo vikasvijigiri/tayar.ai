@@ -15,6 +15,8 @@ from scripts.staging_load_test import PROFILES, Phase, percentile, run_phase, va
         "https://user:pass@staging.example.com",
         "https://example.com",
         "https://localhost",
+        "https://latest-api.tayar.ai",
+        "https://staging.example.internal",
     ],
 )
 def test_staging_target_guard_rejects_unsafe_urls(url):
@@ -24,6 +26,7 @@ def test_staging_target_guard_rejects_unsafe_urls(url):
 
 def test_staging_target_guard_accepts_https_staging_host():
     assert validate_staging_url("https://tayar-staging.onrender.com/") == "https://tayar-staging.onrender.com"
+    assert validate_staging_url("https://api-qa.example.com") == "https://api-qa.example.com"
 
 
 def test_load_profiles_are_bounded_and_percentile_is_stable():
