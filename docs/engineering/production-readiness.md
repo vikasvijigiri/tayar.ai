@@ -190,7 +190,7 @@ The following repository changes are present on the mainline after the backend r
 - The hosted Android E2E workflow can run the authenticated navigation journey only when dedicated non-production TEST_PHONE and TEST_OTP secrets are configured. Without them, the authenticated journey is skipped.
 - The current automated Android APK is QA-signed. Persistent production signing and upgrade verification remain required.
 
-A guarded, manual-only staging load workflow and an explicit Redis coordination architecture decision are being added in the release-readiness increment. Neither has been run against a real staging deployment or provisioned Redis service yet.
+A guarded, manual-only staging load workflow and an explicit Redis coordination architecture decision are now merged. The staging workload has not been run because STAGING_API_BASE_URL must first point to an isolated staging deployment; Redis has not been provisioned or enabled.
 
 ## 7. External release gates
 
