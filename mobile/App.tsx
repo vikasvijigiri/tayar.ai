@@ -975,7 +975,6 @@ export default function App() {
             {key:"health",label:"Liveness",path:"/health",description:"Is the API process responding?"},
             {key:"ready",label:"Readiness",path:"/health/ready",description:"Is the database dependency configured?"},
             {key:"config",label:"App configuration",path:"/v1/config",description:"Which exam and metrics are supported?"},
-            {key:"metrics",label:"Prometheus metrics",path:"/metrics",description:"Request counts and response-time metrics."},
             {key:"questions",label:"Verified question bank",path:"/v1/questions?exam_id=rrb_ntpc&limit=1&offset=0",description:"Can the signed-in user retrieve published verified questions?"},
             {key:"summary",label:"Analytics summary",path:"/v1/attempts/summary?exam_id=rrb_ntpc",description:"Can the API retrieve this user's exam-specific analytics?"},
             {key:"history",label:"Attempt history",path:"/v1/attempts/history?exam_id=rrb_ntpc&limit=5&offset=0",description:"Can the API retrieve recent saved answers for this user?"},
