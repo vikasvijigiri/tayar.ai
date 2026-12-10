@@ -731,7 +731,8 @@ async def get_hint(payload: HintIn, request: Request):
         raise HTTPException(status_code=502, detail="Verified solution service returned an invalid response.") from exc
 
     cache_key = _build_hint_cache_key(str(payload.question_id), payload.hint_level, steps, topic)
-    # Reserve the lock before awaiting it so queued waiters cannot lose their lock.
+    # Keep the in-process lock for same-worker contention and add a Redis lease
+    # when configured so independent replicas share one generation per cache key.
     lock = _get_hint_lock(cache_key)
     if lock is None:
         raise HTTPException(
@@ -739,13 +740,39 @@ async def get_hint(payload: HintIn, request: Request):
             detail="Hint service is busy. Try again shortly.",
             headers={"Retry-After": "5"},
         )
+
+    distributed_lock_token = None
     try:
         async with lock:
-            cached = _get_cached_hint(cache_key)
+            if _redis_coordination is not None:
+                cached = await _redis_coordination.get_hint(cache_key)
+            else:
+                cached = _get_cached_hint(cache_key)
             if cached is not None:
                 return cached
 
-            retry_after = _consume_hint_request(str(user_id))
+            if _redis_coordination is not None:
+                distributed_lock_token = await _redis_coordination.acquire_singleflight(cache_key)
+                if distributed_lock_token is None:
+                    # Another replica owns generation. Wait briefly for its validated
+                    # cache write instead of issuing a duplicate billable provider call.
+                    for _ in range(20):
+                        await asyncio.sleep(0.25)
+                        cached = await _redis_coordination.get_hint(cache_key)
+                        if cached is not None:
+                            return cached
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Hint is being prepared. Retry shortly.",
+                        headers={"Retry-After": "2"},
+                    )
+                cached = await _redis_coordination.get_hint(cache_key)
+                if cached is not None:
+                    return cached
+                retry_after = await _redis_coordination.consume_hint_request(str(user_id))
+            else:
+                retry_after = _consume_hint_request(str(user_id))
+
             if retry_after is not None:
                 raise HTTPException(
                     status_code=429,
@@ -772,11 +799,23 @@ async def get_hint(payload: HintIn, request: Request):
                 if provider not in PROVIDERS or not os.getenv(PROVIDERS[provider][0]):
                     continue
                 breaker = AI_PROVIDER_CIRCUIT_BREAKERS[provider]
-                if not breaker.allow_request(provider):
+                probe_token = None
+                if _redis_coordination is not None:
+                    allowed, _state, probe_token = await _redis_coordination.allow_provider(
+                        provider,
+                        probe_token=str(uuid4()),
+                        recovery_seconds=int(breaker.recovery_timeout_seconds),
+                    )
+                else:
+                    allowed = breaker.allow_request(provider)
+                if not allowed:
                     errors.append(f"{provider}: CircuitOpen")
                     continue
                 if not await _acquire_ai_provider_slot():
-                    breaker.release_probe(provider)
+                    if _redis_coordination is not None:
+                        await _redis_coordination.release_provider_probe(provider, probe_token)
+                    else:
+                        breaker.release_probe(provider)
                     raise HTTPException(
                         status_code=503,
                         detail="AI hint service is busy. Try again shortly.",
@@ -787,18 +826,34 @@ async def get_hint(payload: HintIn, request: Request):
                     try:
                         hint_text = await provider_completion(provider, system, user)
                     except Exception as exc:
-                        breaker.record_failure(provider)
+                        if _redis_coordination is not None:
+                            await _redis_coordination.record_provider_failure(
+                                provider,
+                                failure_threshold=breaker.failure_threshold,
+                                recovery_seconds=int(breaker.recovery_timeout_seconds),
+                                probe_token=probe_token,
+                            )
+                        else:
+                            breaker.record_failure(provider)
                         probe_completed = True
                         errors.append(f"{provider}: {type(exc).__name__}")
                         continue
-                    breaker.record_success(provider)
+                    if _redis_coordination is not None:
+                        await _redis_coordination.record_provider_success(provider, probe_token)
+                    else:
+                        breaker.record_success(provider)
                     probe_completed = True
                     result = {"provider": provider, "hint": hint_text}
+                    if _redis_coordination is not None:
+                        await _redis_coordination.set_hint(cache_key, result)
                     _store_cached_hint(cache_key, result)
                     return result
                 finally:
                     if not probe_completed:
-                        breaker.release_probe(provider)
+                        if _redis_coordination is not None:
+                            await _redis_coordination.release_provider_probe(provider, probe_token)
+                        else:
+                            breaker.release_probe(provider)
                     _ai_provider_semaphore.release()
             if errors:
                 raise HTTPException(
@@ -806,7 +861,19 @@ async def get_hint(payload: HintIn, request: Request):
                     detail={"message": "AI providers unavailable", "providers": errors},
                 )
             raise HTTPException(status_code=503, detail="No AI provider configured.")
+    except RedisError as exc:
+        logger.warning("redis_coordination_unavailable operation=hint")
+        raise HTTPException(
+            status_code=503,
+            detail="Distributed hint coordination is temporarily unavailable.",
+            headers={"Retry-After": "5"},
+        ) from exc
     finally:
+        if distributed_lock_token is not None and _redis_coordination is not None:
+            try:
+                await _redis_coordination.release_singleflight(cache_key, distributed_lock_token)
+            except RedisError:
+                logger.warning("redis_coordination_unavailable operation=hint_lock_release")
         _release_hint_lock(cache_key, lock)
 
 
