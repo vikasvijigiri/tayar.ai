@@ -6,12 +6,14 @@ on:
       - hardening/scalable-api-auth-ui
     paths:
       - ".github/workflows/one-off-safe-npm-fix.yml"
+      - "mobile/package.json"
 
 permissions:
   contents: write
 
 jobs:
   repair:
+    if: "!contains(github.event.head_commit.message, '[skip dependency repair]')"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -26,7 +28,10 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - name: Install the current locked dependency tree
+      - name: Reconcile the lockfile with explicit safe overrides
+        working-directory: mobile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install the reconciled dependency tree
         working-directory: mobile
         run: npm ci --no-audit --no-fund
       - name: Apply semver-compatible security updates only
@@ -42,7 +47,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add mobile/package.json mobile/package-lock.json
-          git commit -m "fix(deps): apply non-breaking npm security updates"
+          git commit -m "fix(deps): apply safe npm security updates [skip dependency repair]"
           git push origin HEAD:hardening/scalable-api-auth-ui
       - name: Verify the high and critical production audit gate
         working-directory: mobile
