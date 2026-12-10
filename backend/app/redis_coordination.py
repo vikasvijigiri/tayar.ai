@@ -18,6 +18,26 @@ end
 return 0
 """
 
+_STORE_HINT = """
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local ttl_ms = tonumber(ARGV[2]) * 1000
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+redis.call('ZADD', KEYS[2], now, KEYS[1])
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now - ttl_ms)
+local count = redis.call('ZCARD', KEYS[2])
+local excess = count - tonumber(ARGV[3])
+if excess > 0 then
+  local victims = redis.call('ZRANGE', KEYS[2], 0, excess - 1)
+  for _, victim in ipairs(victims) do
+    redis.call('DEL', victim)
+    redis.call('ZREM', KEYS[2], victim)
+  end
+end
+redis.call('PEXPIRE', KEYS[2], ttl_ms * 2)
+return 1
+"""
+
 _CONSUME_WINDOW = """
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
@@ -106,6 +126,7 @@ class RedisCoordination:
         hint_cache_ttl_seconds: int = 3600,
         singleflight_lease_ms: int = 60_000,
         half_open_lease_ms: int = 30_000,
+        hint_cache_max_entries: int = 5_000,
     ) -> None:
         normalized_namespace = namespace.strip(":")
         if (
@@ -117,6 +138,7 @@ class RedisCoordination:
         self.client = client
         self.namespace = normalized_namespace
         self.hint_cache_ttl_seconds = max(1, min(hint_cache_ttl_seconds, 3600))
+        self.hint_cache_max_entries = max(100, min(hint_cache_max_entries, 50_000))
         self.singleflight_lease_ms = max(5_000, min(singleflight_lease_ms, 120_000))
         self.half_open_lease_ms = max(5_000, min(half_open_lease_ms, 60_000))
 
@@ -153,10 +175,14 @@ class RedisCoordination:
         serialized = json.dumps(result, separators=(",", ":"), ensure_ascii=False)
         if len(serialized.encode("utf-8")) > 8192:
             raise ValueError("Hint cache payload exceeds the configured size limit.")
-        await self.client.set(
+        await self.client.eval(
+            _STORE_HINT,
+            2,
             self._key("hint-cache", cache_key),
+            f"{self.namespace}:hint-cache-index",
             serialized,
-            ex=self.hint_cache_ttl_seconds,
+            self.hint_cache_ttl_seconds,
+            self.hint_cache_max_entries,
         )
 
     async def consume_hint_request(self, user_id: str, *, limit: int = 10, window_seconds: int = 60) -> int | None:
