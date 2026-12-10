@@ -82,6 +82,19 @@ return 1
 """
 
 
+_ACQUIRE_AI_SLOT = """
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+local count = redis.call('ZCARD', KEYS[1])
+if count >= tonumber(ARGV[1]) then
+  return 0
+end
+redis.call('ZADD', KEYS[1], now + tonumber(ARGV[2]), ARGV[3])
+redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[2]) * 2)
+return 1
+"""
+
 class RedisCoordination:
     """Bounded, namespaced Redis primitives for cache, quota, locks and breakers."""
 
@@ -167,6 +180,23 @@ class RedisCoordination:
             _COMPARE_AND_DELETE, 1, self._key("hint-lock", cache_key), token
         )
         return bool(released)
+
+    async def acquire_ai_slot(self, *, limit: int = 8, lease_ms: int = 60_000) -> str | None:
+        if limit < 1 or lease_ms < 5_000:
+            raise ValueError("AI concurrency limit and lease must be positive and bounded.")
+        token = secrets.token_urlsafe(24)
+        acquired = await self.client.eval(
+            _ACQUIRE_AI_SLOT,
+            1,
+            f"{self.namespace}:ai-provider-slots",
+            limit,
+            lease_ms,
+            token,
+        )
+        return token if int(acquired) == 1 else None
+
+    async def release_ai_slot(self, token: str) -> None:
+        await self.client.zrem(f"{self.namespace}:ai-provider-slots", token)
 
     def _provider_keys(self, provider: str) -> tuple[str, str]:
         if not provider or len(provider) > 64 or not provider.replace("_", "").isalnum():
