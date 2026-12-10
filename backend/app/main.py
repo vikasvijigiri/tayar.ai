@@ -419,10 +419,11 @@ def health():
 
 @app.get("/metrics", include_in_schema=False)
 def metrics(authorization: str | None = Header(default=None)):
-    # Set METRICS_BEARER_TOKEN in Render before connecting an external scraper.
-    # When unset, preserve the existing public endpoint for initial deployment.
+    # Fail closed: metrics remain disabled until a dedicated scraper token is configured.
     expected_token = os.getenv("METRICS_BEARER_TOKEN", "").strip()
-    if expected_token and not hmac.compare_digest(authorization or "", f"Bearer {expected_token}"):
+    if not expected_token:
+        raise HTTPException(status_code=404, detail="Metrics endpoint is disabled.")
+    if not hmac.compare_digest(authorization or "", f"Bearer {expected_token}"):
         raise HTTPException(status_code=401, detail="Metrics bearer token required.")
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
