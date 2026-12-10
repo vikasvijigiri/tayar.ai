@@ -27,6 +27,16 @@ jobs:
     name: Backend tests and dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -45,6 +55,8 @@ jobs:
         run: ruff check backend/app backend/tests
       - name: Run backend tests with coverage report
         working-directory: backend
+        env:
+          TEST_REDIS_URL: redis://localhost:6379/15
         run: python -m pytest tests -q --cov=app --cov-report=term-missing
       - name: Audit production Python dependencies
         run: pip-audit -r backend/requirements.txt
