@@ -1,0 +1,245 @@
+"""Redis-backed cross-replica coordination for non-durable runtime controls.
+
+PostgreSQL/Supabase remains authoritative for answer attempts and idempotency.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import secrets
+from typing import Any
+
+from app.circuit_breaker import AI_PROVIDER_CIRCUIT_STATE
+
+_COMPARE_AND_DELETE = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+"""
+
+_CONSUME_WINDOW = """
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local window_ms = tonumber(ARGV[1])
+local limit = tonumber(ARGV[2])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window_ms)
+local count = redis.call('ZCARD', KEYS[1])
+if count >= limit then
+  local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
+  if oldest[2] then
+    return math.max(1, math.ceil((tonumber(oldest[2]) + window_ms - now) / 1000))
+  end
+  return 1
+end
+redis.call('ZADD', KEYS[1], now, ARGV[3])
+redis.call('PEXPIRE', KEYS[1], window_ms)
+return 0
+"""
+
+_ALLOW_PROVIDER = """
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local open_until = tonumber(redis.call('HGET', KEYS[1], 'open_until_ms') or '0')
+if open_until > now then
+  return {0, 'open'}
+end
+if open_until > 0 then
+  local acquired = redis.call('SET', KEYS[2], ARGV[1], 'NX', 'PX', ARGV[2])
+  if acquired then
+    return {1, 'half_open'}
+  end
+  return {0, 'half_open'}
+end
+return {1, 'closed'}
+"""
+
+_RECORD_PROVIDER_FAILURE = """
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local failures = redis.call('HINCRBY', KEYS[1], 'failures', 1)
+local threshold = tonumber(ARGV[1])
+local recovery_ms = tonumber(ARGV[2])
+local state = 'closed'
+if failures >= threshold then
+  redis.call('HSET', KEYS[1], 'open_until_ms', now + recovery_ms)
+  redis.call('PEXPIRE', KEYS[1], recovery_ms * 2)
+  state = 'open'
+end
+if ARGV[3] ~= '' and redis.call('GET', KEYS[2]) == ARGV[3] then
+  redis.call('DEL', KEYS[2])
+end
+return state
+"""
+
+_RECORD_PROVIDER_SUCCESS = """
+redis.call('DEL', KEYS[1])
+if ARGV[1] ~= '' and redis.call('GET', KEYS[2]) == ARGV[1] then
+  redis.call('DEL', KEYS[2])
+end
+return 1
+"""
+
+
+class RedisCoordination:
+    """Bounded, namespaced Redis primitives for cache, quota, locks and breakers."""
+
+    def __init__(
+        self,
+        client: Any,
+        *,
+        namespace: str = "tayar:prod:v1",
+        hint_cache_ttl_seconds: int = 3600,
+        singleflight_lease_ms: int = 60_000,
+        half_open_lease_ms: int = 30_000,
+    ) -> None:
+        self.client = client
+        self.namespace = namespace.strip(":")
+        self.hint_cache_ttl_seconds = max(1, min(hint_cache_ttl_seconds, 3600))
+        self.singleflight_lease_ms = max(5_000, min(singleflight_lease_ms, 120_000))
+        self.half_open_lease_ms = max(5_000, min(half_open_lease_ms, 60_000))
+
+    def _key(self, capability: str, value: str) -> str:
+        digest = hashlib.sha256(value.encode("utf-8")).hexdigest()
+        return f"{self.namespace}:{capability}:{digest}"
+
+    async def get_hint(self, cache_key: str) -> dict[str, str | None] | None:
+        value = await self.client.get(self._key("hint-cache", cache_key))
+        if value is None:
+            return None
+        try:
+            result = json.loads(value)
+        except (TypeError, ValueError):
+            await self.client.delete(self._key("hint-cache", cache_key))
+            return None
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("hint"), str)
+            or not result.get("hint").strip()
+            or (result.get("provider") is not None and not isinstance(result.get("provider"), str))
+        ):
+            await self.client.delete(self._key("hint-cache", cache_key))
+            return None
+        return {"hint": result["hint"], "provider": result.get("provider")}
+
+    async def set_hint(self, cache_key: str, result: dict[str, str | None]) -> None:
+        if (
+            not isinstance(result.get("hint"), str)
+            or not result["hint"].strip()
+            or (result.get("provider") is not None and not isinstance(result.get("provider"), str))
+        ):
+            raise ValueError("Only validated hint results may be cached.")
+        serialized = json.dumps(result, separators=(",", ":"), ensure_ascii=False)
+        if len(serialized.encode("utf-8")) > 8192:
+            raise ValueError("Hint cache payload exceeds the configured size limit.")
+        await self.client.set(
+            self._key("hint-cache", cache_key),
+            serialized,
+            ex=self.hint_cache_ttl_seconds,
+        )
+
+    async def consume_hint_request(self, user_id: str, *, limit: int = 10, window_seconds: int = 60) -> int | None:
+        if limit < 1 or window_seconds < 1:
+            raise ValueError("Rate limit and window must be positive.")
+        retry_after = await self.client.eval(
+            _CONSUME_WINDOW,
+            1,
+            self._key("hint-rate", user_id),
+            window_seconds * 1000,
+            limit,
+            secrets.token_urlsafe(18),
+        )
+        return int(retry_after) if int(retry_after) > 0 else None
+
+    async def acquire_singleflight(self, cache_key: str) -> str | None:
+        token = secrets.token_urlsafe(24)
+        acquired = await self.client.set(
+            self._key("hint-lock", cache_key),
+            token,
+            nx=True,
+            px=self.singleflight_lease_ms,
+        )
+        return token if acquired else None
+
+    async def release_singleflight(self, cache_key: str, token: str) -> bool:
+        released = await self.client.eval(
+            _COMPARE_AND_DELETE, 1, self._key("hint-lock", cache_key), token
+        )
+        return bool(released)
+
+    def _provider_keys(self, provider: str) -> tuple[str, str]:
+        if not provider or len(provider) > 64 or not provider.replace("_", "").isalnum():
+            raise ValueError("Invalid provider key.")
+        return (
+            f"{self.namespace}:ai-breaker:{provider}",
+            f"{self.namespace}:ai-probe:{provider}",
+        )
+
+    async def allow_provider(
+        self,
+        provider: str,
+        *,
+        probe_token: str,
+        recovery_seconds: int,
+    ) -> tuple[bool, str, str | None]:
+        state_key, probe_key = self._provider_keys(provider)
+        result = await self.client.eval(
+            _ALLOW_PROVIDER,
+            2,
+            state_key,
+            probe_key,
+            probe_token,
+            self.half_open_lease_ms,
+        )
+        allowed = bool(int(result[0]))
+        state = result[1].decode() if isinstance(result[1], bytes) else str(result[1])
+        token = probe_token if allowed and state == "half_open" else None
+        self._publish_breaker(provider, state)
+        return allowed, state, token
+
+    async def record_provider_success(self, provider: str, probe_token: str | None = None) -> None:
+        state_key, probe_key = self._provider_keys(provider)
+        await self.client.eval(
+            _RECORD_PROVIDER_SUCCESS,
+            2,
+            state_key,
+            probe_key,
+            probe_token or "",
+        )
+        self._publish_breaker(provider, "closed")
+
+    async def record_provider_failure(
+        self,
+        provider: str,
+        *,
+        failure_threshold: int,
+        recovery_seconds: int,
+        probe_token: str | None = None,
+    ) -> str:
+        state_key, probe_key = self._provider_keys(provider)
+        state = await self.client.eval(
+            _RECORD_PROVIDER_FAILURE,
+            2,
+            state_key,
+            probe_key,
+            failure_threshold,
+            recovery_seconds * 1000,
+            probe_token or "",
+        )
+        normalized = state.decode() if isinstance(state, bytes) else str(state)
+        self._publish_breaker(provider, normalized)
+        return normalized
+
+    async def release_provider_probe(self, provider: str, probe_token: str | None) -> None:
+        if not probe_token:
+            return
+        _, probe_key = self._provider_keys(provider)
+        await self.client.eval(_COMPARE_AND_DELETE, 1, probe_key, probe_token)
+        self._publish_breaker(provider, "half_open")
+
+    @staticmethod
+    def _publish_breaker(provider: str, state: str) -> None:
+        for candidate in ("closed", "open", "half_open"):
+            AI_PROVIDER_CIRCUIT_STATE.labels(provider, candidate).set(
+                1 if candidate == state else 0
+            )
