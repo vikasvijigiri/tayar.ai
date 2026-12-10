@@ -11,17 +11,17 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
-from redis.asyncio import Redis
-from redis.exceptions import RedisError
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, Field
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from starlette.responses import JSONResponse, Response
 
 from app.circuit_breaker import CircuitBreaker
-from app.resilience import safe_get
 from app.redis_coordination import RedisCoordination
+from app.resilience import safe_get
 
 
 @asynccontextmanager
