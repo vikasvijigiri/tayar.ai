@@ -91,6 +91,12 @@ async def safe_get(
         if response.status_code not in RETRYABLE_STATUSES or attempt == max_attempts - 1:
             return response
 
+        # Release the response stream/connection before another attempt so retries do
+        # not pin scarce keep-alive pool slots while sleeping.
+        close_response = getattr(response, "aclose", None)
+        if close_response is not None:
+            await close_response()
+
         retry_after = _retry_after_seconds(response.headers.get("Retry-After"))
         if retry_after is not None and retry_after > max_delay_seconds:
             return response
