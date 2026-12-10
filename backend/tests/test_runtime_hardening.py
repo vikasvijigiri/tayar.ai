@@ -198,3 +198,68 @@ def test_safe_get_enforces_total_time_budget():
     else:
         raise AssertionError("expected total request deadline to be enforced")
     assert client.calls == 1
+
+
+
+def test_retry_after_parser_handles_seconds_http_dates_and_invalid_values():
+    from datetime import datetime, timedelta, timezone
+    from email.utils import format_datetime
+
+    from app.resilience import _retry_after_seconds
+
+    assert _retry_after_seconds("1.25") == 1.25
+    future = format_datetime(datetime.now(timezone.utc) + timedelta(seconds=2), usegmt=True)
+    parsed = _retry_after_seconds(future)
+    assert parsed is not None and 0 < parsed <= 3
+    assert _retry_after_seconds("not-a-date") is None
+    assert _retry_after_seconds(None) is None
+
+
+def test_safe_get_returns_open_response_when_retry_would_exceed_deadline():
+    class FakeResponse:
+        status_code = 503
+        headers = {}
+        closed = False
+
+        async def aclose(self):
+            self.closed = True
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = 0
+            self.response = FakeResponse()
+
+        async def get(self, url, **kwargs):
+            self.calls += 1
+            return self.response
+
+    client = FakeClient()
+    response = asyncio.run(
+        safe_get(
+            client,
+            "https://upstream.example/read",
+            max_elapsed_seconds=0.01,
+            jitter=lambda low, high: 1.0,
+        )
+    )
+    assert response.status_code == 503
+    assert response.closed is False
+    assert client.calls == 1
+
+
+def test_safe_get_rejects_invalid_delay_and_deadline_values():
+    class FakeClient:
+        async def get(self, url, **kwargs):
+            raise AssertionError("client must not be called")
+
+    for kwargs in (
+        {"base_delay_seconds": -0.1},
+        {"max_delay_seconds": -0.1},
+        {"max_elapsed_seconds": 0},
+    ):
+        try:
+            asyncio.run(safe_get(FakeClient(), "https://upstream.example/read", **kwargs))
+        except ValueError as exc:
+            assert "retry delays" in str(exc)
+        else:
+            raise AssertionError("expected invalid retry configuration to be rejected")
