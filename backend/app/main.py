@@ -11,6 +11,8 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
+
+from app.resilience import safe_get
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
@@ -443,7 +445,7 @@ async def readiness():
     headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
         async with pooled_http_client(5.0) as client:
-            exam_response = await client.get(
+            exam_response = await safe_get(client,
                 f"{base_url}/rest/v1/exams",
                 params={"select": "id", "id": "eq.rrb_ntpc", "limit": "1"},
                 headers=headers,
@@ -468,7 +470,7 @@ async def readiness():
                     detail={"status": "not_ready", "dependencies": {"supabase": "exam_not_seeded"}},
                 )
 
-            question_response = await client.get(
+            question_response = await safe_get(client,
                 f"{base_url}/rest/v1/questions",
                 params={
                     "select": "id",
@@ -629,14 +631,14 @@ async def get_hint(payload: HintIn, request: Request):
     user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
     try:
         async with pooled_http_client(12.0) as client:
-            user_response = await client.get(f"{base_url}/auth/v1/user", headers=user_headers)
+            user_response = await safe_get(client,f"{base_url}/auth/v1/user", headers=user_headers)
             if user_response.status_code in (401, 403):
                 raise HTTPException(status_code=401, detail="Invalid or expired access token.")
             user_response.raise_for_status()
             user_id = _upstream_object(user_response, "Authentication provider returned invalid user data.").get("id")
             if not user_id:
                 raise HTTPException(status_code=401, detail="Supabase did not return a user.")
-            question_response = await client.get(
+            question_response = await safe_get(client,
                 f"{base_url}/rest/v1/questions",
                 params={
                     "select": "solution_steps,topic_id",
@@ -664,7 +666,7 @@ async def get_hint(payload: HintIn, request: Request):
             topic = str(question.get("topic_id") or "RRB NTPC")
             topic_id = question.get("topic_id")
             if topic_id:
-                topic_response = await client.get(
+                topic_response = await safe_get(client,
                     f"{base_url}/rest/v1/topics",
                     params={"select": "name", "id": f"eq.{topic_id}", "limit": "1"},
                     headers=headers,
@@ -845,7 +847,7 @@ async def list_verified_questions(
     try:
         async with pooled_http_client(12.0) as client:
             if token:
-                user_response = await client.get(
+                user_response = await safe_get(client,
                     f"{base_url}/auth/v1/user",
                     headers={"apikey": anon_key, "Authorization": f"Bearer {token}"},
                 )
@@ -856,7 +858,7 @@ async def list_verified_questions(
                 if not user_id:
                     raise HTTPException(status_code=401, detail="Supabase did not return a user.")
 
-                history_response = await client.get(
+                history_response = await safe_get(client,
                     f"{base_url}/rest/v1/attempts",
                     params={
                         "select": "is_correct,elapsed_ms,created_at,question_id,questions!inner(exam_id,topic_id,topics(name,slug))",
@@ -874,7 +876,7 @@ async def list_verified_questions(
                 summary = summarize_attempt_rows(history_rows)
                 focus_topic = summary.get("weakest_topic")
                 if focus_topic:
-                    topic_response = await client.get(
+                    topic_response = await safe_get(client,
                         f"{base_url}/rest/v1/topics",
                         params={
                             "select": "id",
@@ -889,7 +891,7 @@ async def list_verified_questions(
                     if topics:
                         focus_topic_id = topics[0].get("id")
                 if focus_topic_id:
-                    count_response = await client.get(
+                    count_response = await safe_get(client,
                         f"{base_url}/rest/v1/questions",
                         params={
                             "select": "id",
@@ -924,7 +926,7 @@ async def list_verified_questions(
             }
             if focus_topic_id and strategy == "weak_topic_focus":
                 params["topic_id"] = f"eq.{focus_topic_id}"
-            response = await client.get(
+            response = await safe_get(client,
                 f"{base_url}/rest/v1/questions",
                 params=params,
                 headers={**admin_headers, "Prefer": "count=exact"},
@@ -1007,7 +1009,7 @@ async def answer_verified_question(
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
         async with pooled_http_client(12.0) as client:
-            user_response = await client.get(f"{base_url}/auth/v1/user", headers=user_headers)
+            user_response = await safe_get(client,f"{base_url}/auth/v1/user", headers=user_headers)
             if user_response.status_code in (401, 403):
                 raise HTTPException(status_code=401, detail="Invalid or expired access token.")
             user_response.raise_for_status()
@@ -1015,7 +1017,7 @@ async def answer_verified_question(
             if not user_id:
                 raise HTTPException(status_code=401, detail="Supabase did not return a user.")
 
-            question_response = await client.get(
+            question_response = await safe_get(client,
                 f"{base_url}/rest/v1/questions",
                 params={
                     "select": "id,answer_key,solution_steps,source_document,source_page,active,source_verified",
@@ -1102,7 +1104,7 @@ async def answer_verified_question(
                     raise HTTPException(status_code=502, detail="Attempt database response did not confirm the submitted answer.")
             if not saved_rows:
                 # A concurrent duplicate request may have won the insert; return its saved result.
-                existing_response = await client.get(
+                existing_response = await safe_get(client,
                     f"{base_url}/rest/v1/attempts",
                     params={
                         "select": "idempotency_key,question_id,is_correct,answer_given,elapsed_ms,confidence",
@@ -1233,14 +1235,14 @@ async def attempts_history(
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
         async with pooled_http_client(12.0) as client:
-            user_response = await client.get(f"{base_url}/auth/v1/user", headers=user_headers)
+            user_response = await safe_get(client,f"{base_url}/auth/v1/user", headers=user_headers)
             if user_response.status_code in (401, 403):
                 raise HTTPException(status_code=401, detail="Invalid or expired access token.")
             user_response.raise_for_status()
             user_id = _upstream_object(user_response, "Authentication provider returned invalid user data.").get("id")
             if not user_id:
                 raise HTTPException(status_code=401, detail="Supabase did not return a user.")
-            response = await client.get(
+            response = await safe_get(client,
                 f"{base_url}/rest/v1/attempts",
                 params={
                     "select": "question_id,answer_given,is_correct,elapsed_ms,created_at,questions!inner(exam_id,topic_id,question_text,source_document,source_page,topics(name,slug))",
@@ -1299,14 +1301,14 @@ async def attempts_summary(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
         async with pooled_http_client(12.0) as client:
-            user_response = await client.get(f"{base_url}/auth/v1/user", headers=user_headers)
+            user_response = await safe_get(client,f"{base_url}/auth/v1/user", headers=user_headers)
             if user_response.status_code in (401, 403):
                 raise HTTPException(status_code=401, detail="Invalid or expired access token.")
             user_response.raise_for_status()
             user_id = _upstream_object(user_response, "Authentication provider returned invalid user data.").get("id")
             if not user_id:
                 raise HTTPException(status_code=401, detail="Supabase did not return a user.")
-            response = await client.get(
+            response = await safe_get(client,
                 f"{base_url}/rest/v1/attempts",
                 params={
                     "select": "is_correct,elapsed_ms,created_at,question_id,questions!inner(exam_id,topic_id,topics(name,slug))",
