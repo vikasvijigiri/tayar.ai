@@ -713,6 +713,7 @@ def test_answer_returns_404_for_unpublished_or_unverified_question(monkeypatch):
 
 def test_ai_provider_success_is_instrumented(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "test-only-key")
+    monkeypatch.setenv("METRICS_BEARER_TOKEN", "test-scraper-token")
 
     class FakeResponse:
         def raise_for_status(self):
@@ -739,7 +740,9 @@ def test_ai_provider_success_is_instrumented(monkeypatch):
     monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
     result = asyncio.run(main.provider_completion("groq", "system", "user"))
     assert result == "A concise verified hint."
-    metrics = client.get("/metrics").text
+    metrics_response = client.get("/metrics", headers={"Authorization": "Bearer test-scraper-token"})
+    assert metrics_response.status_code == 200
+    metrics = metrics_response.text
     assert "tayar_ai_provider_requests_total" in metrics
     assert 'provider="groq"' in metrics
     assert 'outcome="success"' in metrics
