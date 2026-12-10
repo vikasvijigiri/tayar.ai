@@ -4,7 +4,7 @@ This is the engineering source of truth for work required before Tayar.ai can be
 
 ## 1. Current product and architecture baseline
 
-- Android-first Expo React Native 0.81 / Expo SDK 54 application using TypeScript.
+- Android-first Expo React Native 0.86.3 / Expo SDK 57.0.34 application using TypeScript.
 - FastAPI backend deployed through Render; Supabase PostgreSQL/Auth with Row Level Security.
 - Server-side question delivery and answer grading; AI hints use stored verified solution steps through provider adapters.
 - Prometheus metrics, Grafana dashboard configuration, liveness/readiness checks and scheduled synthetic API checks.
@@ -173,3 +173,33 @@ A work item is done only when:
 - remaining risks are recorded with an owner and resolution plan.
 
 A production release is blocked by any unresolved critical/high security issue, data-isolation defect, answer-key exposure, source-integrity violation, unrecoverable answer-submission defect, failed release signing/upgrade test or missing rollback path.
+
+
+## 6. December 2026 hardening progress
+
+The following repository changes are present on the mainline after the backend reliability and Expo dependency remediation increments:
+
+- FastAPI owns lifecycle-managed HTTPX pools, bounded request admission and AI-provider concurrency.
+- Safe upstream GET retries use a bounded attempt count, jitter, Retry-After handling and an overall deadline. Mutations, token refresh and billable AI POSTs are not blindly retried.
+- AI provider fallback and process-local circuit breakers are implemented.
+- Verified hint cache, per-key single-flight and per-user throttling are currently process-local.
+- Answer submission idempotency is enforced by the database uniqueness constraint and duplicate-safe insert/readback; Redis is not the durable source of truth.
+- The metrics endpoint is bearer-protected and disabled when its dedicated token is absent. The Render blueprint declares METRICS_BEARER_TOKEN as an unsynchronized secret.
+- Expo SDK 57.0.34 / React Native 0.86.3 dependency alignment is checked; the security remediation workflow reported zero npm vulnerabilities, Expo Doctor 21/21, and Android prebuild/export success.
+- Backend CI includes a local 1,000-request concurrency smoke test. This is not staging ramp/spike/soak evidence.
+- The hosted Android E2E workflow can run the authenticated navigation journey only when dedicated non-production TEST_PHONE and TEST_OTP secrets are configured. Without them, the authenticated journey is skipped.
+- The current automated Android APK is QA-signed. Persistent production signing and upgrade verification remain required.
+
+A guarded, manual-only staging load workflow and an explicit Redis coordination architecture decision are being added in the release-readiness increment. Neither has been run against a real staging deployment or provisioned Redis service yet.
+
+## 7. External release gates
+
+These require account-owner access and must not be fabricated by repository automation:
+
+1. Configure a non-production Supabase test project and the TEST_PHONE / TEST_OTP GitHub Actions secrets.
+2. Create and securely back up a persistent Android release keystore; configure the four ANDROID_KEYSTORE_* GitHub Actions secrets.
+3. Configure METRICS_BEARER_TOKEN in Render only when a private metrics scraper is ready.
+4. Provision an isolated staging API deployment and configure STAGING_API_BASE_URL before running the manual staging workload.
+5. Approve a managed Redis-compatible service and its cost, provision it in staging, then implement and verify distributed coordination before scaling beyond one API instance.
+
+A release remains blocked until the required external evidence is collected. Green repository CI does not waive these gates.
