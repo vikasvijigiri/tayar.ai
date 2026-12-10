@@ -91,24 +91,25 @@ async def safe_get(
         if response.status_code not in RETRYABLE_STATUSES or attempt == max_attempts - 1:
             return response
 
-        # Release the response stream/connection before another attempt so retries do
-        # not pin scarce keep-alive pool slots while sleeping.
-        close_response = getattr(response, "aclose", None)
-        if close_response is not None:
-            await close_response()
-
         retry_after = _retry_after_seconds(response.headers.get("Retry-After"))
         if retry_after is not None and retry_after > max_delay_seconds:
             return response
 
-        reason = "http_429" if response.status_code == 429 else "http_5xx_or_timeout"
-        UPSTREAM_RETRIES.labels(reason).inc()
         delay = min(max_delay_seconds, base_delay_seconds * (2 ** attempt))
         delay = min(max_delay_seconds, delay * jitter(0.5, 1.5))
         if retry_after is not None:
             delay = max(delay, retry_after)
         if delay >= deadline - loop.time():
             return response
+
+        # Release the response stream/connection only when another attempt will run.
+        # If we return the final response, its body must remain readable by the caller.
+        close_response = getattr(response, "aclose", None)
+        if close_response is not None:
+            await close_response()
+
+        reason = "http_429" if response.status_code == 429 else "http_5xx_or_timeout"
+        UPSTREAM_RETRIES.labels(reason).inc()
         await sleep(delay)
 
     raise RuntimeError("safe_get exhausted without a response")
