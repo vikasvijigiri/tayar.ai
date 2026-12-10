@@ -33,6 +33,7 @@ jobs:
           npm pkg set "dependencies.expo-linking=~57.0.14"
           npm pkg set "dependencies.expo-web-browser=~57.0.3"
           npm pkg set "dependencies.expo-crypto=~57.0.4"
+          npm pkg set "overrides.minimatch=11.0.8"
           npm install --package-lock-only --ignore-scripts
       - name: Apply non-breaking security updates
         run: npm audit fix
@@ -42,6 +43,8 @@ jobs:
         run: npx expo install --check
       - name: Run Expo project diagnostics
         run: npx expo-doctor@latest
+      - name: Verify resolved minimatch versions
+        run: npm ls minimatch --all
       - name: Require a clean dependency audit
         run: npm audit --audit-level=moderate
       - name: Run mobile typecheck and smoke tests
