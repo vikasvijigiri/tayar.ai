@@ -274,23 +274,27 @@ async def observe_requests(request: Request, call_next):
     # memory and upstream sockets during bursts. Clients receive an explicit retry hint.
     bypass_admission = request.url.path in {"/health", "/health/ready", "/metrics"}
     acquired = False
+    overloaded = False
     if not bypass_admission:
         try:
             await asyncio.wait_for(_api_admission.acquire(), timeout=API_ADMISSION_TIMEOUT)
             acquired = True
         except asyncio.TimeoutError:
+            overloaded = True
             API_ADMISSION_REJECTIONS.labels(request.method, request.url.path).inc()
-            response = JSONResponse(
-                status_code=503,
-                content={"detail": "Service is at capacity. Retry shortly.", "request_id": request_id},
-                headers={"Retry-After": "1", "X-Request-ID": request_id, "Cache-Control": "no-store"},
-            )
-            return response
-    try:
-        response = await call_next(request)
-    finally:
-        if acquired:
-            _api_admission.release()
+
+    if overloaded:
+        response = JSONResponse(
+            status_code=503,
+            content={"detail": "Service is at capacity. Retry shortly.", "request_id": request_id},
+            headers={"Retry-After": "1", "Cache-Control": "no-store"},
+        )
+    else:
+        try:
+            response = await call_next(request)
+        finally:
+            if acquired:
+                _api_admission.release()
     duration = perf_counter() - started
     route_obj = request.scope.get("route")
     route = getattr(route_obj, "path", "unmatched")
