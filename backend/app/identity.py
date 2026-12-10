@@ -105,5 +105,42 @@ async def resolve_app_user_id(
                     status_code=502, detail="Firebase identity mapping is invalid."
                 ) from exc
 
-    # The foundation migration preserves legacy Supabase UUIDs as app_users.id.
-    return await verify_legacy_supabase_user(client, token, base_url, anon_key)
+    # Resolve the validated provider subject through the stable app identity map.
+    # The migration backfills legacy Supabase UUIDs to the same app_user_id, so
+    # existing accounts and attempt history retain their original learner ID.
+    subject = await verify_legacy_supabase_user(client, token, base_url, anon_key)
+    response = await safe_get(
+        client,
+        f"{base_url}/rest/v1/user_identities",
+        params={
+            "select": "app_user_id",
+            "provider": "eq.supabase",
+            "provider_subject": f"eq.{subject}",
+            "limit": "1",
+        },
+        headers=_admin_headers(service_key),
+    )
+    if response.status_code in (401, 403):
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase identity lookup permissions are not configured.",
+        )
+    response.raise_for_status()
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Supabase identity lookup returned invalid data.",
+        ) from exc
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+        raise HTTPException(
+            status_code=403,
+            detail="Supabase account is not linked to a learner profile.",
+        )
+    try:
+        return str(UUID(str(rows[0].get("app_user_id"))))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise HTTPException(
+            status_code=502, detail="Supabase identity mapping is invalid."
+        ) from exc
