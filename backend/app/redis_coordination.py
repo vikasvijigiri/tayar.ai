@@ -107,8 +107,15 @@ class RedisCoordination:
         singleflight_lease_ms: int = 60_000,
         half_open_lease_ms: int = 30_000,
     ) -> None:
+        normalized_namespace = namespace.strip(":")
+        if (
+            not normalized_namespace
+            or len(normalized_namespace) > 128
+            or any(not (character.isalnum() or character in ":-_.") for character in normalized_namespace)
+        ):
+            raise ValueError("Redis namespace must be a bounded identifier.")
         self.client = client
-        self.namespace = namespace.strip(":")
+        self.namespace = normalized_namespace
         self.hint_cache_ttl_seconds = max(1, min(hint_cache_ttl_seconds, 3600))
         self.singleflight_lease_ms = max(5_000, min(singleflight_lease_ms, 120_000))
         self.half_open_lease_ms = max(5_000, min(half_open_lease_ms, 60_000))
@@ -153,8 +160,8 @@ class RedisCoordination:
         )
 
     async def consume_hint_request(self, user_id: str, *, limit: int = 10, window_seconds: int = 60) -> int | None:
-        if limit < 1 or window_seconds < 1:
-            raise ValueError("Rate limit and window must be positive.")
+        if not 1 <= limit <= 100 or not 1 <= window_seconds <= 3600:
+            raise ValueError("Rate limit and window must be within their configured bounds.")
         retry_after = await self.client.eval(
             _CONSUME_WINDOW,
             1,
@@ -182,8 +189,9 @@ class RedisCoordination:
         return bool(released)
 
     async def acquire_ai_slot(self, *, limit: int = 8, lease_ms: int = 60_000) -> str | None:
-        if limit < 1 or lease_ms < 5_000:
+        if not 1 <= limit <= 64 or lease_ms < 5_000:
             raise ValueError("AI concurrency limit and lease must be positive and bounded.")
+        lease_ms = min(lease_ms, 120_000)
         token = secrets.token_urlsafe(24)
         acquired = await self.client.eval(
             _ACQUIRE_AI_SLOT,
@@ -247,6 +255,8 @@ class RedisCoordination:
         recovery_seconds: int,
         probe_token: str | None = None,
     ) -> str:
+        if failure_threshold < 1 or recovery_seconds < 1:
+            raise ValueError("Circuit breaker threshold and recovery must be positive.")
         state_key, probe_key = self._provider_keys(provider)
         state = await self.client.eval(
             _RECORD_PROVIDER_FAILURE,
