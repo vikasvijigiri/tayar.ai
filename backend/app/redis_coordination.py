@@ -61,6 +61,7 @@ local failures = redis.call('HINCRBY', KEYS[1], 'failures', 1)
 local threshold = tonumber(ARGV[1])
 local recovery_ms = tonumber(ARGV[2])
 local state = 'closed'
+redis.call('PEXPIRE', KEYS[1], recovery_ms * 2)
 if failures >= threshold then
   redis.call('HSET', KEYS[1], 'open_until_ms', now + recovery_ms)
   redis.call('PEXPIRE', KEYS[1], recovery_ms * 2)
@@ -189,7 +190,7 @@ class RedisCoordination:
             state_key,
             probe_key,
             probe_token,
-            self.half_open_lease_ms,
+            min(self.half_open_lease_ms, max(5_000, recovery_seconds * 1000)),
         )
         allowed = bool(int(result[0]))
         state = result[1].decode() if isinstance(result[1], bytes) else str(result[1])
