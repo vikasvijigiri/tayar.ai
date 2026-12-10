@@ -67,6 +67,10 @@ def test_safe_get_retries_transient_status_with_bounded_exponential_backoff():
         def __init__(self, status_code, headers=None):
             self.status_code = status_code
             self.headers = headers or {}
+            self.closed = False
+
+        async def aclose(self):
+            self.closed = True
 
     class FakeClient:
         def __init__(self):
@@ -83,11 +87,13 @@ def test_safe_get_retries_transient_status_with_bounded_exponential_backoff():
         delays.append(delay)
 
     client = FakeClient()
+    first_response, second_response = client.responses[:2]
     response = asyncio.run(
         safe_get(client, "https://upstream.example/read", sleep=fake_sleep, jitter=lambda low, high: 1.0)
     )
     assert response.status_code == 200
     assert client.calls == 3
+    assert first_response.closed and second_response.closed
     assert delays == [0.15, 0.3]
 
 
