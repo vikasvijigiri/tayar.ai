@@ -158,3 +158,33 @@ def test_distributed_hint_cache_evicts_oldest_entry_at_capacity():
             await client.aclose()
 
     asyncio.run(exercise())
+
+
+def test_distributed_hint_cache_overwrite_keeps_one_index_entry():
+    async def exercise():
+        client = Redis.from_url(_redis_url(), decode_responses=True)
+        namespace = f"test:{uuid4()}"
+        coordinator = RedisCoordination(
+            client,
+            namespace=namespace,
+            hint_cache_max_entries=2,
+        )
+        try:
+            await coordinator.set_hint("first", {"provider": "groq", "hint": "Old first."})
+            await coordinator.set_hint("second", {"provider": "groq", "hint": "Second."})
+            await coordinator.set_hint("first", {"provider": "groq", "hint": "Updated first."})
+            await coordinator.set_hint("third", {"provider": "groq", "hint": "Third."})
+            assert await coordinator.get_hint("first") == {
+                "provider": "groq",
+                "hint": "Updated first.",
+            }
+            assert await coordinator.get_hint("second") is None
+            assert await coordinator.get_hint("third") == {
+                "provider": "groq",
+                "hint": "Third.",
+            }
+            assert await client.zcard(f"{namespace}:hint-cache-index") == 2
+        finally:
+            await client.aclose()
+
+    asyncio.run(exercise())
