@@ -11,13 +11,13 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
-
-from app.resilience import safe_get
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse, Response
+
+from app.resilience import safe_get
 
 
 @asynccontextmanager
