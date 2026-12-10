@@ -42,6 +42,29 @@ The current FastAPI backend already has a bounded process-local verified-hint ca
 
 The pooled-networking increment adds a bounded retry helper for safe upstream GET requests only. It deliberately does not retry answer writes, refresh-token rotation, or billable AI POSTs. Distributed Redis/KV cache, distributed idempotency coordination, global quotas, circuit breakers and production fault-injection/load evidence remain separate rollout items.
 
+
+## Current FastAPI route policy matrix
+
+This matrix is the endpoint-level implementation checklist for the routes currently registered in `backend/app/main.py`. Reconcile it whenever a route is added, renamed, or removed.
+
+| Route | Operation class | Required controls | Retry/cache rule |
+|---|---|---|---|
+| `GET /health` | Local liveness read | Constant-time response; no dependency calls; excluded from normal admission queue; bounded response | No retry or cache needed |
+| `GET /health/ready` | Dependency readiness read | Short dependency timeout; minimal Supabase checks; no secret values in output; excluded from normal admission queue | Safe upstream GET retry within the readiness deadline; no response cache |
+| `GET /metrics` | Operational telemetry read | Bearer token required; endpoint disabled when token is not configured; low-cardinality metrics; excluded from normal admission queue | No retry/cache; never expose publicly by default |
+| `GET /v1/config` | Public configuration read | Strictly public fields only; request tracing; bounded payload | Short public cache is acceptable; safe retry only if dependency-backed later |
+| `POST /v1/attempts/preview` | Non-persistent developer-only write-shaped request | Disabled by default; strict schema and body limits; do not expose as a production learner workflow | No automatic retry; no cache |
+| `GET /v1/questions` | Public verified-content read; optional authenticated adaptive read | Validate exam/pagination; return only active source-verified public fields; when a token is supplied, verify it and scope adaptive history to that user | Safe upstream GET retry; public content may be cached only by content revision; authenticated adaptive responses must be private/no-store |
+| `POST /v1/ai/hint` | Authenticated, billable AI operation | Verify user; retrieve verified solution server-side; per-user quota; bounded AI concurrency; bounded single-flight; provider fallback with output validation | Cache only validated exact hints using all answer-affecting inputs; do not blindly retry provider POSTs |
+| `POST /v1/auth/refresh` | Token-rotation mutation | Validate refresh-token size; strict IP/account throttling; never log token; protect provider credentials | No generic retry or shared cache; rotation semantics must resolve ambiguous outcomes |
+| `POST /v1/questions/{question_id}/answer` | Authenticated durable write | Verify user; server-side grading; durable user+operation idempotency key; payload binding; atomic uniqueness; database authorization; request-size and abuse limits | Do not blindly retry the write; client may safely resolve/replay with the same idempotency key; no cache |
+| `GET /v1/attempts/history` | Authenticated private read | Verify user; enforce user scope in query; validate page size/offset; do not expose answer keys | Safe upstream GET retry; private/no-store; never shared-cache |
+| `GET /v1/attempts/summary` | Authenticated private aggregate read | Verify user; enforce user scope; bound source rows; validate aggregate input | Safe upstream GET retry; private/no-store; cache only if explicitly user-scoped and invalidated on every new attempt |
+
+**Cross-route baseline:** all routes pass through request-ID/security middleware and bounded API admission, except deliberately lightweight liveness/readiness/metrics probes. Admission is currently process-local, not a distributed rate limiter. Per-user hint throttling is also process-local. IP/account-wide abuse protection and shared multi-instance quotas remain rollout gaps; do not treat admission control as a substitute for rate limiting.
+
+**Production gate:** configure `METRICS_BEARER_TOKEN` before using `/metrics`. With no token configured, the route must fail closed (404); with a configured token, missing or invalid credentials must be rejected (401). Never keep a public metrics fallback for convenience.
+
 ## Definition of done
 
 A backend endpoint is not production-ready until its retry/cache/throttle/idempotency/fallback behavior is explicitly classified, failure-path tests pass, metrics are observable, and multi-instance behavior is tested wherever the control is expected to be global.
