@@ -129,7 +129,7 @@ jobs:
 
       - name: Upload to Appetize cloud emulator
         id: appetize
-        if: success() && github.event_name != 'pull_request' && vars.APPETIZE_PREVIEW_ENABLED == 'true'
+        if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.APPETIZE_PREVIEW_ENABLED == 'true'
         uses: appetizeio/github-action-appetize@ad90cd939d77bd5234ee5354ef7780e0bf4b7eaa
         with:
           apiToken: ${{ secrets.APPETIZE_API_TOKEN }}
@@ -147,7 +147,7 @@ jobs:
           echo "https://appetize.io/app/$APPETIZE_PUBLIC_KEY" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Explain skipped Appetize upload
-        if: success() && github.event_name != 'pull_request' && vars.APPETIZE_PREVIEW_ENABLED != 'true'
+        if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.APPETIZE_PREVIEW_ENABLED != 'true'
         run: |
           {
             echo "### Appetize preview not enabled"
