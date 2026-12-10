@@ -24,6 +24,10 @@ services:
         value: "0.25"
       - key: AI_PROVIDER_ORDER
         value: "groq,gemini,cerebras"
+      - key: AI_CIRCUIT_FAILURE_THRESHOLD
+        value: "3"
+      - key: AI_CIRCUIT_RECOVERY_SECONDS
+        value: "30"
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY
