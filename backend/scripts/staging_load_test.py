@@ -37,8 +37,16 @@ def validate_staging_url(value: str) -> str:
         raise ValueError("STAGING_API_BASE_URL must not contain a query or fragment.")
     if host in PRODUCTION_HOSTS:
         raise ValueError("Production hosts are explicitly blocked.")
-    if not any(token in label for label in labels for token in ("staging", "preview", "test", "qa")):
-        raise ValueError("Target hostname must contain a staging, preview, test or qa label.")
+    if host.endswith((".localhost", ".local", ".internal")):
+        raise ValueError("Local and internal hostnames are not valid staging targets.")
+    staging_tokens = ("staging", "preview", "test", "qa")
+    has_staging_label = any(
+        label in staging_tokens
+        or any(label.startswith(f"{token}-") or label.endswith(f"-{token}") for token in staging_tokens)
+        for label in labels
+    )
+    if not has_staging_label:
+        raise ValueError("Target hostname must contain a distinct staging, preview, test or qa label.")
     return value.strip().rstrip("/")
 def percentile(values: list[float], fraction: float) -> float:
     if not values:
