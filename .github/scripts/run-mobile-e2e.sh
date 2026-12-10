@@ -69,5 +69,5 @@ if [[ -n "${TEST_PHONE:-}" && -n "${TEST_OTP:-}" ]]; then
   printf '{"smoke":"passed","auth_validation":"passed","authenticated_navigation":"passed"}\n' > "$ARTIFACT_DIR/coverage-status.json"
 else
   echo "Authenticated journey skipped: configure TEST_PHONE and TEST_OTP using a dedicated non-production Supabase test project." \
-    >> "$GITHUB_STEP_SUMMARY"
+    >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
 fi
