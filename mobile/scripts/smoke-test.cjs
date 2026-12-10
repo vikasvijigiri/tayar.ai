@@ -1,6 +1,7 @@
 const fs = require('fs');
 const app = fs.readFileSync('App.tsx', 'utf8');
 const contracts = fs.readFileSync('src/domain/contracts.ts', 'utf8');
+const apiClient = fs.readFileSync('src/api/client.ts', 'utf8');
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 const appComponent = app.slice(0, app.indexOf('\nfunction Metric('));
 const sessionGateIndex = appComponent.indexOf('  if (sessionLoading) {');
@@ -13,7 +14,7 @@ if (!app.includes('lastFiveAccuracy')) throw new Error('Missing recent accuracy 
 if (!app.includes('SOURCE-VERIFIED')) throw new Error('Missing source integrity guard');
 if (!app.includes('https://tayar-ai-api.onrender.com')) throw new Error('Missing configured API base URL');
 if (!app.includes('/health')) throw new Error('Missing backend health check integration');
-if (!app.includes('AbortController') || !app.includes('DEFAULT_REQUEST_TIMEOUT_MS')) throw new Error('Mobile API calls must have bounded timeouts');
+if (!apiClient.includes('AbortController') || !apiClient.includes('DEFAULT_REQUEST_TIMEOUT_MS')) throw new Error('Mobile API calls must have bounded timeouts');
 if (!app.includes('Service unavailable')) throw new Error('Missing offline/error state');
 if (!app.includes('/auth/v1/')) throw new Error('Missing Supabase authentication integration');
 if (!app.includes('tayar_access_token') || !app.includes('tayar_refresh_token')) throw new Error('Missing secure session lifecycle');
