@@ -59,3 +59,103 @@ def test_health_endpoint_bypasses_api_admission_when_capacity_is_exhausted():
         assert response.json()["status"] == "ok"
     finally:
         main._api_admission = original_semaphore
+
+
+from app.resilience import safe_get
+
+
+def test_safe_get_retries_transient_status_with_bounded_exponential_backoff():
+    class FakeResponse:
+        def __init__(self, status_code, headers=None):
+            self.status_code = status_code
+            self.headers = headers or {}
+
+    class FakeClient:
+        def __init__(self):
+            self.responses = [FakeResponse(503), FakeResponse(502), FakeResponse(200)]
+            self.calls = 0
+
+        async def get(self, url, **kwargs):
+            self.calls += 1
+            return self.responses.pop(0)
+
+    delays = []
+
+    async def fake_sleep(delay):
+        delays.append(delay)
+
+    client = FakeClient()
+    response = asyncio.run(
+        safe_get(client, "https://upstream.example/read", sleep=fake_sleep, jitter=lambda low, high: 1.0)
+    )
+    assert response.status_code == 200
+    assert client.calls == 3
+    assert delays == [0.15, 0.3]
+
+
+def test_safe_get_retries_transient_network_error_then_succeeds():
+    class FakeResponse:
+        status_code = 200
+        headers = {}
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = 0
+
+        async def get(self, url, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                raise main.httpx.ConnectError("temporary connection failure")
+            return FakeResponse()
+
+    delays = []
+
+    async def fake_sleep(delay):
+        delays.append(delay)
+
+    client = FakeClient()
+    response = asyncio.run(
+        safe_get(client, "https://upstream.example/read", sleep=fake_sleep, jitter=lambda low, high: 1.0)
+    )
+    assert response.status_code == 200
+    assert client.calls == 2
+    assert delays == [0.15]
+
+
+def test_safe_get_does_not_retry_non_transient_or_long_retry_after_responses():
+    class FakeResponse:
+        def __init__(self, status_code, headers=None):
+            self.status_code = status_code
+            self.headers = headers or {}
+
+    class FakeClient:
+        def __init__(self, response):
+            self.response = response
+            self.calls = 0
+
+        async def get(self, url, **kwargs):
+            self.calls += 1
+            return self.response
+
+    unauthorized = FakeClient(FakeResponse(401))
+    response = asyncio.run(safe_get(unauthorized, "https://upstream.example/read"))
+    assert response.status_code == 401
+    assert unauthorized.calls == 1
+
+    throttled = FakeClient(FakeResponse(429, {"Retry-After": "30"}))
+    response = asyncio.run(safe_get(throttled, "https://upstream.example/read"))
+    assert response.status_code == 429
+    assert throttled.calls == 1
+
+
+def test_safe_get_rejects_unbounded_attempt_configuration():
+    class FakeClient:
+        async def get(self, url, **kwargs):
+            raise AssertionError("client must not be called")
+
+    try:
+        asyncio.run(safe_get(FakeClient(), "https://upstream.example/read", max_attempts=10))
+    except ValueError as exc:
+        assert "between 1 and 3" in str(exc)
+    else:
+        raise AssertionError("expected bounded retry validation")
