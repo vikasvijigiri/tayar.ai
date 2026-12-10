@@ -702,7 +702,7 @@ async def get_hint(payload: HintIn, request: Request):
     try:
         async with pooled_http_client(12.0) as client:
             user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
-                raise HTTPException(status_code=401, detail="Supabase did not return a user.")
+
             question_response = await safe_get(client,
                 f"{base_url}/rest/v1/questions",
                 params={
@@ -925,7 +925,7 @@ async def list_verified_questions(
         async with pooled_http_client(12.0) as client:
             if token:
                 user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
-                    raise HTTPException(status_code=401, detail="Supabase did not return a user.")
+    
 
                 history_response = await safe_get(client,
                     f"{base_url}/rest/v1/attempts",
@@ -1079,7 +1079,7 @@ async def answer_verified_question(
     try:
         async with pooled_http_client(12.0) as client:
             user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
-                raise HTTPException(status_code=401, detail="Supabase did not return a user.")
+
 
             question_response = await safe_get(client,
                 f"{base_url}/rest/v1/questions",
@@ -1300,7 +1300,7 @@ async def attempts_history(
     try:
         async with pooled_http_client(12.0) as client:
             user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
-                raise HTTPException(status_code=401, detail="Supabase did not return a user.")
+
             response = await safe_get(client,
                 f"{base_url}/rest/v1/attempts",
                 params={
@@ -1361,7 +1361,7 @@ async def attempts_summary(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb
     try:
         async with pooled_http_client(12.0) as client:
             user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
-                raise HTTPException(status_code=401, detail="Supabase did not return a user.")
+
             response = await safe_get(client,
                 f"{base_url}/rest/v1/attempts",
                 params={
