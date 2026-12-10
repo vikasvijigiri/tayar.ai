@@ -28,6 +28,8 @@ services:
         value: "3"
       - key: AI_CIRCUIT_RECOVERY_SECONDS
         value: "30"
+      - key: METRICS_BEARER_TOKEN
+        sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY
