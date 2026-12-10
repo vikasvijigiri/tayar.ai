@@ -47,7 +47,7 @@ The test sends GET requests only to /health and /v1/config; it does not submit a
 
 ## 5. Distributed Redis coordination
 
-The optional Redis adapter and ephemeral-Redis integration tests are implemented. Do not scale the API beyond one instance until an isolated managed staging Redis service is approved, REDIS_URL is configured in staging, two-process cache/single-flight/quota/breaker tests pass, and Redis timeout/disconnect/failover tests pass. Provisioning a managed Redis service is an account-owner/cost decision; the repository does not create paid infrastructure automatically. The production Render service currently has no REDIS_URL configured.
+The optional Redis adapter and ephemeral-Redis integration tests are implemented. Do not scale the API beyond one instance until an isolated managed staging Redis service is approved, REDIS_URL is configured in staging, two-process cache/single-flight/quota/breaker/global-AI-concurrency tests pass, and Redis timeout/disconnect/failover tests pass. Provisioning a managed Redis service is an account-owner/cost decision; the repository does not create paid infrastructure automatically. The production Render service currently has no REDIS_URL configured.
 
 ## Account-owner completion checklist
 
