@@ -1,0 +1,114 @@
+import asyncio
+import os
+from uuid import uuid4
+
+import pytest
+from redis.asyncio import Redis
+
+from app.redis_coordination import RedisCoordination
+
+
+def _redis_url():
+    value = os.getenv("TEST_REDIS_URL")
+    if not value:
+        pytest.skip("TEST_REDIS_URL is not configured.")
+    return value
+
+
+def test_distributed_hint_cache_and_payload_validation():
+    async def exercise():
+        client = Redis.from_url(_redis_url(), decode_responses=True)
+        coordinator = RedisCoordination(client, namespace=f"test:{uuid4()}")
+        try:
+            assert await coordinator.get_hint("question-v1") is None
+            await coordinator.set_hint("question-v1", {"provider": "groq", "hint": "Use the ratio."})
+            assert await coordinator.get_hint("question-v1") == {
+                "provider": "groq",
+                "hint": "Use the ratio.",
+            }
+            with pytest.raises(ValueError):
+                await coordinator.set_hint("bad", {"provider": "groq", "hint": ""})
+        finally:
+            await client.aclose()
+
+    asyncio.run(exercise())
+
+
+def test_distributed_sliding_window_quota_is_shared_across_clients():
+    async def exercise():
+        url = _redis_url()
+        namespace = f"test:{uuid4()}"
+        first = RedisCoordination(Redis.from_url(url, decode_responses=True), namespace=namespace)
+        second = RedisCoordination(Redis.from_url(url, decode_responses=True), namespace=namespace)
+        try:
+            assert await first.consume_hint_request("user-1", limit=2, window_seconds=60) is None
+            assert await second.consume_hint_request("user-1", limit=2, window_seconds=60) is None
+            retry_after = await first.consume_hint_request("user-1", limit=2, window_seconds=60)
+            assert retry_after is not None and 1 <= retry_after <= 60
+        finally:
+            await first.client.aclose()
+            await second.client.aclose()
+
+    asyncio.run(exercise())
+
+
+def test_distributed_singleflight_lock_requires_owner_token():
+    async def exercise():
+        url = _redis_url()
+        namespace = f"test:{uuid4()}"
+        first = RedisCoordination(Redis.from_url(url, decode_responses=True), namespace=namespace)
+        second = RedisCoordination(Redis.from_url(url, decode_responses=True), namespace=namespace)
+        try:
+            token = await first.acquire_singleflight("same-hint")
+            assert token
+            assert await second.acquire_singleflight("same-hint") is None
+            assert not await second.release_singleflight("same-hint", "not-the-owner")
+            assert await first.release_singleflight("same-hint", token)
+            assert await second.acquire_singleflight("same-hint")
+        finally:
+            await first.client.aclose()
+            await second.client.aclose()
+
+    asyncio.run(exercise())
+
+
+def test_distributed_provider_breaker_shares_open_and_half_open_state():
+    async def exercise():
+        url = _redis_url()
+        namespace = f"test:{uuid4()}"
+        first = RedisCoordination(Redis.from_url(url, decode_responses=True), namespace=namespace)
+        second = RedisCoordination(Redis.from_url(url, decode_responses=True), namespace=namespace)
+        try:
+            allowed, state, probe = await first.allow_provider(
+                "groq", probe_token="probe-a", recovery_seconds=1
+            )
+            assert allowed and state == "closed" and probe is None
+            assert await first.record_provider_failure(
+                "groq", failure_threshold=2, recovery_seconds=1
+            ) == "closed"
+            assert await second.record_provider_failure(
+                "groq", failure_threshold=2, recovery_seconds=1
+            ) == "open"
+            allowed, state, probe = await first.allow_provider(
+                "groq", probe_token="probe-b", recovery_seconds=1
+            )
+            assert not allowed and state == "open" and probe is None
+            await asyncio.sleep(1.05)
+            allowed, state, probe = await first.allow_provider(
+                "groq", probe_token="probe-c", recovery_seconds=1
+            )
+            assert allowed and state == "half_open" and probe == "probe-c"
+            allowed, state, other_probe = await second.allow_provider(
+                "groq", probe_token="probe-d", recovery_seconds=1
+            )
+            assert not allowed and state == "half_open" and other_probe is None
+            await first.record_provider_success("groq", probe)
+            allowed, state, probe = await second.allow_provider(
+                "groq", probe_token="probe-e", recovery_seconds=1
+            )
+            assert allowed and state == "closed" and probe is None
+        finally:
+            await first.client.aclose()
+            await second.client.aclose()
+
+    asyncio.run(exercise())
