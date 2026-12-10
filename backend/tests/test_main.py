@@ -64,13 +64,26 @@ def test_cors_rejects_untrusted_browser_origins():
     assert "access-control-allow-origin" not in response.headers
 
 
-def test_metrics_endpoint_is_prometheus_compatible():
+def test_metrics_endpoint_is_prometheus_compatible(monkeypatch):
+    monkeypatch.setenv("METRICS_BEARER_TOKEN", "test-scraper-token")
     client.get("/health")
-    r = client.get("/metrics")
+    r = client.get("/metrics", headers={"Authorization": "Bearer test-scraper-token"})
     assert r.status_code == 200
     assert "text/plain" in r.headers["content-type"]
     assert "tayar_http_requests_total" in r.text
     assert "tayar_http_request_duration_seconds" in r.text
+
+def test_metrics_endpoint_fails_closed_without_token(monkeypatch):
+    monkeypatch.delenv("METRICS_BEARER_TOKEN", raising=False)
+    response = client.get("/metrics")
+    assert response.status_code == 404
+
+
+def test_metrics_endpoint_rejects_invalid_token(monkeypatch):
+    monkeypatch.setenv("METRICS_BEARER_TOKEN", "expected-token")
+    response = client.get("/metrics", headers={"Authorization": "Bearer wrong-token"})
+    assert response.status_code == 401
+
 
 def test_verified_hint_cache_stores_and_returns_results():
     main._hint_cache.clear()
