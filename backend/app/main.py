@@ -618,6 +618,13 @@ AI_PROVIDER_CIRCUIT_BREAKERS = {
 }
 
 
+def _should_trip_ai_circuit(error: Exception) -> bool:
+    """Only transient upstream failures should open a provider circuit."""
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code in {408, 425, 429, 500, 502, 503, 504}
+    return isinstance(error, httpx.TransportError)
+
+
 async def provider_completion(provider: str, system_prompt: str, user_prompt: str) -> str:
     key_env, url, model_env, default_model = PROVIDERS[provider]
     key = os.getenv(key_env)
@@ -845,15 +852,20 @@ async def get_hint(payload: HintIn, request: Request):
                     try:
                         hint_text = await provider_completion(provider, system, user)
                     except Exception as exc:
-                        if _redis_coordination is not None:
-                            await _redis_coordination.record_provider_failure(
-                                provider,
-                                failure_threshold=breaker.failure_threshold,
-                                recovery_seconds=int(breaker.recovery_timeout_seconds),
-                                probe_token=probe_token,
-                            )
+                        if _should_trip_ai_circuit(exc):
+                            if _redis_coordination is not None:
+                                await _redis_coordination.record_provider_failure(
+                                    provider,
+                                    failure_threshold=breaker.failure_threshold,
+                                    recovery_seconds=int(breaker.recovery_timeout_seconds),
+                                    probe_token=probe_token,
+                                )
+                            else:
+                                breaker.record_failure(provider)
+                        elif _redis_coordination is not None:
+                            await _redis_coordination.release_provider_probe(provider, probe_token)
                         else:
-                            breaker.record_failure(provider)
+                            breaker.release_probe(provider)
                         probe_completed = True
                         errors.append(f"{provider}: {type(exc).__name__}")
                         continue
