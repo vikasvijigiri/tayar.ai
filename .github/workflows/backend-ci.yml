@@ -11,6 +11,16 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -23,7 +33,10 @@ jobs:
           cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: ruff check app tests scripts/staging_load_test.py
-      - run: PYTHONPATH=. pytest -q --cov=app --cov-report=term-missing
+      - name: Run backend and Redis integration tests
+        env:
+          TEST_REDIS_URL: redis://localhost:6379/15
+        run: PYTHONPATH=. pytest -q --cov=app --cov-report=term-missing
       - name: Run bounded local API concurrency smoke test
         env:
           LOAD_WORKERS: "20"
