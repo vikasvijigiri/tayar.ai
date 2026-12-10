@@ -1,0 +1,51 @@
+name: Staging load test
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type I_CONFIRM_STAGING_ONLY to authorize this low-impact staging test
+        required: true
+        type: string
+      profile:
+        description: Bounded read-only load profile
+        required: true
+        default: smoke
+        type: choice
+        options: [smoke, ramp, spike, soak, release]
+permissions:
+  contents: read
+concurrency:
+  group: staging-load-test
+  cancel-in-progress: false
+jobs:
+  staging-load:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'I_CONFIRM_STAGING_ONLY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install runtime-only dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run bounded staging-only read workload
+        working-directory: backend
+        env:
+          STAGING_API_BASE_URL: \${{ secrets.STAGING_API_BASE_URL }}
+          LOAD_PROFILE: \${{ inputs.profile }}
+          STAGING_LOAD_P95_LIMIT_MS: "2000"
+          STAGING_LOAD_MAX_ERROR_RATE: "0.01"
+        run: |
+          test -n "$STAGING_API_BASE_URL" || { echo "::error::Configure STAGING_API_BASE_URL repository secret."; exit 1; }
+          python scripts/staging_load_test.py
+      - name: Upload staging load report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tayar-staging-load-report
+          path: backend/qa-artifacts/staging-load-report.json
+          if-no-files-found: warn
+          retention-days: 30
