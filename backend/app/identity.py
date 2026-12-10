@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import os
+from uuid import UUID
+
 from fastapi import HTTPException
 
 from app.firebase_auth import (
