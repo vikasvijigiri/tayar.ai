@@ -22,7 +22,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - run: ruff check app tests
+      - run: ruff check app tests scripts/staging_load_test.py
       - run: PYTHONPATH=. pytest -q --cov=app --cov-report=term-missing
       - name: Run bounded local API concurrency smoke test
         env:
