@@ -93,6 +93,14 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --console=plain assembleRelease -PreactNativeArchitectures=x86_64
 
+      - name: Upload installable Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tayar-android-release-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Install Maestro CLI
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
@@ -118,6 +126,33 @@ jobs:
           # Keep the action's script input to one command. The checked-in bash file
           # preserves multiline control flow and makes this test harness independently lintable.
           script: bash .github/scripts/run-mobile-e2e.sh
+
+      - name: Upload to Appetize cloud emulator
+        id: appetize
+        if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.APPETIZE_PREVIEW_ENABLED == 'true'
+        uses: appetizeio/github-action-appetize@ad90cd939d77bd5234ee5354ef7780e0bf4b7eaa
+        with:
+          apiToken: ${{ secrets.APPETIZE_API_TOKEN }}
+          publicKey: ${{ secrets.APPETIZE_PUBLIC_KEY }}
+          appFile: mobile/android/app/build/outputs/apk/release/app-release.apk
+          platform: android
+          note: "Tayar.ai ${{ github.sha }}"
+
+      - name: Publish Appetize preview link
+        if: steps.appetize.outputs.publicKey != ''
+        env:
+          APPETIZE_PUBLIC_KEY: ${{ steps.appetize.outputs.publicKey }}
+        run: |
+          echo "### Tayar.ai browser emulator preview" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://appetize.io/app/$APPETIZE_PUBLIC_KEY" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Explain skipped Appetize upload
+        if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.APPETIZE_PREVIEW_ENABLED != 'true'
+        run: |
+          {
+            echo "### Appetize preview not enabled"
+            echo "Add the repository secret APPETIZE_API_TOKEN, optionally APPETIZE_PUBLIC_KEY, and set the repository variable APPETIZE_PREVIEW_ENABLED=true to enable browser streaming."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload emulator QA evidence
         if: always()
