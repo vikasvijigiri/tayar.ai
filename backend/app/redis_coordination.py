@@ -138,7 +138,7 @@ class RedisCoordination:
         self.client = client
         self.namespace = normalized_namespace
         self.hint_cache_ttl_seconds = max(1, min(hint_cache_ttl_seconds, 3600))
-        self.hint_cache_max_entries = max(100, min(hint_cache_max_entries, 50_000))
+        self.hint_cache_max_entries = max(1, min(hint_cache_max_entries, 50_000))
         self.singleflight_lease_ms = max(5_000, min(singleflight_lease_ms, 120_000))
         self.half_open_lease_ms = max(5_000, min(half_open_lease_ms, 60_000))
 
