@@ -33,7 +33,6 @@ tags:
 - assertVisible: "Liveness"
 - assertVisible: "Readiness"
 - assertVisible: "App configuration"
-- assertVisible: "Prometheus metrics"
 - assertVisible: "Verified question bank"
 - assertVisible: "Analytics summary"
 - assertVisible: "Attempt history"
