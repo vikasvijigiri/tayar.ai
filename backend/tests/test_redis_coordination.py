@@ -112,3 +112,22 @@ def test_distributed_provider_breaker_shares_open_and_half_open_state():
             await second.client.aclose()
 
     asyncio.run(exercise())
+
+
+def test_distributed_ai_concurrency_limit_is_shared_across_clients():
+    async def exercise():
+        url = _redis_url()
+        namespace = f"test:{uuid4()}"
+        first = RedisCoordination(Redis.from_url(url, decode_responses=True), namespace=namespace)
+        second = RedisCoordination(Redis.from_url(url, decode_responses=True), namespace=namespace)
+        try:
+            token = await first.acquire_ai_slot(limit=1)
+            assert token
+            assert await second.acquire_ai_slot(limit=1) is None
+            await first.release_ai_slot(token)
+            assert await second.acquire_ai_slot(limit=1)
+        finally:
+            await first.client.aclose()
+            await second.client.aclose()
+
+    asyncio.run(exercise())
