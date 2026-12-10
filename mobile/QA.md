@@ -7,10 +7,11 @@
 | Cloud development | GitHub Codespaces | Browser-based editor, Node 22, Python 3.12, Java 17, API development and mobile source work |
 | Repository automation | GitHub Actions | Builds APKs, runs backend/mobile checks and starts a hosted Android emulator |
 | UI automation | Maestro CLI and YAML | Deterministic smoke, validation and authenticated navigation tests |
+| Browser-streamed Android preview | Appetize | Uploads a release APK and launches it in a browser-based Android emulator for interactive visual checks |
 | Assistant-to-repository work | Connected GitHub integration | ChatGPT can inspect, edit and commit repository files without access to a personal laptop |
 | Optional diagnostics | Manos MCP | Add later only if we need interactive device logs, network capture or accessibility exploration |
 
-**Important:** Android emulators and USB-connected phones are not supported inside GitHub Codespaces. Do not try to install a nested emulator there. The default, free-first device test path is the GitHub-hosted Android emulator in `.github/workflows/mobile-e2e.yml`. Maestro MCP is useful when an MCP client has a live ADB-accessible device; it is not configured as a no-device MCP in Codespaces. Maestro Cloud is optional and may require a paid plan.
+**Important:** Android emulators and USB-connected phones are not supported inside GitHub Codespaces. Do not try to install a nested emulator there. The default, free-first device test path is the GitHub-hosted Android emulator in `.github/workflows/mobile-e2e.yml`. Appetize is a separate browser-streamed preview; its free tier currently provides 30 streaming minutes per month and limits each session to 3 minutes. Maestro MCP is useful when an MCP client has a live ADB-accessible device; it is not configured as a no-device MCP in Codespaces. Maestro Cloud is optional and may require a paid plan.
 
 ## Start the cloud development environment
 
@@ -78,6 +79,7 @@ Manos MCP is intentionally optional. If later needed in a Linux environment with
 The Mobile E2E workflow:
 
 - Builds an x86_64 release APK with the JavaScript bundle embedded, so Maestro can launch the app without a separate Metro server.
+- Uploads the installable APK as the `tayar-android-release-apk` artifact for 14 days.
 - Starts a Pixel 2 / Android 15 (API 35) x86_64 AOSP emulator with KVM hardware acceleration using `reactivecircus/android-emulator-runner`.
 - Installs Maestro CLI.
 - Runs the smoke and malformed-phone validation flows; the validation flow dismisses the keyboard before checking the visible error.
@@ -85,6 +87,22 @@ The Mobile E2E workflow:
 - Runs a checked-in Bash harness that waits for Android framework readiness, then uploads JUnit results, filtered Android logs and a final screenshot. Keeping the multi-line control flow in a repository script avoids shell truncation in the emulator action's single-command script input.
 
 Default smoke and validation tests do not need paid Maestro Cloud or any credentials. The emulator is ephemeral and runs only during the GitHub Actions job.
+
+### Appetize: interactive browser preview
+
+After the mobile E2E job passes on `main`, the workflow can upload the same APK to Appetize and publish a browser launch link in the GitHub Actions summary.
+
+One-time setup in the GitHub repository:
+
+1. Create a free account at [Appetize](https://appetize.io/), then create an API token under **Organization → API Token**. Appetize documents API-token authentication using the `X-API-KEY` header.
+2. In GitHub, open **Settings → Secrets and variables → Actions**.
+3. Add repository secret `APPETIZE_API_TOKEN` with the API token.
+4. Optionally add repository secret `APPETIZE_PUBLIC_KEY`. Leave it absent for the first upload; the action creates an Appetize app and exposes its public key in the workflow summary. Then save that key as `APPETIZE_PUBLIC_KEY` so later builds update the same app instead of creating new apps.
+5. Add repository variable `APPETIZE_PREVIEW_ENABLED` with value `true`.
+
+The Appetize upload runs only for successful non-PR builds (push to `main` or manual workflow dispatch), never for pull-request code. The token is not required for GitHub-hosted emulator tests or APK artifact creation. The Appetize action is pinned to a commit SHA.
+
+Appetize's published Free plan currently lists 30 streaming minutes per month, two active devices and a 3-minute session limit. Treat it as a quick visual preview, not a substitute for automated Maestro tests or full-device compatibility testing. See [Appetize pricing](https://appetize.io/pricing), [uploading apps](https://docs.appetize.io/platform/app-management/uploading-apps) and [REST API](https://docs.appetize.io/rest-api).
 
 ### Optional authenticated journey
 
@@ -125,7 +143,7 @@ A physical device is not required for the cloud-first workflow. If later needed,
 - Only source-verified questions appear in learner practice.
 - Preserve exact question wording, numbers, units and original options.
 - Verify question-list API responses never contain `answer_key`.
-- Preserve source PDF/page/shift metadata.
+- Preserve question source PDF/page/shift metadata.
 - Test empty bank, malformed payload, pagination and timeouts.
 - Option selection, submit, correct/incorrect feedback, next question and timer expiry/reset.
 - Retry the same answer after a simulated timeout and verify idempotency (one saved attempt).
