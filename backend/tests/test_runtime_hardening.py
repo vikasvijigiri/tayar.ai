@@ -131,6 +131,10 @@ def test_safe_get_does_not_retry_non_transient_or_long_retry_after_responses():
         def __init__(self, status_code, headers=None):
             self.status_code = status_code
             self.headers = headers or {}
+            self.closed = False
+
+        async def aclose(self):
+            self.closed = True
 
     class FakeClient:
         def __init__(self, response):
@@ -150,6 +154,7 @@ def test_safe_get_does_not_retry_non_transient_or_long_retry_after_responses():
     response = asyncio.run(safe_get(throttled, "https://upstream.example/read"))
     assert response.status_code == 429
     assert throttled.calls == 1
+    assert response.closed is False
 
 
 def test_safe_get_rejects_unbounded_attempt_configuration():
