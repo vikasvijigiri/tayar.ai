@@ -3,6 +3,7 @@ import asyncio
 from fastapi.testclient import TestClient
 
 from app import main
+from app.resilience import safe_get
 
 
 def test_outbound_http_pool_reuses_clients_and_closes_all(monkeypatch):
@@ -59,9 +60,6 @@ def test_health_endpoint_bypasses_api_admission_when_capacity_is_exhausted():
         assert response.json()["status"] == "ok"
     finally:
         main._api_admission = original_semaphore
-
-
-from app.resilience import safe_get
 
 
 def test_safe_get_retries_transient_status_with_bounded_exponential_backoff():
@@ -159,3 +157,30 @@ def test_safe_get_rejects_unbounded_attempt_configuration():
         assert "between 1 and 3" in str(exc)
     else:
         raise AssertionError("expected bounded retry validation")
+
+
+def test_safe_get_enforces_total_time_budget():
+    class FakeClient:
+        def __init__(self):
+            self.calls = 0
+
+        async def get(self, url, **kwargs):
+            self.calls += 1
+            await asyncio.sleep(0.1)
+            raise AssertionError("request should be cancelled by the total deadline")
+
+    client = FakeClient()
+    try:
+        asyncio.run(
+            safe_get(
+                client,
+                "https://upstream.example/read",
+                max_elapsed_seconds=0.01,
+                sleep=lambda delay: asyncio.sleep(0),
+            )
+        )
+    except asyncio.TimeoutError:
+        pass
+    else:
+        raise AssertionError("expected total request deadline to be enforced")
+    assert client.calls == 1
