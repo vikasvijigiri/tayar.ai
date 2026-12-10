@@ -12,19 +12,25 @@ tags:
 - inputText: "${TEST_OTP}"
 - tapOn: "^Verify$"
 - assertVisible: "One step closer"
+- takeScreenshot: 01-today
 # Exercise the main navigation destinations.
 - tapOn: "^Learn$"
 - assertVisible: "Learn at your pace."
+- takeScreenshot: 02-learn
 - tapOn: "^Practice$"
 - assertVisible: "Practice with purpose."
 - assertVisible: "SOURCE-VERIFIED CONTENT"
+- takeScreenshot: 03-practice
 - tapOn: "^Progress$"
 - assertVisible: "Look how far"
+- takeScreenshot: 04-progress
 # Exercise the revision workspace and its navigation actions.
 - tapOn: "Your revision plan"
 - assertVisible: "CURRENT PRIORITY"
+- takeScreenshot: 05-revision
 - tapOn: "Go to practice workspace →"
 - assertVisible: "Practice with purpose."
+- takeScreenshot: 06-practice-from-revision
 # Check the account/service screen and all read-only service diagnostics.
 - tapOn: "^Today$"
 - tapOn: "Open profile and settings"
@@ -37,5 +43,7 @@ tags:
 - assertVisible: "Verified question bank"
 - assertVisible: "Analytics summary"
 - assertVisible: "Attempt history"
+- takeScreenshot: 07-services
 - tapOn: "Sign out securely"
 - assertVisible: "Continue with Google"
+- takeScreenshot: 08-signed-out
