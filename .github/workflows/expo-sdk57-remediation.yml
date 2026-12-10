@@ -1,0 +1,65 @@
+name: Expo SDK 57 dependency remediation
+on:
+  push:
+    branches:
+      - security/expo-sdk57-tar-remediation
+permissions:
+  contents: write
+jobs:
+  upgrade-and-verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: security/expo-sdk57-tar-remediation
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Align Expo SDK and React Native versions
+        run: |
+          npm pkg set "dependencies.expo=~57.0.34"
+          npm pkg set "dependencies.react=19.2.3"
+          npm pkg set "dependencies.react-native=0.86.3"
+          npm pkg set "dependencies.expo-status-bar=~57.0.1"
+          npm pkg set "dependencies.expo-asset=~57.0.22"
+          npm pkg set "dependencies.expo-build-properties=~57.0.24"
+          npm pkg set "dependencies.expo-secure-store=~57.0.4"
+          npm pkg set "dependencies.expo-linking=~57.0.14"
+          npm pkg set "dependencies.expo-web-browser=~57.0.3"
+          npm pkg set "dependencies.expo-crypto=~57.0.4"
+          npm install --package-lock-only --ignore-scripts
+      - name: Apply non-breaking security updates
+        run: npm audit fix
+      - name: Verify clean reproducible install
+        run: npm ci
+      - name: Verify Expo SDK package alignment
+        run: npx expo install --check
+      - name: Run Expo project diagnostics
+        run: npx expo-doctor@latest
+      - name: Require a clean dependency audit
+        run: npm audit --audit-level=moderate
+      - name: Run mobile typecheck and smoke tests
+        run: |
+          npm run typecheck
+          npm test
+      - name: Verify Android Metro export
+        run: npx expo export --platform android --output-dir /tmp/tayar-expo-export
+      - name: Verify clean Android prebuild
+        run: npx expo prebuild --platform android --clean --no-install
+      - name: Commit verified dependency manifests
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          if git diff --cached --quiet; then
+            echo "No dependency manifest changes to commit."
+            exit 1
+          fi
+          git commit -m "security(mobile): upgrade Expo SDK to 57"
+          git push origin HEAD:security/expo-sdk57-tar-remediation
