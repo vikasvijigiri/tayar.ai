@@ -868,16 +868,18 @@ async def get_hint(payload: HintIn, request: Request):
                     _store_cached_hint(cache_key, result)
                     return result
                 finally:
-                    if not probe_completed:
-                        if _redis_coordination is not None:
-                            await _redis_coordination.release_provider_probe(provider, probe_token)
-                        else:
-                            breaker.release_probe(provider)
                     try:
-                        if ai_slot_token is not None and _redis_coordination is not None:
-                            await _redis_coordination.release_ai_slot(ai_slot_token)
+                        if not probe_completed:
+                            if _redis_coordination is not None:
+                                await _redis_coordination.release_provider_probe(provider, probe_token)
+                            else:
+                                breaker.release_probe(provider)
                     finally:
-                        _ai_provider_semaphore.release()
+                        try:
+                            if ai_slot_token is not None and _redis_coordination is not None:
+                                await _redis_coordination.release_ai_slot(ai_slot_token)
+                        finally:
+                            _ai_provider_semaphore.release()
             if errors:
                 raise HTTPException(
                     status_code=503,
