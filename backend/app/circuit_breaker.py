@@ -92,5 +92,5 @@ class CircuitBreaker:
         """Release a half-open reservation when no upstream request was attempted."""
         with self._lock:
             self._half_open_probe_in_flight = False
-            state = self.state()
+            state = self._state_unlocked()
         self._publish_state(provider, state)
