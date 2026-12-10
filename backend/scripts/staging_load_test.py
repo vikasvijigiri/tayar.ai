@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
+
 import httpx
 MAX_WORKERS = 20
 REQUEST_INTERVAL_SECONDS = 0.25
@@ -55,8 +56,10 @@ async def run_phase(client: httpx.AsyncClient, base_url: str, phase: Phase) -> d
                 response = await client.get(f"{base_url}{path}")
                 latencies.append(time.perf_counter()-started)
                 statuses[str(response.status_code)] = statuses.get(str(response.status_code), 0)+1
-                if response.status_code != expected: failures.append(f"{path}: HTTP {response.status_code}")
-                if not response.headers.get("X-Request-ID"): failures.append(f"{path}: missing X-Request-ID")
+                if response.status_code != expected:
+                    failures.append(f"{path}: HTTP {response.status_code}")
+                if not response.headers.get("X-Request-ID"):
+                    failures.append(f"{path}: missing X-Request-ID")
                 if path == "/v1/config" and not response.headers.get("Cache-Control", "").startswith("public"):
                     failures.append("/v1/config: unsafe cache policy")
             except httpx.HTTPError as exc:
