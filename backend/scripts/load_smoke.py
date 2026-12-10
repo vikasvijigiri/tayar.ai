@@ -10,6 +10,7 @@ import httpx
 
 BACKEND = Path(__file__).resolve().parents[1]
 BASE_URL = "http://127.0.0.1:8765"
+METRICS_TOKEN = "local-load-smoke-token"
 WORKERS = max(1, int(os.getenv("LOAD_WORKERS", "10")))
 REQUESTS_PER_WORKER = max(1, int(os.getenv("LOAD_REQUESTS_PER_WORKER", "20")))
 P95_LIMIT_SECONDS = max(0.1, float(os.getenv("LOAD_P95_LIMIT_SECONDS", "2.0")))
@@ -36,7 +37,7 @@ async def run_load() -> None:
             "warning",
         ],
         cwd=BACKEND,
-        env={**os.environ, "PYTHONPATH": str(BACKEND)},
+        env={**os.environ, "PYTHONPATH": str(BACKEND), "METRICS_BEARER_TOKEN": METRICS_TOKEN},
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -62,7 +63,8 @@ async def run_load() -> None:
                     path, expected_status = ENDPOINTS[(worker_id + index) % len(ENDPOINTS)]
                     started = time.perf_counter()
                     try:
-                        response = await client.get(f"{BASE_URL}{path}")
+                        headers = {"Authorization": f"Bearer {METRICS_TOKEN}"} if path == "/metrics" else None
+                        response = await client.get(f"{BASE_URL}{path}", headers=headers)
                         elapsed = time.perf_counter() - started
                         latencies.append(elapsed)
                         if response.status_code != expected_status:
