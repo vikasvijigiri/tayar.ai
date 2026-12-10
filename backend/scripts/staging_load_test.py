@@ -11,7 +11,6 @@ from urllib.parse import urlsplit
 
 import httpx
 
-
 MAX_WORKERS = 20
 REQUEST_INTERVAL_SECONDS = 0.25
 ENDPOINTS = (("/health", 200), ("/v1/config", 200))
