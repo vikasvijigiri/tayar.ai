@@ -21,6 +21,7 @@ import { PageHeader } from "./src/components/PageHeader";
 import { SurfaceCard } from "./src/components/SurfaceCard";
 import { ActionButton } from "./src/components/ActionButton";
 import { FormField } from "./src/components/FormField";
+import { authErrorMessage, type AuthFlow } from "./src/auth/error-messages";
 import { ScreenContainer } from "./src/components/ScreenContainer";
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "https://tayar-ai-api.onrender.com").replace(/\/+$/, "");
@@ -224,14 +225,16 @@ export default function App() {
     return config;
   };
 
-  const authRequest = async (path: string, body: Record<string, unknown>) => {
+  const authRequest = async (path: string, body: Record<string, unknown>, flow?: AuthFlow) => {
     const cfg = await authConfig();
     const response = await apiFetch(cfg.url + "/auth/v1/" + path, { method: "POST", headers: { apikey: cfg.anonKey, "Content-Type": "application/json" }, body: JSON.stringify(body) }, 15000);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      if (response.status === 429) throw new Error("Too many attempts. Try again later.");
-      if (response.status === 400 || response.status === 401) throw new Error("Check your details and try again.");
-      throw new Error("Sign-in failed. Try again.");
+      throw new Error(flow
+        ? authErrorMessage(flow, response.status, data)
+        : response.status === 429
+          ? "Too many attempts. Try again later."
+          : "Sign-in failed. Try again.");
     }
     return data;
   };
@@ -257,7 +260,7 @@ export default function App() {
     const waitMs = lastSent?.phone === normalizedPhone ? 30000 - (Date.now() - lastSent.at) : 0;
     if (waitMs > 0) { setAuthError(true); setAuthMessage("Wait " + Math.ceil(waitMs / 1000) + "s before requesting another code."); return; }
     setAuthLoading(true);
-    try { await authRequest("otp", { phone: normalizedPhone, create_user: true }); otpLastSentAt.current = { phone: normalizedPhone, at: Date.now() }; setPhone(normalizedPhone); setOtpSent(true); setAuthMessage("Code sent."); }
+    try { await authRequest("otp", { phone: normalizedPhone, create_user: true }, "phone_send"); otpLastSentAt.current = { phone: normalizedPhone, at: Date.now() }; setPhone(normalizedPhone); setOtpSent(true); setAuthMessage("Code sent."); }
     catch (error) { setAuthError(true); setAuthMessage(error instanceof Error ? error.message : "Could not send code."); }
     finally { setAuthLoading(false); }
   };
@@ -269,7 +272,7 @@ export default function App() {
     const normalizedOtp = otp.trim();
     if (!/^\d{4,10}$/.test(normalizedOtp)) { setAuthError(true); setAuthMessage("Enter the SMS code."); return; }
     setAuthLoading(true);
-    try { const data = await authRequest("verify", { phone: phone.trim().replace(/[\s().-]/g, ""), token: normalizedOtp, type: "sms" }); await storeSession(data); }
+    try { const data = await authRequest("verify", { phone: phone.trim().replace(/[\s().-]/g, ""), token: normalizedOtp, type: "sms" }, "phone_verify"); await storeSession(data); }
     catch (error) { setAuthError(true); setAuthMessage(error instanceof Error ? error.message : "Code verification failed."); }
     finally { setAuthLoading(false); }
   };
@@ -293,7 +296,7 @@ export default function App() {
       if (result.type !== "success") throw new Error("Google sign-in was interrupted.");
       const params = Linking.parse(result.url).queryParams || {};
       const code = typeof params.code === "string" ? params.code : null;
-      if (typeof params.error_description === "string") throw new Error("Google sign-in could not be completed.");
+      if (typeof params.error_description === "string" || typeof params.error === "string") throw new Error(authErrorMessage("google", 400, { error_description: params.error_description, error: params.error }));
       if (!code) throw new Error("Google sign-in returned no authorization code.");
       const savedVerifier = await SecureStore.getItemAsync("tayar_oauth_verifier");
       await SecureStore.deleteItemAsync("tayar_oauth_verifier");
