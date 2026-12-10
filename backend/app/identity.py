@@ -1,5 +1,6 @@
 """Provider-independent resolution of authenticated Tayar.ai learner identities."""
 from __future__ import annotations
+import asyncio
 import os
 from uuid import UUID
 from fastapi import HTTPException
@@ -29,7 +30,7 @@ async def resolve_app_user_id(client, token: str, base_url: str, anon_key: str, 
     """Resolve a Firebase or legacy Supabase bearer token to a stable learner UUID."""
     if os.getenv("FIREBASE_AUTH_ENABLED", "false").strip().lower() in {"1", "true", "yes"}:
         try:
-            claims = verify_firebase_id_token(token, check_revoked=True)
+            claims = await asyncio.to_thread(verify_firebase_id_token, token, check_revoked=True)
         except FirebaseAuthConfigurationError as exc:
             raise HTTPException(status_code=503, detail="Firebase authentication is not configured.") from exc
         except FirebaseTokenError:

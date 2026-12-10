@@ -542,7 +542,7 @@ async def link_firebase_account(request: Request):
     if not base_url or not anon_key or not service_key:
         raise HTTPException(status_code=503, detail="Account linking is not configured.")
     try:
-        claims = verify_firebase_id_token(firebase_token.strip(), check_revoked=True)
+        claims = await asyncio.to_thread(verify_firebase_id_token, firebase_token.strip(), check_revoked=True)
     except FirebaseAuthConfigurationError as exc:
         raise HTTPException(status_code=503, detail="Firebase authentication is not configured.") from exc
     except FirebaseTokenError as exc:
