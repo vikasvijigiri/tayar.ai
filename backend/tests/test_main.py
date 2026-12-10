@@ -1,11 +1,21 @@
 import asyncio
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import main
 from app.main import app
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def reset_outbound_http_pool_between_tests():
+    # Upstream tests replace httpx.AsyncClient with different test doubles.
+    # Keep each test isolated from the process-wide production connection pools.
+    main._HTTP_CLIENTS.clear()
+    yield
+    main._HTTP_CLIENTS.clear()
 
 
 def test_health():
@@ -54,13 +64,26 @@ def test_cors_rejects_untrusted_browser_origins():
     assert "access-control-allow-origin" not in response.headers
 
 
-def test_metrics_endpoint_is_prometheus_compatible():
+def test_metrics_endpoint_is_prometheus_compatible(monkeypatch):
+    monkeypatch.setenv("METRICS_BEARER_TOKEN", "test-scraper-token")
     client.get("/health")
-    r = client.get("/metrics")
+    r = client.get("/metrics", headers={"Authorization": "Bearer test-scraper-token"})
     assert r.status_code == 200
     assert "text/plain" in r.headers["content-type"]
     assert "tayar_http_requests_total" in r.text
     assert "tayar_http_request_duration_seconds" in r.text
+
+def test_metrics_endpoint_fails_closed_without_token(monkeypatch):
+    monkeypatch.delenv("METRICS_BEARER_TOKEN", raising=False)
+    response = client.get("/metrics")
+    assert response.status_code == 404
+
+
+def test_metrics_endpoint_rejects_invalid_token(monkeypatch):
+    monkeypatch.setenv("METRICS_BEARER_TOKEN", "expected-token")
+    response = client.get("/metrics", headers={"Authorization": "Bearer wrong-token"})
+    assert response.status_code == 401
+
 
 def test_verified_hint_cache_stores_and_returns_results():
     main._hint_cache.clear()
@@ -690,6 +713,7 @@ def test_answer_returns_404_for_unpublished_or_unverified_question(monkeypatch):
 
 def test_ai_provider_success_is_instrumented(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "test-only-key")
+    monkeypatch.setenv("METRICS_BEARER_TOKEN", "test-scraper-token")
 
     class FakeResponse:
         def raise_for_status(self):
@@ -716,7 +740,9 @@ def test_ai_provider_success_is_instrumented(monkeypatch):
     monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
     result = asyncio.run(main.provider_completion("groq", "system", "user"))
     assert result == "A concise verified hint."
-    metrics = client.get("/metrics").text
+    metrics_response = client.get("/metrics", headers={"Authorization": "Bearer test-scraper-token"})
+    assert metrics_response.status_code == 200
+    metrics = metrics_response.text
     assert "tayar_ai_provider_requests_total" in metrics
     assert 'provider="groq"' in metrics
     assert 'outcome="success"' in metrics
@@ -783,16 +809,12 @@ def test_readiness_reports_connected_supabase_without_leaking_secrets(monkeypatc
 
     class FakeAsyncClient:
         def __init__(self, *args, **kwargs):
-            self.open = False
+            # Pooled clients remain open between requests and close at app shutdown.
+            self.open = True
             self.request_count = 0
 
-        async def __aenter__(self):
-            self.open = True
-            return self
-
-        async def __aexit__(self, *args):
+        async def aclose(self):
             self.open = False
-            return False
 
         async def get(self, url, params=None, headers=None):
             assert self.open, "Readiness must use the HTTP client only while its context is open"

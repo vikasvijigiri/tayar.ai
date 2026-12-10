@@ -14,8 +14,22 @@ services:
         value: "https://app.tayar.ai"
       - key: ENABLE_ATTEMPT_PREVIEW
         value: "false"
+      - key: HTTP_MAX_CONNECTIONS
+        value: "100"
+      - key: HTTP_MAX_KEEPALIVE
+        value: "20"
+      - key: API_MAX_INFLIGHT_REQUESTS
+        value: "100"
+      - key: API_ADMISSION_TIMEOUT_SECONDS
+        value: "0.25"
       - key: AI_PROVIDER_ORDER
         value: "groq,gemini,cerebras"
+      - key: AI_CIRCUIT_FAILURE_THRESHOLD
+        value: "3"
+      - key: AI_CIRCUIT_RECOVERY_SECONDS
+        value: "30"
+      - key: METRICS_BEARER_TOKEN
+        sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY

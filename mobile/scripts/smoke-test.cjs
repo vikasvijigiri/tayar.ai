@@ -33,7 +33,7 @@ for (const screen of ['Today','Learn','Practice','Progress','Revision','Services
   if (!app.includes('"' + screen + '"')) throw new Error('Missing navigation destination: ' + screen);
 }
 if (!app.includes('Start a new test / restart set')) throw new Error('Missing restart/new-test action');
-if (!app.includes('/health/ready') || !app.includes('/v1/config') || !app.includes('/metrics')) throw new Error('Missing service centre endpoint checks');
+if (!app.includes('/health/ready') || !app.includes('/v1/config') || app.includes('"/metrics"') || app.includes("'/metrics'")) throw new Error('Service centre must test public health/config endpoints without probing private metrics');
 if (!app.includes('checkAllServices')) throw new Error('Missing bulk endpoint health check action');
 if (!app.includes('Always-available shortcuts')) throw new Error('Missing persistent home shortcuts');
 if (!app.includes('8-MINUTE PRACTICE SET')) throw new Error('Missing timed practice session UI');
@@ -54,7 +54,8 @@ if (!contracts.includes("export function isQuestion") || !contracts.includes("ex
 if (!contracts.includes("export function isQuestionPage") || !contracts.includes('value.exam_id === "rrb_ntpc"')) throw new Error("Question and analytics payloads must be validated against the selected exam");
 if (!app.includes("Retry same answer") || !app.includes("submission.idempotencyKey")) throw new Error("Answer retries must reuse a frozen idempotent submission");
 if (!app.includes("Question API returned an invalid payload") || !app.includes("Answer API returned an invalid grading or persistence confirmation")) throw new Error("Practice flow must validate semantic API payloads");
-if (!app.includes('body.includes("tayar_http_requests_total")') || !app.includes('body.includes("tayar_http_request_duration_seconds")')) throw new Error("Service checker must validate Prometheus response contents");
+if (app.includes('checkService("metrics"') || app.includes('checkService("metrics",')) throw new Error("Mobile diagnostics must not call the private Prometheus metrics endpoint");
+if (!app.includes("Prometheus metrics are restricted to authorized monitoring scrapers")) throw new Error("Service centre must explain that Prometheus metrics are server-only");
 if (!app.includes('body?.dependencies?.supabase === "connected"') || !app.includes('body?.dependencies?.question_bank')) throw new Error("Readiness checker must validate critical dependency state");
 if (!app.includes("Clear account-scoped state before returning to the sign-in screen")) throw new Error("Sign-out must clear account-scoped state");
 console.log("Phone OTP, Google PKCE and minimal login source checks passed");

@@ -4,6 +4,7 @@ import json
 import logging
 import os
 from collections import OrderedDict, deque
+from contextlib import asynccontextmanager
 from hashlib import sha256
 from time import monotonic, perf_counter
 from typing import Literal
@@ -14,12 +15,26 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, Field
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+
+from app.circuit_breaker import CircuitBreaker
+from app.resilience import safe_get
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Own shared outbound HTTP pools for the full ASGI application lifetime."""
+    try:
+        yield
+    finally:
+        await close_outbound_http_pools()
+
 
 app = FastAPI(
     title="Tayar.ai Adaptive API",
     version="0.1.0",
     description="Exam-agnostic adaptive learning API; RRB NTPC is the first exam.",
+    lifespan=lifespan,
 )
 origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "https://app.tayar.ai").split(",") if x.strip()]
 app.add_middleware(
@@ -41,6 +56,11 @@ REQUEST_LATENCY = Histogram(
     ["method", "route"],
     buckets=(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
 )
+API_ADMISSION_REJECTIONS = Counter(
+    "tayar_api_admission_rejections_total",
+    "Requests rejected because the bounded in-process API admission queue is full",
+    ["method", "route"],
+)
 AI_PROVIDER_REQUESTS = Counter(
     "tayar_ai_provider_requests_total",
     "AI provider completion attempts by provider and outcome",
@@ -55,6 +75,50 @@ AI_PROVIDER_LATENCY = Histogram(
 
 
 logger = logging.getLogger("tayar.api")
+
+# Reuse outbound TCP/TLS connections instead of creating a new pool per request.
+# Separate pools retain the endpoint-specific timeout budgets while bounding sockets.
+_HTTP_CLIENTS: dict[float, httpx.AsyncClient] = {}
+_HTTP_CLIENTS_LOCK = asyncio.Lock()
+HTTP_MAX_CONNECTIONS = max(10, min(int(os.getenv("HTTP_MAX_CONNECTIONS", "100")), 500))
+HTTP_MAX_KEEPALIVE = max(5, min(int(os.getenv("HTTP_MAX_KEEPALIVE", "20")), HTTP_MAX_CONNECTIONS))
+API_MAX_INFLIGHT = max(10, min(int(os.getenv("API_MAX_INFLIGHT_REQUESTS", "100")), 2000))
+API_ADMISSION_TIMEOUT = max(0.05, min(float(os.getenv("API_ADMISSION_TIMEOUT_SECONDS", "0.25")), 5.0))
+_api_admission = asyncio.Semaphore(API_MAX_INFLIGHT)
+
+
+@asynccontextmanager
+async def pooled_http_client(timeout_seconds: float):
+    timeout_key = float(timeout_seconds)
+    client = _HTTP_CLIENTS.get(timeout_key)
+    if client is None or getattr(client, "is_closed", False):
+        async with _HTTP_CLIENTS_LOCK:
+            client = _HTTP_CLIENTS.get(timeout_key)
+            if client is None or getattr(client, "is_closed", False):
+                client = httpx.AsyncClient(
+                    timeout=httpx.Timeout(
+                        timeout_key,
+                        connect=min(5.0, timeout_key),
+                        pool=min(2.0, timeout_key),
+                    ),
+                    limits=httpx.Limits(
+                        max_connections=HTTP_MAX_CONNECTIONS,
+                        max_keepalive_connections=HTTP_MAX_KEEPALIVE,
+                        keepalive_expiry=30.0,
+                    ),
+                )
+                _HTTP_CLIENTS[timeout_key] = client
+    yield client
+
+
+async def close_outbound_http_pools():
+    """Close every shared outbound pool; safe to call during ASGI shutdown."""
+    clients = list(_HTTP_CLIENTS.values())
+    _HTTP_CLIENTS.clear()
+    if clients:
+        await asyncio.gather(*(client.aclose() for client in clients), return_exceptions=True)
+
+
 
 # Single-instance in-memory guardrails for the current low-cost Render deployment.
 # Move these to a shared Redis/KV store before running multiple API instances.
@@ -84,22 +148,79 @@ async def _acquire_ai_provider_slot() -> bool:
 
 
 _hint_locks: OrderedDict[str, asyncio.Lock] = OrderedDict()
+# Reservations include holders AND tasks waiting to acquire a lock. A lock with
+# waiters must never be evicted just because Lock.locked() is momentarily false.
+_hint_lock_refs: dict[str, int] = {}
 
 
 def _get_hint_lock(key: str) -> asyncio.Lock | None:
-    """Return a per-key lock while strictly bounding attacker-influenced registry growth."""
+    """Reserve a bounded per-key lock until the caller releases its reference."""
     lock = _hint_locks.get(key)
     if lock is not None:
         _hint_locks.move_to_end(key)
+        _hint_lock_refs[key] = _hint_lock_refs.get(key, 0) + 1
         return lock
     while len(_hint_locks) >= HINT_LOCK_MAX_ENTRIES:
-        idle_key = next((item_key for item_key, item_lock in _hint_locks.items() if not item_lock.locked()), None)
+        idle_key = next(
+            (
+                item_key
+                for item_key, item_lock in _hint_locks.items()
+                if _hint_lock_refs.get(item_key, 0) == 0 and not item_lock.locked()
+            ),
+            None,
+        )
         if idle_key is None:
             return None
         del _hint_locks[idle_key]
+        _hint_lock_refs.pop(idle_key, None)
     lock = asyncio.Lock()
     _hint_locks[key] = lock
+    _hint_lock_refs[key] = 1
     return lock
+
+
+def _release_hint_lock(key: str, lock: asyncio.Lock) -> None:
+    """Release a reservation; remove the entry when no holder or waiter remains."""
+    if _hint_locks.get(key) is not lock:
+        return
+    refs = _hint_lock_refs.get(key, 0)
+    if refs <= 1:
+        _hint_lock_refs.pop(key, None)
+        if not lock.locked():
+            _hint_locks.pop(key, None)
+    else:
+        _hint_lock_refs[key] = refs - 1
+
+
+HINT_PROMPT_VERSION = "2026-12-01-v1"
+HINT_TEMPERATURE = 0.2
+HINT_MAX_TOKENS = 500
+
+
+def _build_hint_cache_key(question_id: str, hint_level: str, steps: list[str], topic: str) -> str:
+    """Version hint results by every generation input that can change the answer."""
+    provider_order = [
+        provider.strip().lower()
+        for provider in os.getenv("AI_PROVIDER_ORDER", "groq,gemini,cerebras").split(",")
+        if provider.strip().lower() in PROVIDERS
+    ]
+    provider_models = {
+        provider: os.getenv(PROVIDERS[provider][2], PROVIDERS[provider][3])
+        for provider in provider_order
+    }
+    material = {
+        "prompt_version": HINT_PROMPT_VERSION,
+        "question_id": str(question_id),
+        "hint_level": hint_level,
+        "steps": steps,
+        "topic": topic,
+        "provider_order": provider_order,
+        "provider_models": provider_models,
+        "temperature": HINT_TEMPERATURE,
+        "max_tokens": HINT_MAX_TOKENS,
+    }
+    digest = sha256(json.dumps(material, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    return f"v2:{question_id}:{hint_level}:{digest}"
 
 
 def _get_cached_hint(key: str) -> dict[str, str | None] | None:
@@ -149,7 +270,31 @@ async def observe_requests(request: Request, call_next):
         request_id = str(uuid4())
     request.state.request_id = request_id
 
-    response = await call_next(request)
+    # Bounded admission prevents unbounded in-process request queues from exhausting
+    # memory and upstream sockets during bursts. Clients receive an explicit retry hint.
+    bypass_admission = request.url.path in {"/health", "/health/ready", "/metrics"}
+    acquired = False
+    overloaded = False
+    if not bypass_admission:
+        try:
+            await asyncio.wait_for(_api_admission.acquire(), timeout=API_ADMISSION_TIMEOUT)
+            acquired = True
+        except asyncio.TimeoutError:
+            overloaded = True
+            API_ADMISSION_REJECTIONS.labels(request.method, request.url.path).inc()
+
+    if overloaded:
+        response = JSONResponse(
+            status_code=503,
+            content={"detail": "Service is at capacity. Retry shortly.", "request_id": request_id},
+            headers={"Retry-After": "1", "Cache-Control": "no-store"},
+        )
+    else:
+        try:
+            response = await call_next(request)
+        finally:
+            if acquired:
+                _api_admission.release()
     duration = perf_counter() - started
     route_obj = request.scope.get("route")
     route = getattr(route_obj, "path", "unmatched")
@@ -279,10 +424,11 @@ def health():
 
 @app.get("/metrics", include_in_schema=False)
 def metrics(authorization: str | None = Header(default=None)):
-    # Set METRICS_BEARER_TOKEN in Render before connecting an external scraper.
-    # When unset, preserve the existing public endpoint for initial deployment.
+    # Fail closed: metrics remain disabled until a dedicated scraper token is configured.
     expected_token = os.getenv("METRICS_BEARER_TOKEN", "").strip()
-    if expected_token and not hmac.compare_digest(authorization or "", f"Bearer {expected_token}"):
+    if not expected_token:
+        raise HTTPException(status_code=404, detail="Metrics endpoint is disabled.")
+    if not hmac.compare_digest(authorization or "", f"Bearer {expected_token}"):
         raise HTTPException(status_code=401, detail="Metrics bearer token required.")
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
@@ -304,8 +450,8 @@ async def readiness():
 
     headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            exam_response = await client.get(
+        async with pooled_http_client(5.0) as client:
+            exam_response = await safe_get(client,
                 f"{base_url}/rest/v1/exams",
                 params={"select": "id", "id": "eq.rrb_ntpc", "limit": "1"},
                 headers=headers,
@@ -330,7 +476,7 @@ async def readiness():
                     detail={"status": "not_ready", "dependencies": {"supabase": "exam_not_seeded"}},
                 )
 
-            question_response = await client.get(
+            question_response = await safe_get(client,
                 f"{base_url}/rest/v1/questions",
                 params={
                     "select": "id",
@@ -433,6 +579,20 @@ PROVIDERS = {
     ),
 }
 
+AI_CIRCUIT_FAILURE_THRESHOLD = max(
+    1, min(int(os.getenv("AI_CIRCUIT_FAILURE_THRESHOLD", "3")), 10)
+)
+AI_CIRCUIT_RECOVERY_SECONDS = max(
+    1.0, min(float(os.getenv("AI_CIRCUIT_RECOVERY_SECONDS", "30")), 300.0)
+)
+AI_PROVIDER_CIRCUIT_BREAKERS = {
+    provider: CircuitBreaker(
+        failure_threshold=AI_CIRCUIT_FAILURE_THRESHOLD,
+        recovery_timeout_seconds=AI_CIRCUIT_RECOVERY_SECONDS,
+    )
+    for provider in PROVIDERS
+}
+
 
 async def provider_completion(provider: str, system_prompt: str, user_prompt: str) -> str:
     key_env, url, model_env, default_model = PROVIDERS[provider]
@@ -445,12 +605,12 @@ async def provider_completion(provider: str, system_prompt: str, user_prompt: st
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        "temperature": 0.2,
-        "max_tokens": 500,
+        "temperature": HINT_TEMPERATURE,
+        "max_tokens": HINT_MAX_TOKENS,
     }
     started = perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with pooled_http_client(15.0) as client:
             response = await client.post(
                 url, json=body, headers={"Authorization": f"Bearer {key}"}
             )
@@ -490,15 +650,15 @@ async def get_hint(payload: HintIn, request: Request):
     headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
-            user_response = await client.get(f"{base_url}/auth/v1/user", headers=user_headers)
+        async with pooled_http_client(12.0) as client:
+            user_response = await safe_get(client,f"{base_url}/auth/v1/user", headers=user_headers)
             if user_response.status_code in (401, 403):
                 raise HTTPException(status_code=401, detail="Invalid or expired access token.")
             user_response.raise_for_status()
             user_id = _upstream_object(user_response, "Authentication provider returned invalid user data.").get("id")
             if not user_id:
                 raise HTTPException(status_code=401, detail="Supabase did not return a user.")
-            question_response = await client.get(
+            question_response = await safe_get(client,
                 f"{base_url}/rest/v1/questions",
                 params={
                     "select": "solution_steps,topic_id",
@@ -526,7 +686,7 @@ async def get_hint(payload: HintIn, request: Request):
             topic = str(question.get("topic_id") or "RRB NTPC")
             topic_id = question.get("topic_id")
             if topic_id:
-                topic_response = await client.get(
+                topic_response = await safe_get(client,
                     f"{base_url}/rest/v1/topics",
                     params={"select": "name", "id": f"eq.{topic_id}", "limit": "1"},
                     headers=headers,
@@ -546,11 +706,8 @@ async def get_hint(payload: HintIn, request: Request):
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Verified solution service returned an invalid response.") from exc
 
-    cache_digest = sha256(
-        json.dumps({"steps": steps, "topic": topic}, sort_keys=True, ensure_ascii=False).encode("utf-8")
-    ).hexdigest()
-    cache_key = f"v1:{payload.question_id}:{payload.hint_level}:{cache_digest}"
-    # Per-key async locks prevent concurrent requests from paying for the same inference twice.
+    cache_key = _build_hint_cache_key(str(payload.question_id), payload.hint_level, steps, topic)
+    # Reserve the lock before awaiting it so queued waiters cannot lose their lock.
     lock = _get_hint_lock(cache_key)
     if lock is None:
         raise HTTPException(
@@ -558,60 +715,75 @@ async def get_hint(payload: HintIn, request: Request):
             detail="Hint service is busy. Try again shortly.",
             headers={"Retry-After": "5"},
         )
-    async with lock:
-        cached = _get_cached_hint(cache_key)
-        if cached is not None:
-            return cached
+    try:
+        async with lock:
+            cached = _get_cached_hint(cache_key)
+            if cached is not None:
+                return cached
 
-        retry_after = _consume_hint_request(str(user_id))
-        if retry_after is not None:
-            raise HTTPException(
-                status_code=429,
-                detail="Hint rate limit reached. Try again shortly.",
-                headers={"Retry-After": str(retry_after)},
+            retry_after = _consume_hint_request(str(user_id))
+            if retry_after is not None:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Hint rate limit reached. Try again shortly.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+
+            order = [
+                p.strip().lower()
+                for p in os.getenv("AI_PROVIDER_ORDER", "groq,gemini,cerebras").split(",")
+            ]
+            system = (
+                "You are a careful exam tutor. Never invent or change an answer key. "
+                "Use only the supplied server-stored verified solution steps. If insufficient, say a verified solution is needed. "
+                "Do not state an answer key unless it is explicitly present in the supplied steps. Be concise."
             )
-
-        order = [
-            p.strip().lower()
-            for p in os.getenv("AI_PROVIDER_ORDER", "groq,gemini,cerebras").split(",")
-        ]
-        system = (
-            "You are a careful exam tutor. Never invent or change an answer key. "
-            "Use only the supplied server-stored verified solution steps. If insufficient, say a verified solution is needed. "
-            "Do not state an answer key unless it is explicitly present in the supplied steps. Be concise."
-        )
-        user = (
-            f"Topic: {topic}\nHint level: {payload.hint_level}\n"
-            f"Stored verified solution steps: {steps}\n"
-            "Give a useful hint based only on this information."
-        )
-        errors = []
-        for provider in order:
-            if provider not in PROVIDERS or not os.getenv(PROVIDERS[provider][0]):
-                continue
-            if not await _acquire_ai_provider_slot():
+            user = (
+                f"Topic: {topic}\nHint level: {payload.hint_level}\n"
+                f"Stored verified solution steps: {steps}\n"
+                "Give a useful hint based only on this information."
+            )
+            errors = []
+            for provider in order:
+                if provider not in PROVIDERS or not os.getenv(PROVIDERS[provider][0]):
+                    continue
+                breaker = AI_PROVIDER_CIRCUIT_BREAKERS[provider]
+                if not breaker.allow_request(provider):
+                    errors.append(f"{provider}: CircuitOpen")
+                    continue
+                if not await _acquire_ai_provider_slot():
+                    breaker.release_probe(provider)
+                    raise HTTPException(
+                        status_code=503,
+                        detail="AI hint service is busy. Try again shortly.",
+                        headers={"Retry-After": "5"},
+                    )
+                probe_completed = False
+                try:
+                    try:
+                        hint_text = await provider_completion(provider, system, user)
+                    except Exception as exc:
+                        breaker.record_failure(provider)
+                        probe_completed = True
+                        errors.append(f"{provider}: {type(exc).__name__}")
+                        continue
+                    breaker.record_success(provider)
+                    probe_completed = True
+                    result = {"provider": provider, "hint": hint_text}
+                    _store_cached_hint(cache_key, result)
+                    return result
+                finally:
+                    if not probe_completed:
+                        breaker.release_probe(provider)
+                    _ai_provider_semaphore.release()
+            if errors:
                 raise HTTPException(
                     status_code=503,
-                    detail="AI hint service is busy. Try again shortly.",
-                    headers={"Retry-After": "5"},
+                    detail={"message": "AI providers unavailable", "providers": errors},
                 )
-            try:
-                result = {
-                    "provider": provider,
-                    "hint": await provider_completion(provider, system, user),
-                }
-                _store_cached_hint(cache_key, result)
-                return result
-            except (httpx.HTTPError, KeyError, RuntimeError, ValueError) as exc:
-                errors.append(f"{provider}: {type(exc).__name__}")
-            finally:
-                _ai_provider_semaphore.release()
-        if errors:
-            raise HTTPException(
-                status_code=503,
-                detail={"message": "AI providers unavailable", "providers": errors},
-            )
-        raise HTTPException(status_code=503, detail="No AI provider configured.")
+            raise HTTPException(status_code=503, detail="No AI provider configured.")
+    finally:
+        _release_hint_lock(cache_key, lock)
 
 
 class RefreshCredentials(BaseModel):
@@ -626,7 +798,7 @@ async def auth_refresh(payload: RefreshCredentials):
     if not base_url or not anon_key:
         raise HTTPException(status_code=503, detail="Supabase authentication is not configured.")
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
+        async with pooled_http_client(12.0) as client:
             response = await client.post(
                 f"{base_url}/auth/v1/token?grant_type=refresh_token",
                 headers={"apikey": anon_key, "Content-Type": "application/json"},
@@ -705,9 +877,9 @@ async def list_verified_questions(
     focus_topic_id = None
 
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
+        async with pooled_http_client(12.0) as client:
             if token:
-                user_response = await client.get(
+                user_response = await safe_get(client,
                     f"{base_url}/auth/v1/user",
                     headers={"apikey": anon_key, "Authorization": f"Bearer {token}"},
                 )
@@ -718,7 +890,7 @@ async def list_verified_questions(
                 if not user_id:
                     raise HTTPException(status_code=401, detail="Supabase did not return a user.")
 
-                history_response = await client.get(
+                history_response = await safe_get(client,
                     f"{base_url}/rest/v1/attempts",
                     params={
                         "select": "is_correct,elapsed_ms,created_at,question_id,questions!inner(exam_id,topic_id,topics(name,slug))",
@@ -736,7 +908,7 @@ async def list_verified_questions(
                 summary = summarize_attempt_rows(history_rows)
                 focus_topic = summary.get("weakest_topic")
                 if focus_topic:
-                    topic_response = await client.get(
+                    topic_response = await safe_get(client,
                         f"{base_url}/rest/v1/topics",
                         params={
                             "select": "id",
@@ -751,7 +923,7 @@ async def list_verified_questions(
                     if topics:
                         focus_topic_id = topics[0].get("id")
                 if focus_topic_id:
-                    count_response = await client.get(
+                    count_response = await safe_get(client,
                         f"{base_url}/rest/v1/questions",
                         params={
                             "select": "id",
@@ -786,7 +958,7 @@ async def list_verified_questions(
             }
             if focus_topic_id and strategy == "weak_topic_focus":
                 params["topic_id"] = f"eq.{focus_topic_id}"
-            response = await client.get(
+            response = await safe_get(client,
                 f"{base_url}/rest/v1/questions",
                 params=params,
                 headers={**admin_headers, "Prefer": "count=exact"},
@@ -868,8 +1040,8 @@ async def answer_verified_question(
     user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
-            user_response = await client.get(f"{base_url}/auth/v1/user", headers=user_headers)
+        async with pooled_http_client(12.0) as client:
+            user_response = await safe_get(client,f"{base_url}/auth/v1/user", headers=user_headers)
             if user_response.status_code in (401, 403):
                 raise HTTPException(status_code=401, detail="Invalid or expired access token.")
             user_response.raise_for_status()
@@ -877,7 +1049,7 @@ async def answer_verified_question(
             if not user_id:
                 raise HTTPException(status_code=401, detail="Supabase did not return a user.")
 
-            question_response = await client.get(
+            question_response = await safe_get(client,
                 f"{base_url}/rest/v1/questions",
                 params={
                     "select": "id,answer_key,solution_steps,source_document,source_page,active,source_verified",
@@ -964,7 +1136,7 @@ async def answer_verified_question(
                     raise HTTPException(status_code=502, detail="Attempt database response did not confirm the submitted answer.")
             if not saved_rows:
                 # A concurrent duplicate request may have won the insert; return its saved result.
-                existing_response = await client.get(
+                existing_response = await safe_get(client,
                     f"{base_url}/rest/v1/attempts",
                     params={
                         "select": "idempotency_key,question_id,is_correct,answer_given,elapsed_ms,confidence",
@@ -1094,15 +1266,15 @@ async def attempts_history(
     user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
-            user_response = await client.get(f"{base_url}/auth/v1/user", headers=user_headers)
+        async with pooled_http_client(12.0) as client:
+            user_response = await safe_get(client,f"{base_url}/auth/v1/user", headers=user_headers)
             if user_response.status_code in (401, 403):
                 raise HTTPException(status_code=401, detail="Invalid or expired access token.")
             user_response.raise_for_status()
             user_id = _upstream_object(user_response, "Authentication provider returned invalid user data.").get("id")
             if not user_id:
                 raise HTTPException(status_code=401, detail="Supabase did not return a user.")
-            response = await client.get(
+            response = await safe_get(client,
                 f"{base_url}/rest/v1/attempts",
                 params={
                     "select": "question_id,answer_given,is_correct,elapsed_ms,created_at,questions!inner(exam_id,topic_id,question_text,source_document,source_page,topics(name,slug))",
@@ -1160,15 +1332,15 @@ async def attempts_summary(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb
     user_headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
     admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
-            user_response = await client.get(f"{base_url}/auth/v1/user", headers=user_headers)
+        async with pooled_http_client(12.0) as client:
+            user_response = await safe_get(client,f"{base_url}/auth/v1/user", headers=user_headers)
             if user_response.status_code in (401, 403):
                 raise HTTPException(status_code=401, detail="Invalid or expired access token.")
             user_response.raise_for_status()
             user_id = _upstream_object(user_response, "Authentication provider returned invalid user data.").get("id")
             if not user_id:
                 raise HTTPException(status_code=401, detail="Supabase did not return a user.")
-            response = await client.get(
+            response = await safe_get(client,
                 f"{base_url}/rest/v1/attempts",
                 params={
                     "select": "is_correct,elapsed_ms,created_at,question_id,questions!inner(exam_id,topic_id,topics(name,slug))",
