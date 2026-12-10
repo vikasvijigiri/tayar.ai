@@ -131,3 +131,30 @@ def test_distributed_ai_concurrency_limit_is_shared_across_clients():
             await second.client.aclose()
 
     asyncio.run(exercise())
+
+
+def test_distributed_hint_cache_evicts_oldest_entry_at_capacity():
+    async def exercise():
+        client = Redis.from_url(_redis_url(), decode_responses=True)
+        coordinator = RedisCoordination(
+            client,
+            namespace=f"test:{uuid4()}",
+            hint_cache_max_entries=2,
+        )
+        try:
+            await coordinator.set_hint("first", {"provider": "groq", "hint": "First hint."})
+            await coordinator.set_hint("second", {"provider": "groq", "hint": "Second hint."})
+            await coordinator.set_hint("third", {"provider": "groq", "hint": "Third hint."})
+            assert await coordinator.get_hint("first") is None
+            assert await coordinator.get_hint("second") == {
+                "provider": "groq",
+                "hint": "Second hint.",
+            }
+            assert await coordinator.get_hint("third") == {
+                "provider": "groq",
+                "hint": "Third hint.",
+            }
+        finally:
+            await client.aclose()
+
+    asyncio.run(exercise())
