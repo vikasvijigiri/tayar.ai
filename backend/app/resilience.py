@@ -28,6 +28,7 @@ RETRYABLE_ERRORS = (
     httpx.PoolTimeout,
     httpx.RemoteProtocolError,
 )
+RETRYABLE_EXCEPTIONS = RETRYABLE_ERRORS + (asyncio.TimeoutError,)
 
 
 def _retry_after_seconds(value: str | None) -> float | None:
@@ -52,6 +53,7 @@ async def safe_get(
     max_attempts: int = 3,
     base_delay_seconds: float = 0.15,
     max_delay_seconds: float = 1.5,
+    max_elapsed_seconds: float = 15.0,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     jitter: Callable[[float, float], float] = random.uniform,
     **kwargs: Any,
@@ -64,18 +66,25 @@ async def safe_get(
     """
     if max_attempts < 1 or max_attempts > 3:
         raise ValueError("max_attempts must be between 1 and 3")
-    if base_delay_seconds < 0 or max_delay_seconds < 0:
-        raise ValueError("retry delays cannot be negative")
+    if base_delay_seconds < 0 or max_delay_seconds < 0 or max_elapsed_seconds <= 0:
+        raise ValueError("retry delays must be non-negative and max_elapsed_seconds must be positive")
 
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + max_elapsed_seconds
     for attempt in range(max_attempts):
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            raise asyncio.TimeoutError("safe_get exceeded its total time budget")
         try:
-            response = await client.get(url, **kwargs)
-        except RETRYABLE_ERRORS:
+            response = await asyncio.wait_for(client.get(url, **kwargs), timeout=remaining)
+        except RETRYABLE_EXCEPTIONS as exc:
             if attempt == max_attempts - 1:
                 raise
             UPSTREAM_RETRIES.labels("network_error").inc()
             delay = min(max_delay_seconds, base_delay_seconds * (2 ** attempt))
             delay = min(max_delay_seconds, delay * jitter(0.5, 1.5))
+            if delay >= deadline - loop.time():
+                raise asyncio.TimeoutError("safe_get retry would exceed its total time budget") from exc
             await sleep(delay)
             continue
 
@@ -92,6 +101,8 @@ async def safe_get(
         delay = min(max_delay_seconds, delay * jitter(0.5, 1.5))
         if retry_after is not None:
             delay = max(delay, retry_after)
+        if delay >= deadline - loop.time():
+            return response
         await sleep(delay)
 
     raise RuntimeError("safe_get exhausted without a response")
