@@ -263,3 +263,23 @@ def test_safe_get_rejects_invalid_delay_and_deadline_values():
             assert "retry delays" in str(exc)
         else:
             raise AssertionError("expected invalid retry configuration to be rejected")
+
+
+def test_ai_circuit_trips_only_for_transient_upstream_failures():
+    request = main.httpx.Request("POST", "https://provider.example/v1/chat/completions")
+
+    def status_error(status_code):
+        response = main.httpx.Response(status_code, request=request)
+        return main.httpx.HTTPStatusError(
+            "provider response",
+            request=request,
+            response=response,
+        )
+
+    assert main._should_trip_ai_circuit(status_error(429))
+    assert main._should_trip_ai_circuit(status_error(503))
+    assert not main._should_trip_ai_circuit(status_error(400))
+    assert not main._should_trip_ai_circuit(status_error(401))
+    assert not main._should_trip_ai_circuit(status_error(403))
+    assert main._should_trip_ai_circuit(main.httpx.ConnectTimeout("upstream timeout"))
+    assert not main._should_trip_ai_circuit(RuntimeError("invalid provider payload"))
