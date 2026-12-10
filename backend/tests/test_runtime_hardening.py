@@ -45,6 +45,9 @@ def test_api_admission_returns_retryable_503_when_capacity_is_exhausted(monkeypa
         assert response.status_code == 503
         assert response.headers["Retry-After"] == "1"
         assert response.headers["Cache-Control"] == "no-store"
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["Referrer-Policy"] == "no-referrer"
+        assert response.headers["X-Frame-Options"] == "DENY"
         assert response.json()["detail"] == "Service is at capacity. Retry shortly."
         assert response.json()["request_id"]
     finally:
