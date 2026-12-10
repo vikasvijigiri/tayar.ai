@@ -1,4 +1,5 @@
 """Low-impact staging-only API load test. Never targets production or writes data."""
+
 from __future__ import annotations
 
 import asyncio
