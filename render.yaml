@@ -30,6 +30,10 @@ services:
         value: "30"
       - key: METRICS_BEARER_TOKEN
         sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: REDIS_NAMESPACE
+        value: "tayar:prod:v1"
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY
