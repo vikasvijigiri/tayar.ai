@@ -48,32 +48,39 @@ def percentile(values: list[float], fraction: float) -> float:
     return ordered[index]
 async def run_phase(client: httpx.AsyncClient, base_url: str, phase: Phase) -> dict:
     latencies, failures, statuses = [], [], {}
+    attempts = 0
+    failed_requests = 0
     deadline = time.monotonic() + phase.duration_seconds
     async def worker(worker_id: int) -> None:
+        nonlocal attempts, failed_requests
         index = worker_id
         while time.monotonic() < deadline:
             path, expected = ENDPOINTS[index % len(ENDPOINTS)]
             started = time.perf_counter()
+            attempts += 1
+            request_failures = []
             try:
                 response = await client.get(f"{base_url}{path}")
                 latencies.append(time.perf_counter()-started)
                 statuses[str(response.status_code)] = statuses.get(str(response.status_code), 0)+1
                 if response.status_code != expected:
-                    failures.append(f"{path}: HTTP {response.status_code}")
+                    request_failures.append(f"{path}: HTTP {response.status_code}")
                 if not response.headers.get("X-Request-ID"):
-                    failures.append(f"{path}: missing X-Request-ID")
+                    request_failures.append(f"{path}: missing X-Request-ID")
                 if path == "/v1/config" and not response.headers.get("Cache-Control", "").startswith("public"):
-                    failures.append("/v1/config: unsafe cache policy")
+                    request_failures.append("/v1/config: unsafe cache policy")
             except httpx.HTTPError as exc:
-                failures.append(f"{path}: {type(exc).__name__}")
+                request_failures.append(f"{path}: {type(exc).__name__}")
+            if request_failures:
+                failed_requests += 1
+                failures.extend(request_failures)
             index += 1
             await asyncio.sleep(REQUEST_INTERVAL_SECONDS)
     await asyncio.gather(*(worker(i) for i in range(phase.workers)))
-    count = len(latencies)
     return {
         "phase": phase.name, "workers": phase.workers, "duration_seconds": phase.duration_seconds,
-        "requests": count, "status_counts": statuses, "error_count": len(failures),
-        "error_rate": round(len(failures)/max(1,count+len(failures)),4),
+        "requests": attempts, "status_counts": statuses, "error_count": failed_requests,
+        "error_rate": round(failed_requests/max(1,attempts),4),
         "latency_ms": {
             "p50": round(percentile(latencies,.50)*1000,2),
             "p95": round(percentile(latencies,.95)*1000,2),
