@@ -17,6 +17,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse, Response
 
+from app.circuit_breaker import CircuitBreaker
 from app.resilience import safe_get
 
 
@@ -574,6 +575,20 @@ PROVIDERS = {
     ),
 }
 
+AI_CIRCUIT_FAILURE_THRESHOLD = max(
+    1, min(int(os.getenv("AI_CIRCUIT_FAILURE_THRESHOLD", "3")), 10)
+)
+AI_CIRCUIT_RECOVERY_SECONDS = max(
+    1.0, min(float(os.getenv("AI_CIRCUIT_RECOVERY_SECONDS", "30")), 300.0)
+)
+AI_PROVIDER_CIRCUIT_BREAKERS = {
+    provider: CircuitBreaker(
+        failure_threshold=AI_CIRCUIT_FAILURE_THRESHOLD,
+        recovery_timeout_seconds=AI_CIRCUIT_RECOVERY_SECONDS,
+    )
+    for provider in PROVIDERS
+}
+
 
 async def provider_completion(provider: str, system_prompt: str, user_prompt: str) -> str:
     key_env, url, model_env, default_model = PROVIDERS[provider]
@@ -728,22 +743,34 @@ async def get_hint(payload: HintIn, request: Request):
             for provider in order:
                 if provider not in PROVIDERS or not os.getenv(PROVIDERS[provider][0]):
                     continue
+                breaker = AI_PROVIDER_CIRCUIT_BREAKERS[provider]
+                if not breaker.allow_request(provider):
+                    errors.append(f"{provider}: CircuitOpen")
+                    continue
                 if not await _acquire_ai_provider_slot():
+                    breaker.release_probe(provider)
                     raise HTTPException(
                         status_code=503,
                         detail="AI hint service is busy. Try again shortly.",
                         headers={"Retry-After": "5"},
                     )
+                probe_completed = False
                 try:
-                    result = {
-                        "provider": provider,
-                        "hint": await provider_completion(provider, system, user),
-                    }
+                    try:
+                        hint_text = await provider_completion(provider, system, user)
+                    except Exception as exc:
+                        breaker.record_failure(provider)
+                        probe_completed = True
+                        errors.append(f"{provider}: {type(exc).__name__}")
+                        continue
+                    breaker.record_success(provider)
+                    probe_completed = True
+                    result = {"provider": provider, "hint": hint_text}
                     _store_cached_hint(cache_key, result)
                     return result
-                except (httpx.HTTPError, KeyError, RuntimeError, ValueError) as exc:
-                    errors.append(f"{provider}: {type(exc).__name__}")
                 finally:
+                    if not probe_completed:
+                        breaker.release_probe(provider)
                     _ai_provider_semaphore.release()
             if errors:
                 raise HTTPException(
