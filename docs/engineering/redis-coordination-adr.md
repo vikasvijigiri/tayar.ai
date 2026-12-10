@@ -1,6 +1,6 @@
 # ADR: Distributed coordination for Tayar.ai API replicas
 
-- Status: proposed; implementation and provisioning are gated on a staging Redis endpoint
+- Status: adapter implemented with Redis integration tests; provisioning and staged rollout remain gated on an isolated staging Redis endpoint
 - Date: 2026-12-10
 
 ## Context
@@ -32,6 +32,10 @@ Use one managed Redis-compatible service exposed as REDIS_URL with TLS in stagin
 - Add Redis integration tests against an ephemeral Redis service in CI and a two-process staging test before enabling multiple API replicas.
 - Roll out in shadow mode first: compare local and Redis decisions without changing enforcement; then enable cache, single-flight, quota and breaker independently.
 - Keep one API instance until distributed coordination and staging failover tests pass.
+
+## Implementation status
+
+The repository now includes an optional asynchronous Redis adapter for versioned verified-hint caching, atomic sliding-window quotas, owner-token single-flight locks, and shared AI-provider circuit state/half-open probes. The application initializes and closes the Redis client through FastAPI lifespan when REDIS_URL is configured; with REDIS_URL absent, the existing bounded single-instance controls remain active. Backend CI exercises the adapter against an ephemeral Redis 7 service. The production Render service does not yet have REDIS_URL configured, and must remain at one instance.
 
 ## Rollout gates
 
