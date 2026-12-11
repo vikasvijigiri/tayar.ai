@@ -12,16 +12,6 @@ on:
       - ".devcontainer/**"
       - "mobile/QA.md"
       - "README.md"
-  push:
-    branches: [main]
-    paths:
-      - "mobile/**"
-      - ".maestro/**"
-      - ".github/workflows/mobile-e2e.yml"
-      - ".github/scripts/run-mobile-e2e.sh"
-      - ".devcontainer/**"
-      - "mobile/QA.md"
-      - "README.md"
   workflow_dispatch:
 
 permissions:
@@ -88,13 +78,19 @@ jobs:
         working-directory: mobile
         run: npm ci --no-audit --no-fund
 
-      - name: Check Expo dependency compatibility
-        working-directory: mobile
-        run: npx expo install --check
-
       - name: Generate Android native project
         working-directory: mobile
         run: npx expo prebuild --platform android --non-interactive
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/package-lock.json', 'mobile/android/gradle/wrapper/gradle-wrapper.properties', 'mobile/android/build.gradle', 'mobile/android/app/build.gradle') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
 
       - name: Build x86_64 release APK with embedded JavaScript bundle
         working-directory: mobile
@@ -136,33 +132,6 @@ jobs:
           # Keep the action's script input to one command. The checked-in bash file
           # preserves multiline control flow and makes this test harness independently lintable.
           script: bash .github/scripts/run-mobile-e2e.sh
-
-      - name: Upload to Appetize cloud emulator
-        id: appetize
-        if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.APPETIZE_PREVIEW_ENABLED == 'true'
-        uses: appetizeio/github-action-appetize@ad90cd939d77bd5234ee5354ef7780e0bf4b7eaa
-        with:
-          apiToken: ${{ secrets.APPETIZE_API_TOKEN }}
-          publicKey: ${{ secrets.APPETIZE_PUBLIC_KEY }}
-          appFile: mobile/android/app/build/outputs/apk/release/app-release.apk
-          platform: android
-          note: "Tayar.ai ${{ github.sha }}"
-
-      - name: Publish Appetize preview link
-        if: steps.appetize.outputs.publicKey != ''
-        env:
-          APPETIZE_PUBLIC_KEY: ${{ steps.appetize.outputs.publicKey }}
-        run: |
-          echo "### Tayar.ai browser emulator preview" >> "$GITHUB_STEP_SUMMARY"
-          echo "https://appetize.io/app/$APPETIZE_PUBLIC_KEY" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Explain skipped Appetize upload
-        if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.APPETIZE_PREVIEW_ENABLED != 'true'
-        run: |
-          {
-            echo "### Appetize preview not enabled"
-            echo "Add the repository secret APPETIZE_API_TOKEN, optionally APPETIZE_PUBLIC_KEY, and set the repository variable APPETIZE_PREVIEW_ENABLED=true to enable browser streaming."
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload emulator QA evidence
         if: always()

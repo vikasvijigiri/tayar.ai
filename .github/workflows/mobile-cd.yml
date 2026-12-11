@@ -1,0 +1,92 @@
+name: Mobile CD preview
+
+on:
+  workflow_run:
+    workflows: ["Android APK"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: mobile-cd-main
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Reuse Android APK for E2E and Appetize
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Download APK from Android build
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: tayar-ai-android-apk
+          path: .
+
+      - name: Install Maestro CLI
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
+
+      - name: Run Maestro flows on hosted Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          TEST_PHONE: ${{ secrets.TEST_PHONE }}
+          TEST_OTP: ${{ secrets.TEST_OTP }}
+        with:
+          api-level: 35
+          target: default
+          disable-linux-hw-accel: false
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: false
+          disable-spellchecker: false
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -wipe-data -no-boot-anim -noaudio -camera-back none -memory 4096 -cores 2 -partition-size 2048
+          script: bash .github/scripts/run-mobile-e2e.sh
+
+      - name: Upload to Appetize cloud emulator
+        id: appetize
+        if: success() && vars.APPETIZE_PREVIEW_ENABLED == 'true'
+        uses: appetizeio/github-action-appetize@ad90cd939d77bd5234ee5354ef7780e0bf4b7eaa
+        with:
+          apiToken: ${{ secrets.APPETIZE_API_TOKEN }}
+          publicKey: ${{ secrets.APPETIZE_PUBLIC_KEY }}
+          appFile: mobile/android/app/build/outputs/apk/release/app-release.apk
+          platform: android
+          note: "Tayar.ai ${{ github.event.workflow_run.head_sha }}"
+
+      - name: Publish Appetize preview link
+        if: steps.appetize.outputs.publicKey != ''
+        env:
+          APPETIZE_PUBLIC_KEY: ${{ steps.appetize.outputs.publicKey }}
+        run: |
+          echo "### Tayar.ai browser emulator preview" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://appetize.io/app/$APPETIZE_PUBLIC_KEY" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Explain skipped Appetize upload
+        if: success() && vars.APPETIZE_PREVIEW_ENABLED != 'true'
+        run: |
+          echo "Appetize preview is disabled; the reused APK and emulator tests passed." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload emulator QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tayar-android-cd-qa
+          path: qa-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
