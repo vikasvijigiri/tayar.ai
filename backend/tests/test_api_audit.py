@@ -84,12 +84,13 @@ def test_overload_metrics_do_not_record_arbitrary_paths(monkeypatch):
             pass
 
     monkeypatch.setattr(main, "API_ADMISSION_REJECTIONS", Metric())
-    client = TestClient(main.app)
-    for suffix in ("one", "two"):
-        assert client.get(f"/unknown-{suffix}").status_code == 503
-    assert client.post(
-        "/v1/questions/00000000-0000-0000-0000-000000000001/answer",
-    ).status_code == 503
+    # Keep all requests on one ASGI event loop, matching a running server.
+    with TestClient(main.app) as client:
+        for suffix in ("one", "two"):
+            assert client.get(f"/unknown-{suffix}").status_code == 503
+        assert client.post(
+            "/v1/questions/00000000-0000-0000-0000-000000000001/answer",
+        ).status_code == 503
     assert labels == [
         ("GET", "unmatched"), ("GET", "unmatched"),
         ("POST", "/v1/questions/{question_id}/answer"),
