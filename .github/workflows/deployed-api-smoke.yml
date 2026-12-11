@@ -1,5 +1,6 @@
 name: Deployed API Smoke Tests
 on:
+  pull_request:
   push:
     branches: [main]
     paths:
