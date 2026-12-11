@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [fix/backend-auth-audit]
-    paths: [backend/supabase/identity_lifecycle.sql, .github/workflows/package-migrations.yml]
+    paths: [backend/supabase/learner_services.sql, .github/workflows/package-migrations.yml]
 permissions:
   contents: read
 jobs:
@@ -19,10 +19,10 @@ jobs:
         working-directory: backend
         run: |
           npx --yes supabase@3.6.0 migration new --help
-          npx --yes supabase@3.6.0 migration new learner_identity_lifecycle
-          target=$(find supabase/migrations -name '*_learner_identity_lifecycle.sql' -print -quit)
+          npx --yes supabase@3.6.0 migration new saved_learner_services
+          target=$(find supabase/migrations -name '*_saved_learner_services.sql' -print -quit)
           test -n "$target"
-          cp supabase/identity_lifecycle.sql "$target"
+          cp supabase/learner_services.sql "$target"
           mkdir -p /tmp/tayar-migrations
           cp "$target" /tmp/tayar-migrations/
       - uses: actions/upload-artifact@v4

@@ -20,6 +20,7 @@ from starlette.routing import Match
 
 from app.circuit_breaker import CircuitBreaker
 from app.identity import resolve_app_user_id
+from app.learner import router as learner_router
 from app.resilience import safe_get
 
 
@@ -38,6 +39,7 @@ app = FastAPI(
     description="Exam-agnostic adaptive learning API; RRB NTPC is the first exam.",
     lifespan=lifespan,
 )
+app.include_router(learner_router)
 origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "https://app.tayar.ai").split(",") if x.strip()]
 app.add_middleware(
     CORSMiddleware,
@@ -607,6 +609,7 @@ def config():
         ),
         "supabase_url": os.getenv("SUPABASE_URL", "").rstrip("/"),
         "supabase_anon_key": os.getenv("SUPABASE_ANON_KEY", ""),
+        "learner_services_enabled": os.getenv("LEARNER_SERVICES_ENABLED", "false").lower() == "true",
     }
 
 

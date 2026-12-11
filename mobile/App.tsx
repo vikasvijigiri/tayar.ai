@@ -24,6 +24,7 @@ import { SurfaceCard } from "./src/components/SurfaceCard";
 import { ActionButton } from "./src/components/ActionButton";
 import { FormField } from "./src/components/FormField";
 import { ScreenContainer } from "./src/components/ScreenContainer";
+import { SavedPractice } from "./src/components/SavedPractice";
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "https://tayar-ai-api.onrender.com").replace(/\/+$/, "");
 // This key is an idempotency identifier, not an authentication secret.
@@ -59,6 +60,7 @@ export default function App() {
   const [serviceChecks, setServiceChecks] = useState<Record<string, ServiceCheck>>({});
   const [serviceCheckLoading, setServiceCheckLoading] = useState(false);
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
+  const [learnerServicesEnabled, setLearnerServicesEnabled] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const tokenRef = useRef<string | null>(null);
   tokenRef.current = token;
@@ -150,6 +152,11 @@ export default function App() {
         const data = await response.json();
         if (data.status !== "ok" || data.service !== "tayar-ai-api" || typeof data.version !== "string" || data.version.length === 0) throw new Error("Unexpected health response");
         if (active) setApiStatus("online");
+        const configResponse = await apiFetch(`${API_BASE_URL}/v1/config`);
+        if (configResponse.ok) {
+          const cfg = await configResponse.json();
+          if (active) setLearnerServicesEnabled(cfg?.learner_services_enabled === true);
+        }
       } catch {
         if (active) setApiStatus("offline");
       }
@@ -835,6 +842,7 @@ export default function App() {
           <View style={s.classroomCard}><Text style={s.classroomEyebrow}>OFFLINE + ONLINE LEARNING</Text><Text style={s.classroomTitle}>A teacher beside you. A plan in your pocket.</Text><Text style={s.classroomBody}>Use the app for daily practice and progress. Join classroom learning for guided teaching, doubt clearing and personal support at our Nizamabad coaching centre.</Text><View style={s.classroomPill}><Text style={s.classroomPillText}>NIZAMABAD · TELANGANA</Text></View></View>
         </>}
         {screen === "Practice" && <>
+          {learnerServicesEnabled && <SavedPractice key={sessionEpoch.current} baseUrl={API_BASE_URL} fetcher={authenticatedFetch} />}
         <PageHeader eyebrow="RRB NTPC · QUANTITATIVE APTITUDE" title="Practice with purpose." description="Timed sets · verified questions · worked solutions" compact={compactWidth} />
         <SurfaceCard>
           <Text style={s.tag}>SOURCE-VERIFIED CONTENT</Text>
