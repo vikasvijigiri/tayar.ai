@@ -1,6 +1,13 @@
 name: Deployed API Smoke Tests
 on:
   pull_request:
+    paths:
+      - "backend/app/**"
+      - "backend/requirements.txt"
+      - "backend/supabase/**"
+      - "render.yaml"
+      - ".github/workflows/deployed-api-smoke.yml"
+      - ".github/workflows/quality-gates.yml"
   push:
     branches: [main]
     paths:

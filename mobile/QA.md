@@ -90,7 +90,7 @@ Default smoke and validation tests do not need paid Maestro Cloud or any credent
 
 ### Appetize: interactive browser preview
 
-After the mobile E2E job passes on `main`, the workflow can upload the same APK to Appetize and publish a browser launch link in the GitHub Actions summary.
+After the Android APK workflow passes on `main`, the Mobile CD preview workflow reuses that verified APK for emulator checks and can upload it to Appetize, publishing a browser launch link in the GitHub Actions summary. Pull requests continue to run the standalone Mobile E2E workflow.
 
 One-time setup in the GitHub repository:
 

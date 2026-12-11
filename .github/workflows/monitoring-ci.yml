@@ -1,7 +1,13 @@
 name: Monitoring Config CI
 on:
   push:
+    paths:
+      - "monitoring/**"
+      - ".github/workflows/monitoring-ci.yml"
   pull_request:
+    paths:
+      - "monitoring/**"
+      - ".github/workflows/monitoring-ci.yml"
   workflow_dispatch:
 permissions:
   contents: read

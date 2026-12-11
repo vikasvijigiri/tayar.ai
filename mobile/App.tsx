@@ -799,30 +799,11 @@ export default function App() {
         {screen === "Today" && <>
         
         
-        <PageHeader eyebrow="YOUR PREPARATION SPACE" leadingContent={<Text style={s.greeting}>{new Date().getHours()<12?"Good morning":new Date().getHours()<17?"Good afternoon":"Good evening"} 👋</Text>} title={"One step closer\nto your goal."} description="Your RRB & SSC preparation, made simpler." compact={compactWidth} />
-        <View style={s.momentumCard}><View style={s.momentumIcon}><Text style={s.momentumGlyph}>✦</Text></View><View style={s.momentumCopy}><Text style={s.momentumTitle}>Your journey starts here</Text><Text style={s.momentumText}>{summary && summary.total_attempts > 0 ? `You have completed ${summary.total_attempts} answers. Keep your momentum going.` : "No pressure to know everything. Start with one short practice set and we’ll guide your next step."}</Text></View></View>
-        <View style={s.hero}><Text style={s.label}>PRACTICE BASELINE</Text><Text style={s.heroTitle}>{summary && summary.total_attempts > 0 ? `${summary.total_attempts} answers recorded` : "Your first practice session starts the baseline"}</Text><View style={s.track}><View style={[s.fill,{width:percentWidth(summary ? Math.min(100, summary.total_attempts * 2) : 0)}]}/></View><Text style={s.small}>Progress indicator: completed answers, capped at 50 attempts. It is not an exam-readiness prediction.</Text></View>
-        <Text style={s.section}>Your learning signals</Text>
-        <View style={s.grid}>
-          <Metric label="OVERALL ACCURACY" value={overallAccuracy} color={C.teal}/>
-          <Metric label="LAST 5 ATTEMPTS" value={lastFiveAccuracy} color={C.blue}/>
-          <Metric label="WEAKEST TOPIC" value={summary?.weakest_topic?.topic || "Not enough data"} color={C.amber}/>
-          <Metric label="ATTEMPTS LOGGED" value={summary ? String(summary.total_attempts) : "—"} color={C.teal}/>
-          <Metric label="AVG. RESPONSE TIME" value={summary?.average_time_seconds == null ? "—" : String(summary.average_time_seconds) + "s"} color={C.blue}/>
-        </View>
-        <Text style={s.section}>Always-available shortcuts</Text>
-        <View style={s.shortcutGrid}>
-          <Shortcut title="Start a new test" detail="Fresh 8-minute set" onPress={startNewTest}/>
-          <Shortcut title="View analytics" detail="Accuracy and topic trends" onPress={() => setScreen("Progress")}/>
-          <Shortcut title="Revise weak topic" detail={summary?.weakest_topic?.topic || "Build your baseline first"} onPress={() => setScreen("Revision")}/>
-          <Shortcut title="Check services" detail="API and readiness" onPress={() => { setScreen("Services"); checkAllServices(); }}/>
-        </View>
-        <Text style={s.section}>Your next best action</Text>
-        <SurfaceCard>
-          <Text style={s.cardTitle}>{summary?.weakest_topic ? `Review ${summary.weakest_topic.topic}` : summary && summary.total_attempts >= 10 ? "Broaden your topic coverage" : "Establish your baseline"}</Text>
-          <Text style={s.body}>{summary?.weakest_topic ? `${summary.weakest_topic.topic} currently has your lowest tracked accuracy (${summary.weakest_topic.accuracy_pct}%). Review the solution steps, then revisit missed questions after a short gap.` : summary && summary.total_attempts >= 10 ? `You have logged ${summary.total_attempts} answers. Keep building accuracy and retention across the verified topic bank.` : "Complete a short timed diagnostic to establish your baseline. Practice uses source-verified questions only."}</Text>
-          <ActionButton label="Start / restart test →" onPress={startNewTest} variant="secondary" />
-        </SurfaceCard>
+        <PageHeader eyebrow="YOUR STUDY SPACE" leadingContent={<Text style={s.greeting}>{new Date().getHours()<12?"Good morning":new Date().getHours()<17?"Good afternoon":"Good evening"} 👋</Text>} title="What will you practise today?" description="One focused set is enough to keep moving." compact={compactWidth} />
+        <View style={s.hero}><Text style={s.label}>NEXT UP</Text><Text style={s.heroTitle}>{summary?.weakest_topic ? `Strengthen ${summary.weakest_topic.topic}` : "Build your RRB NTPC baseline"}</Text><Text style={s.body}>{summary?.weakest_topic ? `${summary.weakest_topic.accuracy_pct}% accuracy so far. Review it with a short guided set.` : "Start with eight source-verified questions and get a clear starting point."}</Text><ActionButton label="Start practice →" onPress={startNewTest} variant="primary" /></View>
+        <View style={s.grid}><Metric label="ACCURACY" value={overallAccuracy} color={C.teal}/><Metric label="LAST 5" value={lastFiveAccuracy} color={C.blue}/><Metric label="QUESTIONS" value={summary ? String(summary.total_attempts) : "—"} color={C.amber}/></View>
+        <Text style={s.section}>Keep learning</Text>
+        <View style={s.shortcutGrid}><Shortcut title="Continue practice" detail="Fresh timed set" onPress={startNewTest}/><Shortcut title="Review progress" detail="Accuracy and trends" onPress={() => setScreen("Progress")}/><Shortcut title="Revise mistakes" detail={summary?.weakest_topic?.topic || "After your first set"} onPress={() => setScreen("Revision")}/><Shortcut title="Browse lessons" detail="Topics and exam paths" onPress={() => setScreen("Learn")}/></View>
         </>}
         {screen === "Learn" && <>
           <PageHeader eyebrow="YOUR LEARNING HUB" title="Learn at your pace." description="Start from the basics. Build confidence one topic at a time." compact={compactWidth} />
