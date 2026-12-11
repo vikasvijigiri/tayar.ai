@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse, Response
+from starlette.routing import Match
 
 from app.circuit_breaker import CircuitBreaker
 from app.identity import resolve_app_user_id
@@ -44,6 +45,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Authorization", "Idempotency-Key", "X-Request-ID", "X-Legacy-Supabase-Token"],
+    expose_headers=["X-Request-ID", "Retry-After", "WWW-Authenticate"],
 )
 
 REQUEST_COUNT = Counter(
@@ -282,7 +284,14 @@ async def observe_requests(request: Request, call_next):
             acquired = True
         except asyncio.TimeoutError:
             overloaded = True
-            API_ADMISSION_REJECTIONS.labels(request.method, request.url.path).inc()
+            # Resolve templates before routing; raw URLs allow unbounded labels.
+            admission_route = "unmatched"
+            for candidate in app.routes:
+                match, _ = candidate.matches(request.scope)
+                if match == Match.FULL:
+                    admission_route = candidate.path
+                    break
+            API_ADMISSION_REJECTIONS.labels(request.method, admission_route).inc()
 
     if overloaded:
         response = JSONResponse(
@@ -307,7 +316,7 @@ async def observe_requests(request: Request, call_next):
     response.headers["X-Request-ID"] = request_id
     # Cache only non-sensitive, stable configuration. User-specific content and writes
     # must never be stored by shared proxies or intermediary caches.
-    if route == "/v1/config":
+    if route == "/v1/config" and response.status_code == 200:
         response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=60"
     elif route.startswith(("/v1/auth/", "/v1/questions", "/v1/attempts", "/v1/ai/")):
         response.headers["Cache-Control"] = "private, no-store"
@@ -317,6 +326,8 @@ async def observe_requests(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("X-Frame-Options", "DENY")
+    if response.status_code == 401:
+        response.headers.setdefault("WWW-Authenticate", "Bearer")
     if request.url.scheme == "https":
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     logger.info(
@@ -1133,7 +1144,7 @@ async def answer_verified_question(
                 },
                 json={
                     "user_id": user_id,
-                    "question_id": question_id,
+                    "question_id": str(question_id),
                     "idempotency_key": str(idempotency_key),
                     "is_correct": is_correct,
                     "elapsed_ms": payload.elapsed_ms,
