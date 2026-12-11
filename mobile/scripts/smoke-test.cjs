@@ -37,7 +37,7 @@ for (const screen of ['Today','Learn','Practice','Progress','Revision','Services
 if (!app.includes('Start a new test / restart set')) throw new Error('Missing restart/new-test action');
 if (!app.includes('/health/ready') || !app.includes('/v1/config') || app.includes('"/metrics"') || app.includes("'/metrics'")) throw new Error('Service centre must test public health/config endpoints without probing private metrics');
 if (!app.includes('checkAllServices')) throw new Error('Missing bulk endpoint health check action');
-if (!app.includes('Always-available shortcuts')) throw new Error('Missing persistent home shortcuts');
+if (!app.includes('Keep learning')) throw new Error('Missing persistent home shortcuts');
 if (!app.includes('8-MINUTE PRACTICE SET')) throw new Error('Missing timed practice session UI');
 if (!app.includes('setRemainingSeconds(480)') || !app.includes('setInterval(')) throw new Error('Missing eight-minute countdown lifecycle');
 if (!app.includes('remainingSeconds===0')) throw new Error('Missing expired-session state');
