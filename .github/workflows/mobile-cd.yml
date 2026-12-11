@@ -35,6 +35,15 @@ jobs:
           name: tayar-ai-android-apk
           path: .
 
+      - name: Restore APK path for shared test harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_apk="$(find . -type f -name app-release.apk -print -quit)"
+          test -n "$source_apk"
+          mkdir -p mobile/android/app/build/outputs/apk/release
+          cp "$source_apk" mobile/android/app/build/outputs/apk/release/app-release.apk
+
       - name: Install Maestro CLI
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
