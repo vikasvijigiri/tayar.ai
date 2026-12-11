@@ -47,3 +47,9 @@ jobs:
           docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/seed_verified_math.sql
           docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/seed_assertions.sql
           docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/rls_integration_test.sql
+          docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261210170000_firebase_identity_foundation.sql
+          docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261210180000_firebase_identity_linking.sql
+          docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/identity_lifecycle.sql
+          docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/identity_lifecycle.sql
+          docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/identity_lifecycle_test.sql
+          docker exec -i tayar-seed-test psql -U postgres -v ON_ERROR_STOP=1 < supabase/rls_integration_test.sql

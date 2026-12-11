@@ -16,6 +16,7 @@ import * as SecureStore from "expo-secure-store";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import * as Crypto from "expo-crypto";
+import { SessionVault, oauthCode } from "./src/auth/session";
 import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS } from "./src/api/client";
 import { C, layout } from "./src/theme/tokens";
 import { PageHeader } from "./src/components/PageHeader";
@@ -64,6 +65,7 @@ export default function App() {
   const refreshInFlight = useRef<Promise<{ accessToken: string | null; permanent: boolean }> | null>(null);
   const authConfigCache = useRef<{ url: string; anonKey: string; expiresAt: number } | null>(null);
   const sessionEpoch = useRef(0);
+  const sessionVault = useRef(new SessionVault(SecureStore));
   const [sessionLoading, setSessionLoading] = useState(true);
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
@@ -101,12 +103,10 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    const epoch = sessionEpoch.current;
     const restoreSession = async () => {
       try {
-        const [savedAccess, savedRefresh] = await Promise.all([
-          SecureStore.getItemAsync("tayar_access_token"),
-          SecureStore.getItemAsync("tayar_refresh_token"),
-        ]);
+        const [savedAccess, savedRefresh] = await sessionVault.current.read();
         if (savedRefresh) {
           try {
             const response = await apiFetch(`${API_BASE_URL}/v1/auth/refresh`, {
@@ -117,23 +117,20 @@ export default function App() {
             if (response.ok) {
               const data = await response.json();
               if (typeof data.access_token === "string" && data.access_token.length > 0 && typeof data.refresh_token === "string" && data.refresh_token.length > 0) {
-                await SecureStore.setItemAsync("tayar_access_token", data.access_token);
-                if (data.refresh_token) await SecureStore.setItemAsync("tayar_refresh_token", data.refresh_token);
-                if (active) setToken(data.access_token);
+                if (active) await persistSession(data, epoch);
                 return;
               }
             }
             if (response.status >= 500) {
-              if (active) setToken(savedAccess);
+              if (active && epoch === sessionEpoch.current) setToken(savedAccess);
               return;
             }
-            await SecureStore.deleteItemAsync("tayar_access_token");
-            await SecureStore.deleteItemAsync("tayar_refresh_token");
+            if (active && epoch === sessionEpoch.current) await sessionVault.current.clear();
           } catch {
             // Keep the saved access token for this launch if the refresh service is temporarily unreachable.
-            if (active) setToken(savedAccess);
+            if (active && epoch === sessionEpoch.current) setToken(savedAccess);
           }
-        } else if (active) {
+        } else if (active && epoch === sessionEpoch.current) {
           setToken(savedAccess);
         }
       } finally {
@@ -185,18 +182,11 @@ export default function App() {
     return data;
   };
 
-  const storeSession = async (data: { access_token?: unknown; refresh_token?: unknown }) => {
-    if (typeof data.access_token !== "string" || typeof data.refresh_token !== "string") throw new Error("Sign-in did not return a valid session.");
-    try {
-      await SecureStore.setItemAsync("tayar_refresh_token", data.refresh_token);
-      await SecureStore.setItemAsync("tayar_access_token", data.access_token);
-    } catch (error) {
-      await SecureStore.deleteItemAsync("tayar_access_token");
-      await SecureStore.deleteItemAsync("tayar_refresh_token");
-      throw error;
-    }
-    setToken(data.access_token); setAuthMessage(""); setAuthError(false); setOtp("");
-  };
+  const persistSession = (data: { access_token?: unknown; refresh_token?: unknown }, epoch: number) =>
+    sessionVault.current.save(data, () => epoch === sessionEpoch.current, session => {
+      tokenRef.current = session.access_token;
+      setToken(session.access_token); setAuthMessage(""); setAuthError(false); setOtp("");
+    });
 
   const sendOtp = async () => {
     setAuthMessage(""); setAuthError(false);
@@ -213,18 +203,20 @@ export default function App() {
 
   const verifyOtp = async () => {
     sessionEpoch.current += 1;
+    const epoch = sessionEpoch.current;
     refreshInFlight.current = null;
     setAuthMessage(""); setAuthError(false);
     const normalizedOtp = otp.trim();
     if (!/^\d{4,10}$/.test(normalizedOtp)) { setAuthError(true); setAuthMessage("Enter the SMS code."); return; }
     setAuthLoading(true);
-    try { const data = await authRequest("verify", { phone: phone.trim().replace(/[\s().-]/g, ""), token: normalizedOtp, type: "sms" }); await storeSession(data); }
+    try { const data = await authRequest("verify", { phone: phone.trim().replace(/[\s().-]/g, ""), token: normalizedOtp, type: "sms" }); await persistSession(data, epoch); }
     catch (error) { setAuthError(true); setAuthMessage(error instanceof Error ? error.message : "Code verification failed."); }
     finally { setAuthLoading(false); }
   };
 
   const signInWithGoogle = async () => {
     sessionEpoch.current += 1;
+    const epoch = sessionEpoch.current;
     refreshInFlight.current = null;
     setAuthMessage(""); setAuthError(false); setAuthLoading(true);
     try {
@@ -240,32 +232,24 @@ export default function App() {
       const result = await WebBrowser.openAuthSessionAsync(authorize, redirectTo);
       if (result.type === "cancel" || result.type === "dismiss") { await SecureStore.deleteItemAsync("tayar_oauth_verifier"); return; }
       if (result.type !== "success") throw new Error("Google sign-in was interrupted.");
-      const params = Linking.parse(result.url).queryParams || {};
-      const code = typeof params.code === "string" ? params.code : null;
-      if (typeof params.error_description === "string") throw new Error("Google sign-in could not be completed.");
-      if (!code) throw new Error("Google sign-in returned no authorization code.");
+      const code = oauthCode(result.url, redirectTo);
       const savedVerifier = await SecureStore.getItemAsync("tayar_oauth_verifier");
       await SecureStore.deleteItemAsync("tayar_oauth_verifier");
       if (!savedVerifier) throw new Error("Sign-in expired. Try again.");
-      await storeSession(await authRequest("token?grant_type=pkce", { auth_code: code, code_verifier: savedVerifier }));
+      await persistSession(await authRequest("token?grant_type=pkce", { auth_code: code, code_verifier: savedVerifier }), epoch);
     } catch (error) { await SecureStore.deleteItemAsync("tayar_oauth_verifier"); setAuthError(true); setAuthMessage(error instanceof Error ? error.message : "Google sign-in failed."); }
     finally { setAuthLoading(false); }
   };
 
-    const signOut = async () => {
+  const signOut = async () => {
     sessionEpoch.current += 1;
+    const epoch = sessionEpoch.current;
     refreshInFlight.current = null;
-    let access: string | null = null;
-    try { access = await SecureStore.getItemAsync("tayar_access_token"); } catch { /* Continue local sign-out if storage is unavailable. */ }
-    if (access) {
-      try {
-        const cfg = await authConfig();
-        await apiFetch(cfg.url + "/auth/v1/logout", { method: "POST", headers: { apikey: cfg.anonKey, Authorization: "Bearer " + access } }, 5000);
-      } catch { /* Local logout still proceeds during provider outages. */ }
-    }
-    const cleanup = await Promise.allSettled([
-      SecureStore.deleteItemAsync("tayar_access_token"),
-      SecureStore.deleteItemAsync("tayar_refresh_token"),
+    const access = tokenRef.current;
+    tokenRef.current = null;
+    // Queue cleanup immediately, before any provider I/O or a new sign-in.
+    const cleanupPending = Promise.allSettled([
+      sessionVault.current.clear(),
       SecureStore.deleteItemAsync("tayar_oauth_verifier"),
     ]);
     // Clear account-scoped state before returning to the sign-in screen.
@@ -292,6 +276,14 @@ export default function App() {
     setHintLoading(false);
     setQuestionLoading(false);
     setToken(null);
+    const cleanup = await cleanupPending;
+    if (access) {
+      try {
+        const cfg = await authConfig();
+        await apiFetch(cfg.url + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: cfg.anonKey, Authorization: "Bearer " + access } }, 5000);
+      } catch { /* Device session remains cleared during provider outages. */ }
+    }
+    if (epoch !== sessionEpoch.current) return;
     setAuthError(cleanup.some((result) => result.status === "rejected"));
     setAuthMessage(cleanup.some((result) => result.status === "rejected")
       ? "Signed out in this session, but secure storage cleanup failed. Restart the app before switching accounts."
@@ -304,11 +296,12 @@ export default function App() {
     const pending = (async () => {
       let refreshToken: string | null = null;
       try {
-        refreshToken = await SecureStore.getItemAsync("tayar_refresh_token");
+        [, refreshToken] = await sessionVault.current.read();
       } catch {
         return { accessToken: null, permanent: false };
       }
       if (!refreshToken) return { accessToken: null, permanent: true };
+      if (epoch !== sessionEpoch.current) return { accessToken: null, permanent: true };
       try {
         const response = await apiFetch(API_BASE_URL + "/v1/auth/refresh", {
           method: "POST",
@@ -324,14 +317,7 @@ export default function App() {
           || typeof data.refresh_token !== "string" || !data.refresh_token) {
           return { accessToken: null, permanent: true };
         }
-        await storeSession(data);
-        if (epoch !== sessionEpoch.current) {
-          await Promise.allSettled([
-            SecureStore.deleteItemAsync("tayar_access_token"),
-            SecureStore.deleteItemAsync("tayar_refresh_token"),
-          ]);
-          return { accessToken: null, permanent: true };
-        }
+        if (!await persistSession(data, epoch)) return { accessToken: null, permanent: true };
         return { accessToken: data.access_token, permanent: false };
       } catch {
         return { accessToken: null, permanent: false };
@@ -351,7 +337,7 @@ export default function App() {
     timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
   ): Promise<Response> => {
     const requestEpoch = sessionEpoch.current;
-    const currentToken = tokenRef.current || await SecureStore.getItemAsync("tayar_access_token");
+    const currentToken = tokenRef.current;
     if (!currentToken) return apiFetch(url, init, timeoutMs);
     const withToken = (accessToken: string) => {
       const headers = new Headers(init.headers);
@@ -360,6 +346,7 @@ export default function App() {
     };
     const response = await apiFetch(url, withToken(currentToken), timeoutMs);
     if (response.status !== 401) return response;
+    if (requestEpoch !== sessionEpoch.current) return response;
     const refreshed = await refreshSession();
     if (!refreshed.accessToken) {
       if (refreshed.permanent && requestEpoch === sessionEpoch.current) await signOut();
