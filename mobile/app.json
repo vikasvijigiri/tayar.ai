@@ -8,6 +8,7 @@
     "android": {
       "package": "ai.tayar.adaptive",
       "versionCode": 3,
+      "googleServicesFile": "./google-services.json",
       "permissions": []
     },
     "plugins": [
