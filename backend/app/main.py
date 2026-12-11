@@ -431,6 +431,12 @@ def _validate_attempt_rows(rows: list[dict], require_history_details: bool = Fal
                 raise HTTPException(status_code=502, detail="Attempt history returned invalid topic metadata.")
 
 
+@app.get("/", include_in_schema=False)
+def root():
+    """Return a safe service banner for generic platform probes."""
+    return {"status": "ok", "service": "tayar-ai-api", "version": app.version}
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "tayar-ai-api", "version": app.version}
