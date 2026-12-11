@@ -1,4 +1,5 @@
 name: Mobile CD preview
+# Main-branch delivery reuses the signed APK produced by Android APK.
 
 on:
   workflow_run:
