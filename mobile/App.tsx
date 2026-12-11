@@ -16,6 +16,7 @@ import * as SecureStore from "expo-secure-store";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import * as Crypto from "expo-crypto";
+import type { FirebaseAuthTypes } from "@react-native-firebase/auth";
 import { SessionVault, oauthCode } from "./src/auth/session";
 import { sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase } from "./src/auth/firebase";
 import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS } from "./src/api/client";
@@ -73,7 +74,7 @@ export default function App() {
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
-  const firebaseConfirmation = useRef<{ confirm(code: string): Promise<{ user: { getIdToken(forceRefresh?: boolean): Promise<string> } }> } | null>(null);
+  const firebaseConfirmation = useRef<FirebaseAuthTypes.ConfirmationResult | null>(null);
   const otpLastSentAt = useRef<{ phone: string; at: number } | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
