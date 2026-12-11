@@ -4,10 +4,12 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/backend-ci.yml"
+      - ".github/workflows/mobile-cd.yml"
   pull_request:
     paths:
       - "backend/**"
       - ".github/workflows/backend-ci.yml"
+      - ".github/workflows/mobile-cd.yml"
   workflow_dispatch:
 permissions:
   contents: read
