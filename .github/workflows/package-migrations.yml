@@ -1,0 +1,32 @@
+name: Package reviewed migrations
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/backend-auth-audit]
+    paths: [backend/supabase/identity_lifecycle.sql, .github/workflows/package-migrations.yml]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate migration using Supabase CLI in cloud
+        working-directory: backend
+        run: |
+          npx --yes supabase@3.6.0 migration new --help
+          npx --yes supabase@3.6.0 migration new learner_identity_lifecycle
+          target=$(find supabase/migrations -name '*_learner_identity_lifecycle.sql' -print -quit)
+          test -n "$target"
+          cp supabase/identity_lifecycle.sql "$target"
+          mkdir -p /tmp/tayar-migrations
+          cp "$target" /tmp/tayar-migrations/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-migrations
+          path: /tmp/tayar-migrations/*.sql
+          retention-days: 7
