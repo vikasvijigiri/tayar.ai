@@ -47,7 +47,7 @@ if (!app.includes("setCurrentTestSize(current => current + next.length)")) throw
 console.log('Mobile source smoke tests passed: auth, secure session, API status, verified practice and solution rendering');
 
 if (!app.includes("Continue with Google") || !app.includes("code_challenge_method=s256")) throw new Error("Google OAuth must use PKCE");
-if (!app.includes('authRequest("otp"') || !app.includes('type: "sms"')) throw new Error("SMS OTP send and verification must be implemented");
+if (!app.includes("sendFirebasePhoneCode") || !app.includes("firebaseConfirmation.current.confirm")) throw new Error("Firebase SMS OTP send and verification must be implemented");
 if (app.includes("you@example.com") || app.includes("EMAIL") || app.includes("PASSWORD")) throw new Error("Email/password login must not be shown");
 if (!app.includes("tayar_oauth_verifier")) throw new Error("OAuth verifier must be stored securely");
 if (!app.includes("Persist the entire logical request locally") || !app.includes("submission.elapsed_ms") || !app.includes("submission.answer_given")) throw new Error("Retries must preserve the exact original answer payload");
