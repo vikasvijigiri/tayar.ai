@@ -1,4 +1,5 @@
 name: Android APK
+# Includes native Firebase configuration restoration for cloud Android builds.
 
 on:
   push:
