@@ -12,3 +12,6 @@ __pycache__/
 .pytest_cache/
 *.py[cod]
 .DS_Store
+# Firebase client configuration (downloaded per environment; never commit)
+mobile/google-services.json
+**/google-services.json
