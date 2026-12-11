@@ -32,6 +32,10 @@ Endpoints:
 - `GET /v1/attempts/history` — paginated, authenticated recent answer history for review; does not expose answer keys
 - `POST /v1/attempts/preview` — development-only validation preview; does not persist
 - `POST /v1/ai/hint` — authenticated hints based only on stored verified solution steps
+- `POST /v1/practice-sessions` and `GET /v1/practice-sessions/{session_id}` — opt-in server-managed practice sessions with durable expiry and resume
+- `POST /v1/practice-sessions/{session_id}/answers` — transactional, server-graded session answers with idempotency
+- `GET /v1/revision/due` — opt-in due-mistake revision queue (24-hour delay after an incorrect answer)
+- `GET /v1/me/export` — paginated account data export for attempts or saved sessions
 
 Open `http://127.0.0.1:8000/docs` for the OpenAPI schema.
 
@@ -62,6 +66,7 @@ For a hosted Grafana/Prometheus setup, deploy the same scrape configuration to a
 Render uses `render.yaml`. Configure the environment variables in the Render dashboard after linking the repository:
 - `SUPABASE_URL` and `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` (server-side only; used to read verified questions and fetch answer keys for grading; never expose it to the app)
+- `LEARNER_SERVICES_ENABLED` (keep `false` until `backend/supabase/learner_services.sql` has been applied and cloud integration checks have passed)
 - At least one AI key for AI hints: `GROQ_API_KEY`, `GEMINI_API_KEY`, or `CEREBRAS_API_KEY`
 - Optional provider order and model overrides documented in `backend/app/main.py`
 
@@ -98,6 +103,8 @@ For a persistent production APK signature, create and back up a release keystore
 ## Current limitations
 - The reviewed bank now has 50 source-verified questions across twelve quantitative topics. This is a smoke-test/early-access bank, not comprehensive coverage of the full RRB NTPC syllabus; continue expanding from the uploaded source PDFs before a broad public launch.
 - Sign-up/sign-in UI, secure token storage/refresh, verified-question delivery, server-side grading and basic attempt summaries are implemented but require live Supabase integration tests before production use.
+- Durable practice sessions, due-mistake revision and data export are implemented behind `LEARNER_SERVICES_ENABLED`; they require the learner-services migration and a staging rollout before production use.
+- Account deletion is not automated yet. Export is available as a backend contract; deletion and retention approval remain release gates.
 - Prometheus/Grafana configuration is committed, but hosted dashboards are not provisioned by these files alone.
 - A passing build or unit test does not mean the app is production-ready. Verify live service configuration and test on real Android devices before publishing.
 - Free-tier quotas, cold starts and usage limits may affect availability.

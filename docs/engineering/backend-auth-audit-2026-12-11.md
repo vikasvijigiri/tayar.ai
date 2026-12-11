@@ -121,6 +121,11 @@ Their provider configuration and actual user journeys must be tested separately.
 6. Add classroom enrollment/support and subscription entitlements only when their
    offerings and access rules are defined; do not infer entitlement from mobile UI state.
 
+Durable practice sessions, due-mistake revision and account export are now present
+behind a feature flag. Enabling them requires applying the migration, running the
+disposable PostgreSQL learner-service test, and completing staging verification.
+Account deletion and retention approval remain outstanding.
+
 ## Evidence and limits
 
 - Historical [deployed smoke](https://github.com/vikasvijigiri/tayar.ai/actions/runs/48633079381)
