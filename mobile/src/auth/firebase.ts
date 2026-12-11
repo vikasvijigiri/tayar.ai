@@ -7,6 +7,7 @@ const GOOGLE_WEB_CLIENT_ID = "1019590571254-v9ak211tps2dlstmbiiovh3vtb7jkv7c.app
 
 let configured = false;
 
+// Configure once per native process; repeated screen mounts must not reset the client.
 export function configureFirebaseAuth(): void {
   if (configured) return;
   GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID, offlineAccess: false });
