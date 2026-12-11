@@ -4,10 +4,12 @@ on:
     paths:
       - "monitoring/**"
       - ".github/workflows/monitoring-ci.yml"
+      - ".github/workflows/mobile-cd.yml"
   pull_request:
     paths:
       - "monitoring/**"
       - ".github/workflows/monitoring-ci.yml"
+      - ".github/workflows/mobile-cd.yml"
   workflow_dispatch:
 permissions:
   contents: read

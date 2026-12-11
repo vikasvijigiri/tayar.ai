@@ -60,7 +60,10 @@ jobs:
 
       - name: Upload to Appetize cloud emulator
         id: appetize
-        if: success() && vars.APPETIZE_PREVIEW_ENABLED == 'true'
+        # Keep the browser preview available even when the hosted emulator has
+        # a transient boot failure. The emulator result remains visible as the
+        # job result and is not masked by this upload.
+        if: always() && vars.APPETIZE_PREVIEW_ENABLED == 'true'
         uses: appetizeio/github-action-appetize@ad90cd939d77bd5234ee5354ef7780e0bf4b7eaa
         with:
           apiToken: ${{ secrets.APPETIZE_API_TOKEN }}
