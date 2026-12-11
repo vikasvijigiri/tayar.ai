@@ -21,24 +21,29 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Generate and print debug fingerprints
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Generate Android project
+        working-directory: mobile
+        run: |
+          npm ci --no-audit --no-fund
+          npx expo prebuild --platform android --non-interactive
+
+      - name: Print the actual Gradle signing fingerprints
+        working-directory: mobile/android
         shell: bash
         run: |
           set -euo pipefail
-          debug_keystore="$RUNNER_TEMP/tayar-debug.keystore"
-          keytool -genkeypair -v \
-            -keystore "$debug_keystore" \
-            -storepass android \
-            -keypass android \
-            -alias androiddebugkey \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
-
-          report="$(keytool -list -v -keystore "$debug_keystore" -storepass android -alias androiddebugkey)"
+          chmod +x gradlew
+          report="$(./gradlew --no-daemon --console=plain signingReport)"
+          printf '%s\n' "$report" | tee "$GITHUB_WORKSPACE/signing-report.txt"
           sha1="$(printf '%s\n' "$report" | sed -n 's/^ *SHA1: *//p' | head -n 1)"
-          sha256="$(printf '%s\n' "$report" | sed -n 's/^ *SHA256: *//p' | head -n 1)"
+          sha256="$(printf '%s\n' "$report" | sed -n 's/^ *SHA-256: *//p' | head -n 1)"
           test -n "$sha1"
           test -n "$sha256"
 
@@ -56,3 +61,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "SHA-1: $sha1"
           echo "SHA-256: $sha256"
+
+      - name: Upload signing report
+        uses: actions/upload-artifact@v4
+        with:
+          name: tayar-android-signing-report
+          path: signing-report.txt
+          retention-days: 7
