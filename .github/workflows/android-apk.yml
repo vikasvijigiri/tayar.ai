@@ -35,6 +35,15 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Restore Firebase Android client configuration
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GOOGLE_SERVICES_JSON_B64"
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > mobile/google-services.json
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
