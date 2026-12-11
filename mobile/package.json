@@ -20,7 +20,8 @@
     "react": "19.2.3",
     "react-native": "0.86.3",
     "@react-native-firebase/app": "20.1.0",
-    "@react-native-firebase/auth": "20.1.0"
+    "@react-native-firebase/auth": "20.1.0",
+    "@react-native-google-signin/google-signin": "17.0.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.4",

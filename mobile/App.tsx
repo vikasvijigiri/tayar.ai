@@ -16,7 +16,9 @@ import * as SecureStore from "expo-secure-store";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import * as Crypto from "expo-crypto";
+import type { FirebaseAuthTypes } from "@react-native-firebase/auth";
 import { SessionVault, oauthCode } from "./src/auth/session";
+import { sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase } from "./src/auth/firebase";
 import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS } from "./src/api/client";
 import { C, layout } from "./src/theme/tokens";
 import { PageHeader } from "./src/components/PageHeader";
@@ -72,6 +74,7 @@ export default function App() {
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const firebaseConfirmation = useRef<FirebaseAuthTypes.ConfirmationResult | null>(null);
   const otpLastSentAt = useRef<{ phone: string; at: number } | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
@@ -203,7 +206,7 @@ export default function App() {
     const waitMs = lastSent?.phone === normalizedPhone ? 30000 - (Date.now() - lastSent.at) : 0;
     if (waitMs > 0) { setAuthError(true); setAuthMessage("Wait " + Math.ceil(waitMs / 1000) + "s before requesting another code."); return; }
     setAuthLoading(true);
-    try { await authRequest("otp", { phone: normalizedPhone, create_user: true }); otpLastSentAt.current = { phone: normalizedPhone, at: Date.now() }; setPhone(normalizedPhone); setOtpSent(true); setAuthMessage("Code sent."); }
+    try { firebaseConfirmation.current = await sendFirebasePhoneCode(normalizedPhone); otpLastSentAt.current = { phone: normalizedPhone, at: Date.now() }; setPhone(normalizedPhone); setOtpSent(true); setAuthMessage("Code sent by Firebase."); }
     catch (error) { setAuthError(true); setAuthMessage(error instanceof Error ? error.message : "Could not send code."); }
     finally { setAuthLoading(false); }
   };
@@ -216,7 +219,7 @@ export default function App() {
     const normalizedOtp = otp.trim();
     if (!/^\d{4,10}$/.test(normalizedOtp)) { setAuthError(true); setAuthMessage("Enter the SMS code."); return; }
     setAuthLoading(true);
-    try { const data = await authRequest("verify", { phone: phone.trim().replace(/[\s().-]/g, ""), token: normalizedOtp, type: "sms" }); await persistSession(data, epoch); }
+    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); setToken(idToken); tokenRef.current = idToken; setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
     catch (error) { setAuthError(true); setAuthMessage(error instanceof Error ? error.message : "Code verification failed."); }
     finally { setAuthLoading(false); }
   };
@@ -227,6 +230,11 @@ export default function App() {
     refreshInFlight.current = null;
     setAuthMessage(""); setAuthError(false); setAuthLoading(true);
     try {
+      const firebaseUser = await firebaseGoogleSignIn();
+      const firebaseToken = await firebaseUser.user.getIdToken(true);
+      setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
+      /* Legacy Supabase OAuth fallback retained below until Firebase rollout is enabled. */
+      /*
       const cfg = await authConfig();
       const redirectTo = Linking.createURL("auth/callback");
       const random = await Crypto.getRandomBytesAsync(32);
@@ -244,6 +252,7 @@ export default function App() {
       await SecureStore.deleteItemAsync("tayar_oauth_verifier");
       if (!savedVerifier) throw new Error("Sign-in expired. Try again.");
       await persistSession(await authRequest("token?grant_type=pkce", { auth_code: code, code_verifier: savedVerifier }), epoch);
+      */
     } catch (error) { await SecureStore.deleteItemAsync("tayar_oauth_verifier"); setAuthError(true); setAuthMessage(error instanceof Error ? error.message : "Google sign-in failed."); }
     finally { setAuthLoading(false); }
   };
@@ -256,6 +265,7 @@ export default function App() {
     tokenRef.current = null;
     // Queue cleanup immediately, before any provider I/O or a new sign-in.
     const cleanupPending = Promise.allSettled([
+      signOutFirebase().catch(() => undefined),
       sessionVault.current.clear(),
       SecureStore.deleteItemAsync("tayar_oauth_verifier"),
     ]);
