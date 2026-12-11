@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$GOOGLE_SERVICES_JSON_B64"
-          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > mobile/google-services.json
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > google-services.json
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
