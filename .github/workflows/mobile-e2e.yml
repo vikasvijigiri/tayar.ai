@@ -8,6 +8,7 @@ on:
       - "mobile/**"
       - ".maestro/**"
       - ".github/workflows/mobile-e2e.yml"
+      - ".github/workflows/mobile-cd.yml"
       - ".github/scripts/run-mobile-e2e.sh"
       - ".devcontainer/**"
       - "mobile/QA.md"

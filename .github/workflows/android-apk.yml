@@ -8,11 +8,13 @@ on:
     paths:
       - "mobile/**"
       - ".github/workflows/android-apk.yml"
+      - ".github/workflows/mobile-cd.yml"
   pull_request:
     paths:
       - "mobile/**"
       - ".github/workflows/android-apk.yml"
       - ".github/workflows/quality-gates.yml"
+      - ".github/workflows/mobile-cd.yml"
   workflow_dispatch:
 
 permissions:
