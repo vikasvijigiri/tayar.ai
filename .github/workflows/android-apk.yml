@@ -57,7 +57,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
 
       - name: Install mobile dependencies
         run: npm ci --no-audit --no-fund
@@ -76,6 +75,16 @@ jobs:
 
       - name: Generate Android native project
         run: npx expo prebuild --platform android --non-interactive
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/package-lock.json', 'mobile/android/gradle/wrapper/gradle-wrapper.properties', 'mobile/android/build.gradle', 'mobile/android/app/build.gradle') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
 
       - name: Build optimized release APK
         timeout-minutes: 20
