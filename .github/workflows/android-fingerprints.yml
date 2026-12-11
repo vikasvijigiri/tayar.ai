@@ -1,0 +1,70 @@
+name: Android Firebase fingerprints
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fingerprints:
+    name: Generate debug SHA-1 and SHA-256
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Generate Android project
+        working-directory: mobile
+        run: |
+          npm ci --no-audit --no-fund
+          npx expo prebuild --platform android --non-interactive
+
+      - name: Print the actual Gradle signing fingerprints
+        working-directory: mobile/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          report="$(./gradlew --no-daemon --console=plain signingReport)"
+          printf '%s\n' "$report" | tee "$GITHUB_WORKSPACE/signing-report.txt"
+          sha1="$(printf '%s\n' "$report" | sed -n 's/^ *SHA1: *//p' | head -n 1)"
+          sha256="$(printf '%s\n' "$report" | sed -n 's/^ *SHA-256: *//p' | head -n 1)"
+          test -n "$sha1"
+          test -n "$sha256"
+
+          {
+            echo "## Firebase Android fingerprints"
+            echo
+            echo "Package name: ai.tayar.adaptive"
+            echo
+            echo "SHA-1: $sha1"
+            echo
+            echo "SHA-256: $sha256"
+            echo
+            echo "These are the cloud debug-build fingerprints for Firebase setup."
+            echo "Add release fingerprints separately when the persistent release keystore is configured."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA-1: $sha1"
+          echo "SHA-256: $sha256"
+
+      - name: Upload signing report
+        uses: actions/upload-artifact@v4
+        with:
+          name: tayar-android-signing-report
+          path: signing-report.txt
+          retention-days: 7

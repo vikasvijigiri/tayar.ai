@@ -17,7 +17,8 @@ if (!app.includes('/health')) throw new Error('Missing backend health check inte
 if (!apiClient.includes('AbortController') || !apiClient.includes('DEFAULT_REQUEST_TIMEOUT_MS')) throw new Error('Mobile API calls must have bounded timeouts');
 if (!app.includes('Service unavailable')) throw new Error('Missing offline/error state');
 if (!app.includes('/auth/v1/')) throw new Error('Missing Supabase authentication integration');
-if (!app.includes('tayar_access_token') || !app.includes('tayar_refresh_token')) throw new Error('Missing secure session lifecycle');
+const sessionModule = fs.readFileSync('src/auth/session.ts', 'utf8');
+if (!sessionModule.includes('tayar_access_token') || !sessionModule.includes('tayar_refresh_token') || !app.includes('sessionVault.current')) throw new Error('Missing secure session lifecycle');
 if (!pkg.dependencies['expo-secure-store']) throw new Error('Secure token storage dependency missing');
 if (!app.includes('/v1/questions?exam_id=rrb_ntpc')) throw new Error('Missing verified question list integration');
 if (!app.includes('/answer')) throw new Error('Missing server-side answer submission integration');
