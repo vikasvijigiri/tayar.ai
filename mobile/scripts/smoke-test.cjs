@@ -1,7 +1,10 @@
 const fs = require('fs');
-const app = fs.readFileSync('App.tsx', 'utf8');
-const contracts = fs.readFileSync('src/domain/contracts.ts', 'utf8');
-const apiClient = fs.readFileSync('src/api/client.ts', 'utf8');
+// Normalize checkout line endings so source-contract checks behave the same on
+// Windows (CRLF) and CI/Linux (LF).
+const readText = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+const app = readText('App.tsx');
+const contracts = readText('src/domain/contracts.ts');
+const apiClient = readText('src/api/client.ts');
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 const appComponent = app.slice(0, app.indexOf('\nfunction Metric('));
 const sessionGateIndex = appComponent.indexOf('  if (sessionLoading) {');
@@ -17,7 +20,7 @@ if (!app.includes('/health')) throw new Error('Missing backend health check inte
 if (!apiClient.includes('AbortController') || !apiClient.includes('DEFAULT_REQUEST_TIMEOUT_MS')) throw new Error('Mobile API calls must have bounded timeouts');
 if (!app.includes('Service unavailable')) throw new Error('Missing offline/error state');
 if (!app.includes('/auth/v1/')) throw new Error('Missing Supabase authentication integration');
-const sessionModule = fs.readFileSync('src/auth/session.ts', 'utf8');
+const sessionModule = readText('src/auth/session.ts');
 if (!sessionModule.includes('tayar_access_token') || !sessionModule.includes('tayar_refresh_token') || !app.includes('sessionVault.current')) throw new Error('Missing secure session lifecycle');
 if (!pkg.dependencies['expo-secure-store']) throw new Error('Secure token storage dependency missing');
 if (!app.includes('/v1/questions?exam_id=rrb_ntpc')) throw new Error('Missing verified question list integration');
@@ -99,7 +102,7 @@ if (missingButtonRole.length > 0) {
 console.log("Accessibility checks passed: " + touchableTags.length + " touch surfaces expose button semantics");
 
 if (!app.includes('from "./src/theme/tokens"')) throw new Error("App must consume the shared design token module");
-const theme = fs.readFileSync('src/theme/tokens.ts', 'utf8');
+const theme = readText('src/theme/tokens.ts');
 for (const token of ['background', 'surfaceRaised', 'textPrimary', 'accentPrimary', 'spacing', 'radii', 'typography', 'layout', 'motion']) {
   if (!theme.includes(token)) throw new Error("Missing shared design token group or semantic token: " + token);
 }
@@ -107,26 +110,26 @@ console.log("Design system checks passed: centralized semantic colors, spacing, 
 
 if (!app.includes('from "./src/components/PageHeader"')) throw new Error("Learner screens must use the shared page header");
 if ((app.match(/<PageHeader\b/g) || []).length !== 7) throw new Error("All seven learner screen headings must use the shared page header");
-const pageHeader = fs.readFileSync('src/components/PageHeader.tsx', 'utf8');
+const pageHeader = readText('src/components/PageHeader.tsx');
 if (!pageHeader.includes('accessibilityRole="header"') || !pageHeader.includes('titleCompact') || !pageHeader.includes("leadingContent?: ReactNode") || !pageHeader.includes("{leadingContent}")) throw new Error("Page headers must expose heading semantics, compact-phone typography and optional leading content");
 console.log("Shared UI checks passed: seven screen headers use accessible responsive typography");
 
 if ((app.match(/<SurfaceCard\b/g) || []).length !== 10 || (app.match(/<\/SurfaceCard>/g) || []).length !== 10) throw new Error("All shared content cards must use SurfaceCard with balanced wrappers");
 if (!app.includes('from "./src/components/SurfaceCard"')) throw new Error("App must consume the shared SurfaceCard component");
-const surfaceCard = fs.readFileSync('src/components/SurfaceCard.tsx', 'utf8');
+const surfaceCard = readText('src/components/SurfaceCard.tsx');
 if (!surfaceCard.includes('colors.surface') || !surfaceCard.includes('radii.lg') || !surfaceCard.includes('spacing.lg')) throw new Error("SurfaceCard must use shared design tokens");
 console.log("Shared surface checks passed: eleven content cards use the tokenized SurfaceCard");
 
 if ((app.match(/<ActionButton\b/g) || []).length !== 8) throw new Error("Static learner actions must use the shared ActionButton");
 if (!app.includes('from "./src/components/ActionButton"')) throw new Error("App must consume the shared ActionButton");
-const actionButton = fs.readFileSync('src/components/ActionButton.tsx', 'utf8');
+const actionButton = readText('src/components/ActionButton.tsx');
 if (!actionButton.includes('accessibilityRole="button"') || !actionButton.includes('accessibilityLabel={accessibilityLabel || label}') || !actionButton.includes('accessibilityState')) throw new Error("ActionButton must expose accessible name and state");
 console.log("Shared action checks passed: eight learner actions use accessible button variants");
 
 if (!app.includes('from "./src/components/FormField"')) throw new Error("Auth forms must use the shared FormField component");
 if ((app.match(/<FormField\b/g) || []).length !== 2) throw new Error("Phone and OTP forms must use the shared FormField component");
 if (app.includes('<TextInput value={phone}') || app.includes('<TextInput value={otp}')) throw new Error("Auth screens must not bypass the shared field primitive");
-const formField = fs.readFileSync('src/components/FormField.tsx', 'utf8');
+const formField = readText('src/components/FormField.tsx');
 for (const requirement of ['accessibilityLabel', 'accessibilityHint', 'keyboardType', 'textContentType', 'selectionColor', 'cursorColor', 'minHeight: 56', 'colors.surfaceRaised']) {
   if (!formField.includes(requirement)) throw new Error("FormField missing accessibility, platform or design requirement: " + requirement);
 }
@@ -135,7 +138,7 @@ console.log("Shared form checks passed: phone and OTP fields use accessible, tok
 if (!app.includes('from "./src/components/ScreenContainer"')) throw new Error("App screens must use the shared ScreenContainer");
 if ((app.match(/<ScreenContainer\b/g) || []).length !== 2 || (app.match(/<\/ScreenContainer>/g) || []).length !== 2) throw new Error("Auth and learner views must use balanced shared ScreenContainer wrappers");
 if (/<ScrollView\b/.test(app)) throw new Error("Screens must not bypass the shared scrolling container");
-const screenContainer = fs.readFileSync('src/components/ScreenContainer.tsx', 'utf8');
+const screenContainer = readText('src/components/ScreenContainer.tsx');
 for (const requirement of ['keyboardShouldPersistTaps', 'keyboardDismissMode="on-drag"', 'showsVerticalScrollIndicator', 'overScrollMode="never"', 'colors.background']) {
   if (!screenContainer.includes(requirement)) throw new Error("ScreenContainer missing keyboard, scroll or theme behavior: " + requirement);
 }

@@ -57,6 +57,10 @@ export default function App() {
   const compactWidth = viewportWidth < layout.compactBreakpoint;
   const pageGutter = viewportWidth < 360 ? 16 : viewportWidth < layout.regularBreakpoint ? 20 : 24;
   const contentMaxWidth = Math.min(viewportWidth, layout.contentMaxWidth);
+  // React Native's SafeAreaView handles iOS safe areas, but Android edge-to-edge
+  // builds still need an explicit status-bar inset for content placed at the top.
+  const statusBarInset = Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) : 0;
+  const pageTopInset = Math.max(18, statusBarInset + 8);
   const [screen, setScreen] = useState<AppScreen>("Today");
   const screenMotion = useRef(new Animated.Value(1)).current;
   const [serviceChecks, setServiceChecks] = useState<Record<string, ServiceCheck>>({});
@@ -494,7 +498,7 @@ export default function App() {
       <SafeAreaView style={s.safe}>
         <StatusBar barStyle="light-content" backgroundColor={C.bg}/>
         <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScreenContainer contentContainerStyle={[s.authPage,{paddingHorizontal:pageGutter,width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
+          <ScreenContainer contentContainerStyle={[s.authPage,{paddingHorizontal:pageGutter,paddingTop:pageTopInset,width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
             <View style={s.minimalAuth}>
               <Text style={s.brand}>TAYAR<Text style={{color:C.teal}}>.AI</Text></Text>
               <SurfaceCard>
@@ -789,9 +793,12 @@ export default function App() {
     <SafeAreaView style={s.safe}>
       <StatusBar barStyle="light-content" backgroundColor={C.bg}/>
       <Animated.View style={{flex:1,opacity:screenMotion,transform:[{translateY:screenMotion.interpolate({inputRange:[0.94,1],outputRange:[12,0]})}]}}>
-      <ScreenContainer style={s.contentScroll} contentContainerStyle={[s.page,{paddingHorizontal:pageGutter,width:"100%",maxWidth:contentMaxWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
-        <View style={s.top}>
-          <View><Text style={s.brand}>TAYAR<Text style={{color:C.teal}}>.AI</Text></Text><Text style={s.kicker}>YOUR PERSONAL EXAM INTELLIGENCE</Text></View>
+      <ScreenContainer style={s.contentScroll} contentContainerStyle={[s.page,{paddingHorizontal:pageGutter,paddingTop:pageTopInset,width:"100%",maxWidth:contentMaxWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
+        <View style={s.top} accessibilityRole="header">
+          <View style={s.brandCopy}>
+            <Text style={s.brand}>TAYAR<Text style={{color:C.teal}}>.AI</Text></Text>
+            <Text style={s.kicker}>PERSONAL EXAM PREPARATION</Text>
+          </View>
           <TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Services")} accessibilityLabel="Open profile and settings" style={s.avatar}><Text style={{color:C.teal,fontWeight:"900",fontSize:17}}>V</Text></TouchableOpacity>
         </View>
         <ServiceStatus status={apiStatus}/>
@@ -963,7 +970,7 @@ const s=StyleSheet.create({
   option:{padding:13,borderRadius:12,borderWidth:1,borderColor:C.border,marginTop:9,backgroundColor:C.bg},optionSelected:{borderColor:C.teal,backgroundColor:"#173C3D"},optionText:{color:C.muted,fontSize:13,lineHeight:19},optionTextSelected:{color:C.text,fontWeight:"700"},feedback:{borderWidth:1,borderRadius:12,padding:13,marginTop:14,gap:6},feedbackTitle:{fontSize:13,fontWeight:"800",marginBottom:4},
   authMessage:{fontSize:12,lineHeight:18,marginTop:12},primaryButton:{backgroundColor:C.teal,borderRadius:13,paddingVertical:14,alignItems:"center",justifyContent:"center",marginTop:18,minHeight:48},primaryButtonText:{color:C.bg,fontWeight:"900",fontSize:14},dimmed:{opacity:.65},
   modeSwitch:{paddingVertical:15,alignItems:"center"},modeText:{color:C.blue,fontSize:12,fontWeight:"700"},statusRow:{flexDirection:"row",alignItems:"center",marginBottom:16},statusDot:{width:7,height:7,borderRadius:4,marginRight:8},statusText:{color:C.muted,fontSize:11},
-  page:{paddingHorizontal:20,paddingTop:18,paddingBottom:30},top:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:20},
+  page:{paddingHorizontal:20,paddingTop:18,paddingBottom:30},top:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",minHeight:56,marginBottom:20},
   avatar:{width:42,height:42,borderRadius:15,backgroundColor:C.panel2,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:C.border},
   heading:{color:C.text,fontSize:35,lineHeight:40,fontWeight:"800",letterSpacing:-1},sub:{color:C.muted,fontSize:14,marginTop:10,marginBottom:22},
   hero:{backgroundColor:C.panel,borderRadius:22,padding:18,borderWidth:1,borderColor:C.border,marginBottom:26},label:{color:C.muted,fontSize:10,letterSpacing:1.2,fontWeight:"800"},heroTitle:{color:C.text,fontSize:18,fontWeight:"700",marginTop:8},
@@ -979,7 +986,7 @@ const s=StyleSheet.create({
 ,
   contentArea:{flex:1},contentScroll:{flex:1},
   bottomBar:{flexDirection:"row",alignItems:"center",justifyContent:"space-around",paddingTop:8,paddingBottom:8,paddingHorizontal:10,backgroundColor:"#0D1729",borderTopWidth:1,borderTopColor:C.border},tabButton:{flex:1,alignItems:"center",justifyContent:"center",minHeight:54,gap:3},tabIconWrap:{width:40,height:30,borderRadius:12,alignItems:"center",justifyContent:"center"},tabIconActive:{backgroundColor:"#173C3D"},tabGlyph:{fontSize:20,color:"#8191AA",fontWeight:"700"},tabGlyphActive:{color:C.teal},tabLabel:{fontSize:10,color:"#8191AA",fontWeight:"700"},tabLabelActive:{color:C.teal,fontWeight:"900"},
-  greeting:{color:C.teal,fontSize:13,fontWeight:"800",marginBottom:8},momentumCard:{flexDirection:"row",alignItems:"center",padding:15,borderRadius:19,backgroundColor:"#142B3C",borderWidth:1,borderColor:"#24505A",marginBottom:22,gap:12},momentumIcon:{width:42,height:42,borderRadius:15,backgroundColor:"#1C4550",alignItems:"center",justifyContent:"center"},momentumGlyph:{color:C.teal,fontSize:22},momentumCopy:{flex:1},momentumTitle:{color:C.text,fontSize:13,fontWeight:"900",marginBottom:5},momentumText:{color:"#B4C5D5",fontSize:11,lineHeight:17},
+  brandCopy:{flex:1,paddingRight:16},greeting:{color:C.teal,fontSize:13,fontWeight:"800",marginBottom:8},momentumCard:{flexDirection:"row",alignItems:"center",padding:15,borderRadius:19,backgroundColor:"#142B3C",borderWidth:1,borderColor:"#24505A",marginBottom:22,gap:12},momentumIcon:{width:42,height:42,borderRadius:15,backgroundColor:"#1C4550",alignItems:"center",justifyContent:"center"},momentumGlyph:{color:C.teal,fontSize:22},momentumCopy:{flex:1},momentumTitle:{color:C.text,fontSize:13,fontWeight:"900",marginBottom:5},momentumText:{color:"#B4C5D5",fontSize:11,lineHeight:17},
   learnHero:{padding:19,borderRadius:22,backgroundColor:"#1A2D4A",borderWidth:1,borderColor:"#304C70",marginBottom:24},learnBadge:{alignSelf:"flex-start",backgroundColor:"#25486A",paddingHorizontal:10,paddingVertical:6,borderRadius:8},learnBadgeText:{color:"#B8D5FF",fontSize:9,fontWeight:"900",letterSpacing:1},learnHeroTitle:{color:C.text,fontSize:19,fontWeight:"900",marginTop:18,marginBottom:8},learnHeroBody:{color:"#C1CDDE",fontSize:12,lineHeight:19},
   courseCard:{flexDirection:"row",alignItems:"center",gap:13,padding:15,borderRadius:18,backgroundColor:C.panel,borderWidth:1,borderColor:C.border,marginBottom:11},courseMuted:{opacity:.78},courseIcon:{width:48,height:48,borderRadius:16,backgroundColor:"#1B4050",alignItems:"center",justifyContent:"center"},courseGlyph:{fontSize:23,color:C.teal},courseIconMuted:{width:48,height:48,borderRadius:16,backgroundColor:C.panel2,alignItems:"center",justifyContent:"center"},courseGlyphMuted:{fontSize:21,color:C.muted},courseCopy:{flex:1},courseTitle:{color:C.text,fontSize:15,fontWeight:"900"},courseDescription:{color:C.muted,fontSize:11,lineHeight:17,marginTop:4},courseMeta:{color:C.teal,fontSize:9,fontWeight:"900",letterSpacing:.6,marginTop:9},comingSoon:{color:C.amber,fontSize:9,fontWeight:"900",letterSpacing:.8,marginTop:9},
   learningStep:{flexDirection:"row",alignItems:"center",gap:12,minHeight:62},stepNumber:{width:34,height:34,borderRadius:12,backgroundColor:"#1B4050",alignItems:"center",justifyContent:"center"},stepNumberText:{color:C.teal,fontSize:11,fontWeight:"900"},stepCopy:{flex:1},stepTitle:{color:C.text,fontSize:12,fontWeight:"800",marginBottom:3},stepConnector:{position:"absolute",left:16,top:48,width:1,height:16,backgroundColor:C.border},
