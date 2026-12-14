@@ -1,0 +1,2 @@
+# Sprint 0B status
+Draft business model, market validation plan, feasibility, BRD, PRD, SRS, roadmap and initial RTM created. No field interviews, paid pilot, source revalidation, legal review or owner approval performed. G1/G2 remain open. Proposed metrics/prices are hypotheses. Sprint 0A remains open for full reference audit, mandatory ruleset enforcement and owner approval. No implementation or release authorization.

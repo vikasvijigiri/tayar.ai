@@ -1,5 +1,2 @@
-# Roadmap
-
-Status: draft scaffold — not approved or complete.
-
-See proposed sprint sequence in [master checklist](../governance/sdlc-master-checklist.md). Scope and estimates pending.
+# Roadmap (draft)
+0A governance; 0B business and requirements; 0C HLD/ERD/NFR; 0D identity LLD/threat model/RTM; 1 auth fix; 2 reliability; 3 multi-exam; 4 career assessment; 5 skill passport; 6 institutions; 7 private readiness; 8 commercial; 9 UAT; 10 Android release; 11 Play publishing. Sequence is dependency-based, not a delivery promise. Validate market before commercial scope; do not bypass gates.
