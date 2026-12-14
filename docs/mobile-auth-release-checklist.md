@@ -1,5 +1,8 @@
 # Tayar.ai mobile authentication release checklist
 
+> **Status clarification (2026-12-14):** Legacy Supabase-specific instructions retained for historical/legacy migration use only. Do not use as the current Firebase release procedure. See [current release checklist](releases/mobile-authentication.md).
+
+
 The mobile app intentionally supports **SMS OTP and Google OAuth only**. Email/password endpoints are disabled.
 
 ## Supabase Auth configuration

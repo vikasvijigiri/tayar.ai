@@ -1,5 +1,8 @@
 # Tayar.ai release-readiness runbook
 
+> **Status clarification (2026-12-14):** Section 1 and the Supabase OTP owner checklist are legacy instructions; do not use them as Firebase E2E evidence. See [current authentication checklist](../releases/mobile-authentication.md). Other sections remain subject to release verification.
+
+
 This runbook separates repository work from account-owner configuration. Never paste secret values into issues, pull requests, chat messages, logs or source files.
 
 ## 1. Authenticated Android E2E
