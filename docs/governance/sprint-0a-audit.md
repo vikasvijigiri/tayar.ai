@@ -1,0 +1,28 @@
+# Sprint 0A governance audit
+Status: repository changes proposed; owner approval and workflow verification pending.
+Baseline: 4fd9d356c3f2b49ac6a71cb1c1f7060944e29e30. Existing documents retained to avoid broken references.
+## Inventory and reconciliation
+| Existing document | Disposition |
+|---|---|
+| architecture/ai-caching-and-deduplication.md | Design target; shared Redis not live |
+| content/question-source-provenance.md | Preserve; rights unknown, release blocker |
+| engineering/auth-acceptance-increment.md | Proposed auth design, not approved |
+| engineering/auth-red-baseline.md | Historical run evidence, not latest status |
+| engineering/backend-auth-audit-2026-12-11.md | Historical audit; mobile Supabase description predates native Firebase adapter |
+| engineering/backend-reliability-standards.md | Existing engineering standard; retain |
+| engineering/production-readiness.md | Existing release assessment; link from releases |
+| engineering/redis-coordination-adr.md | Proposed ADR; staging dependency |
+| firebase-auth-migration.md | Staged migration; reconcile with current native adapter before release |
+| mobile-auth-release-checklist.md | Legacy Supabase-specific checklist; not current Firebase release instructions |
+| operations/release-readiness-runbook.md | Supabase E2E instructions require Firebase reconciliation |
+## Governance gaps
+Main ruleset 29217512 active: PR and eight required checks, no required approving review or code-owner review. New governance workflow is not yet a required check. Owner must configure enforcement and verify CODEOWNERS eligibility and private reporting. Existing quality gates have coverage reporting, not a numeric threshold. Do not invent approval or mark architecture complete.
+## Evidence
+Native Firebase adapter exists in mobile/src/auth/firebase.ts; legacy session module also exists. This does not prove deployed provider configuration. Auth acceptance workflow includes history SQL before provisioning. Historical expanded RED run 49351740801: 187 passed, 14 failed; live public baseline passed; missing provisioning RPC failed DB job. No auth fix authorized.
+## Checklist
+- [x] Master checklist and documentation hierarchy
+- [x] Inventory and initial reconciliation register
+- [ ] Full document-content review and reference migration
+- [x] Draft issue/PR templates, contribution/security/changelog and CODEOWNERS
+- [ ] Verify governance workflow execution and required status enforcement
+- [ ] Owner approval and sprint closure

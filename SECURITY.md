@@ -1,0 +1,2 @@
+# Security
+Do not disclose vulnerabilities, credentials or learner data in public issues. Use GitHub private vulnerability reporting if enabled; otherwise contact the repository owner privately before sending sensitive details. Reporting channel availability must be verified by the owner. Include affected version, impact and sanitized reproduction. Do not test destructive or high-load scenarios against production. No response-time promise is established. Rotate exposed credentials and follow incident procedures.
