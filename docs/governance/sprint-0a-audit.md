@@ -29,3 +29,6 @@ Native Firebase adapter exists in mobile/src/auth/firebase.ts; legacy session mo
 
 ## Follow-up verification
 Governance workflow run 49355136271 passed on 28de67921887069d00328011878e8724ca8069df; file-presence check only. Auth acceptance, backend CI and quality gates remain red. Native Firebase calls confirmed in App.tsx. Legacy docs annotated and current draft release checklist added. Full content/reference audit and owner approval remain open. Required-check administration is not exposed by the available GitHub connector; owner action needed.
+
+## Cross-reference audit
+All 51 Markdown files under docs at a2836034b519c1f952233b61133b89055169df84 were fetched in three batches and scanned for simple relative Markdown link targets. Two broken links in question-source-provenance.md identified and corrected. Added CI local-link validation (anchors/external links excluded). This is a structural scan, not exhaustive semantic approval. Historical auth docs annotated; remaining full semantic review and owner ruleset approval are not certified.
