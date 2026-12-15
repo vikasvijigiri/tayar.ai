@@ -1,0 +1,2 @@
+# Runtime evidence 2026-12-15
+Render live deployment 20278f3882f32a6e77900bd242659c21586476ca, Dec 11. Service-level Firebase enabled flag, project ID and service account JSON key names present; values not fetched. Metrics bearer and learner services enabled keys absent from service list; linked environment groups excluded, effective settings unknown. Groq key present, Gemini/Cerebras keys not listed; fallback capability unverified. No secrets retrieved. Prior architecture branch is not deployed. Real authentication, readiness and provider failover evidence remain required.
