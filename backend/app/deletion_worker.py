@@ -3,6 +3,9 @@
 Only Firebase-only identities are supported. Unsupported legacy identities
 fail closed for review; no claim of complete account deletion is made.
 """
+from uuid import UUID, uuid4
+
+import httpx
 from firebase_admin import auth
 
 from app.firebase_auth import get_firebase_app
@@ -23,3 +26,33 @@ def revoke_identities(identities: list[dict]) -> bool:
         # Do not persist raw provider exceptions or identifiers in logs.
         return False
     return True
+
+
+def run_once(client: httpx.Client, base_url: str, service_key: str) -> str:
+    """Process one job using a fresh lease; caller owns environment authorization."""
+    lease = str(uuid4())
+    headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+    root = base_url.rstrip("/") + "/rest/v1/rpc/"
+    try:
+        response = client.post(root + "claim_account_revocation", headers=headers,
+                               json={"p_lease": lease})
+        response.raise_for_status()
+        job = response.json()
+        if job is None:
+            return "idle"
+        if not isinstance(job, dict) or set(job) != {"request_id", "lease_id", "identities"}:
+            return "invalid_job"
+        request_id = str(UUID(job["request_id"]))
+        if job["lease_id"] != lease:
+            return "invalid_job"
+        success = revoke_identities(job["identities"])
+        response = client.post(root + "finish_account_revocation", headers=headers,
+                               json={"p_request": request_id, "p_lease": lease, "p_success": success})
+        response.raise_for_status()
+        state = response.json()
+        if state not in (("revoked",) if success else ("pending", "review")):
+            return "invalid_result"
+        return state
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+        # The durable lease expires if completion cannot be acknowledged.
+        return "unavailable"
