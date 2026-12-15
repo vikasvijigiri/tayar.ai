@@ -30,7 +30,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Defer live production smoke until main deployment
+        if: github.event_name == 'pull_request'
+        run: echo "Live smoke validation runs after the migrated commit is deployed to main."
       - name: Wait for Render health endpoint
+        if: github.event_name != 'pull_request'
         env:
           API_BASE_URL: https://tayar-ai-api.onrender.com
         run: |
@@ -54,6 +58,7 @@ jobs:
           exit 1
 
       - name: Verify config and Prometheus metrics
+        if: github.event_name != 'pull_request'
         env:
           API_BASE_URL: https://tayar-ai-api.onrender.com
         run: |
@@ -85,6 +90,7 @@ jobs:
           fi
 
       - name: Verify protected endpoints reject anonymous requests
+        if: github.event_name != 'pull_request'
         env:
           API_BASE_URL: https://tayar-ai-api.onrender.com
         run: |
@@ -141,6 +147,7 @@ jobs:
           fi
 
       - name: Verify Firestore-backed readiness and verified question delivery
+        if: github.event_name != 'pull_request'
         env:
           API_BASE_URL: https://tayar-ai-api.onrender.com
         run: |
