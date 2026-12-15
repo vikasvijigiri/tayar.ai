@@ -1,4 +1,4 @@
--- RED acceptance: implementation intentionally absent until this contract is exercised.
+-- Request acceptance contract; original RED verified in run 49481952499.
 begin;
 do $$
 declare a uuid; b uuid; req uuid := gen_random_uuid(); first_result jsonb; again jsonb;
@@ -11,6 +11,10 @@ begin
   end if;
   again := public.request_account_deletion(a,req);
   if again is distinct from first_result then raise exception 'Idempotency failure'; end if;
+  if public.request_account_deletion(a,gen_random_uuid()) is distinct from first_result then raise exception 'Alternate key changed receipt'; end if;
+  if (select count(*) from public.account_deletion_requests where user_id=a)<>1 then raise exception 'Duplicate request'; end if;
+  if (select access_version from public.app_users where id=a)<>1 then raise exception 'Version changed on replay'; end if;
+  if has_table_privilege('authenticated','public.account_deletion_requests','SELECT') then raise exception 'Client request visibility'; end if;
   if (select access_state from public.app_users where id=a) <> 'deletion_pending'
      or (select access_state from public.app_users where id=b) <> 'active' then
     raise exception 'Wrong account state';
