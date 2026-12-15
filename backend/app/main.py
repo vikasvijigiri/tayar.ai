@@ -844,57 +844,37 @@ async def get_hint(payload: HintIn, request: Request):
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         raise HTTPException(status_code=401, detail="Bearer access token required.")
-    base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
-    anon_key = os.getenv("SUPABASE_ANON_KEY", "")
-    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not base_url or not anon_key or not service_key:
-        raise HTTPException(status_code=503, detail="Verified solution service is not configured.")
-
-    headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
-
     try:
-        async with pooled_http_client(12.0) as client:
-            user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
-
-            question_response = await safe_get(client,
-                f"{base_url}/rest/v1/questions",
-                params={
-                    "select": "solution_steps,topic_id",
-                    "id": f"eq.{payload.question_id}",
-                    "active": "eq.true",
-                    "source_verified": "eq.true",
-                    "limit": "1",
-                },
-                headers=headers,
-            )
-            question_response.raise_for_status()
-            matches = _upstream_list(question_response, "Verified question service returned invalid question data.")
-            if not matches:
+        user_id = await resolve_app_user_id(None, token, "", "", "") if firestore_enabled() else None
+        if firestore_enabled():
+            question = await get_question(str(payload.question_id))
+            if not question:
                 raise HTTPException(status_code=404, detail="Verified question not found.")
-            question = matches[0]
-            steps = question.get("solution_steps")
-            if steps is None:
-                steps = []
-            if not isinstance(steps, list) or any(
-                not isinstance(step, str) or not step.strip() for step in steps
-            ):
-                raise HTTPException(status_code=502, detail="Verified solution service returned invalid solution steps.")
-            if not steps:
-                return {"hint": "A verified solution is not available for this question yet.", "provider": None}
-            topic = str(question.get("topic_id") or "RRB NTPC")
-            topic_id = question.get("topic_id")
-            if topic_id:
-                topic_response = await safe_get(client,
-                    f"{base_url}/rest/v1/topics",
-                    params={"select": "name", "id": f"eq.{topic_id}", "limit": "1"},
-                    headers=headers,
-                )
-                if topic_response.is_success:
-                    topic_rows = _upstream_list(topic_response, "Topic service returned invalid data.")
-                    if topic_rows:
-                        topic_name = topic_rows[0].get("name")
-                        if isinstance(topic_name, str) and topic_name.strip():
-                            topic = topic_name.strip()
+            steps = question.get("solution_steps") or []
+            topic = str(question.get("topic_name") or question.get("topic_id") or "RRB NTPC")
+        else:
+            base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+            anon_key = os.getenv("SUPABASE_ANON_KEY", "")
+            service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+            if not base_url or not anon_key or not service_key:
+                raise HTTPException(status_code=503, detail="Verified solution service is not configured.")
+            headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+            async with pooled_http_client(12.0) as client:
+                user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
+                question_response = await safe_get(client, f"{base_url}/rest/v1/questions", params={
+                    "select": "solution_steps,topic_id", "id": f"eq.{payload.question_id}",
+                    "active": "eq.true", "source_verified": "eq.true", "limit": "1"}, headers=headers)
+                question_response.raise_for_status()
+                matches = _upstream_list(question_response, "Verified question service returned invalid question data.")
+                if not matches:
+                    raise HTTPException(status_code=404, detail="Verified question not found.")
+                question = matches[0]
+                steps = question.get("solution_steps") or []
+                topic = str(question.get("topic_id") or "RRB NTPC")
+        if not isinstance(steps, list) or any(not isinstance(step, str) or not step.strip() for step in steps):
+            raise HTTPException(status_code=502, detail="Verified solution service returned invalid solution steps.")
+        if not steps:
+            return {"hint": "A verified solution is not available for this question yet.", "provider": None}
     except HTTPException:
         raise
     except httpx.HTTPStatusError:
