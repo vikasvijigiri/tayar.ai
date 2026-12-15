@@ -95,10 +95,14 @@ async def resolve_app_user_id(
             claims = None
 
         if claims is not None:
-            return await lookup_app_user_id(client, base_url, service_key, "firebase", claims["uid"])
+            learner = await lookup_app_user_id(client, base_url, service_key, "firebase", claims["uid"])
+            await require_active_learner(client, base_url, service_key, learner)
+            return learner
 
     # The foundation migration preserves legacy Supabase UUIDs as app_users.id.
-    return await verify_legacy_supabase_user(client, token, base_url, anon_key)
+    learner = await verify_legacy_supabase_user(client, token, base_url, anon_key)
+    await require_active_learner(client, base_url, service_key, learner)
+    return learner
 
 
 async def lookup_app_user_id(client, base_url: str, service_key: str, provider: str, subject: str) -> str:
@@ -121,3 +125,23 @@ async def lookup_app_user_id(client, base_url: str, service_key: str, provider: 
         return str(UUID(rows[0]["app_user_id"]))
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
         raise HTTPException(502, "Firebase identity mapping is invalid.") from exc
+
+
+async def require_active_learner(client, base_url: str, service_key: str, learner: str) -> None:
+    """Rollout flag: enable only after lifecycle migration and compatibility rehearsal."""
+    if os.getenv("ACCOUNT_ACCESS_ENFORCED", "false").lower() != "true":
+        return
+    try:
+        response = await safe_get(
+            client, f"{base_url}/rest/v1/app_users",
+            params={"select": "access_state", "id": f"eq.{learner}", "limit": "2"},
+            headers=_admin_headers(service_key),
+        )
+        response.raise_for_status()
+        rows = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(503, "Account access verification unavailable.") from exc
+    if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
+        raise HTTPException(503, "Account access verification unavailable.")
+    if rows[0].get("access_state") != "active":
+        raise HTTPException(403, "Account access restricted.")
