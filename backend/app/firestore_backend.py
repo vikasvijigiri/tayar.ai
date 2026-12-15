@@ -138,3 +138,23 @@ async def list_attempts(*, user_id: str, limit: int = 100, offset: int = 0) -> l
 
     return await asyncio.to_thread(operation)
 
+
+async def create_lifecycle_request(*, user_id: str, request_id: str, action: str) -> dict[str, str]:
+    """Create an idempotent deletion/recovery request under the owning user."""
+    if action not in {"deletion", "recovery"}:
+        raise ValueError("Unsupported lifecycle action")
+    client = get_firestore_client()
+
+    def operation():
+        ref = (client.collection("users").document(user_id)
+               .collection(f"{action}_requests").document(request_id))
+        snapshot = ref.get()
+        if snapshot.exists:
+            data = snapshot.to_dict() or {}
+            return {"request_id": ref.id, "status": data.get("status", "pending")}
+        status = "review" if action == "recovery" else "pending"
+        ref.set({"status": status, "created_at": firestore.SERVER_TIMESTAMP})
+        return {"request_id": ref.id, "status": status}
+
+    return await asyncio.to_thread(operation)
+
