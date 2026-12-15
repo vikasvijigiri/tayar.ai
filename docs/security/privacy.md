@@ -1,5 +1,12 @@
-# Privacy
-
-Status: draft scaffold — not approved or complete.
-
-Pending: data inventory, consent, retention, deletion, export and minors.
+# Privacy and learner data lifecycle — Sprint 1 candidate
+Status: proposed engineering controls, legal/owner review required before release.
+## Data inventory
+Identity: stable learner UUID and verified provider subject; provider stores sign-in contact details. Learning: attempts, assessments, skill evidence and recommendations. Institution: memberships and scoped progress, future. Commerce: entitlement/payment reference, future, no card storage. Operational: correlation ID, bounded error categories and timing; never raw bearer, OTP, service credential, full provider claims or sensitive prompt payload. Access: learner own data, assigned staff only within approved institution scope, audited support, restricted service roles.
+## Recovery
+Prefer original provider recovery. Reauthenticate both accounts for explicit linking; never auto-merge by phone/email or accept screenshot/claimed UUID as ownership proof. Lost legacy proof: support case with documented provider-verifiable proof, restricted reviewer, no automatic remap, notify verified contact where safe. Recycled phone or disputed ownership: freeze sensitive changes and escalate. No staff override endpoint in MVP. Recovery outcomes must be audited without retaining raw credentials. No recovery SLA promised until staffed.
+## Deletion
+Require recent reauthentication and explicit confirmation; create idempotent request, mark account deletion pending, deny subsequent access/entitlement changes, revoke provider sessions, remove or anonymize scoped records under approved retention obligations; remove provider identities only after preventing silent re-provisioning by stale tokens. External operations use durable retry state, no false success. Keep minimal non-reversible audit evidence only if legally justified. Backups expire on approved schedule; restoration must reapply deletion ledger before serving. Provider deletion is not equivalent to immediate token invalidation. User-visible status and support channel required. No destructive endpoint until policy and tests approved.
+## Export and retention
+Export own verified records with stable schema and pagination, short-lived authenticated delivery, no other learner data or answer-key leakage. Proposed retention schedule to validate: operational redacted logs 30 days, unused export files 24 hours, active learner data while account active, backup expiry according to tested provider capability. These are proposals, not deployed or legally certified. Consent versions, purpose limits, child/guardian requirements, grievance/contact process and jurisdiction-specific review remain open.
+## Acceptance
+Two-account isolation; stale/revoked token denied; deletion pending blocks reads/writes; repeated request same state; provider outage cannot report complete; recovery cannot transfer history without proof; restore respects deletion; logs/exports inspected for PII. Test on isolated environment only. No production mutation.
