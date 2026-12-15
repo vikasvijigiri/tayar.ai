@@ -21,7 +21,13 @@ from starlette.routing import Match
 from app.account_lifecycle import router as account_lifecycle_router
 from app.circuit_breaker import CircuitBreaker
 from app.identity import resolve_app_user_id
-from app.firestore_backend import get_published_questions, get_question, is_enabled as firestore_enabled, save_attempt
+from app.firestore_backend import (
+    get_published_questions,
+    get_question,
+    is_enabled as firestore_enabled,
+    list_attempts,
+    save_attempt,
+)
 from app.learner import router as learner_router
 from app.resilience import safe_get
 
@@ -473,6 +479,30 @@ def metrics(authorization: str | None = Header(default=None)):
 @app.get("/health/ready")
 async def readiness():
     """Readiness probe for configured backend dependencies; never returns secret values."""
+    if firestore_enabled():
+        try:
+            from app.firestore_backend import get_published_questions
+            questions = await get_published_questions(exam_id="rrb_ntpc", limit=1)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail={"status": "not_ready", "dependencies": {"firestore": "unavailable"}},
+            ) from exc
+        if not questions:
+            raise HTTPException(
+                status_code=503,
+                detail={"status": "not_ready", "dependencies": {"question_bank": "empty"}},
+            )
+        return {
+            "status": "ready",
+            "dependencies": {
+                "firestore": "connected",
+                "question_bank": "available",
+                "ai_provider_configured": any(
+                    os.getenv(key) for key in ("GROQ_API_KEY", "GEMINI_API_KEY", "CEREBRAS_API_KEY")
+                ),
+            },
+        }
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -583,10 +613,6 @@ async def onboard_firebase_account(request: Request):
             raise ValueError("Invalid body")
     except (ValueError, UnicodeError) as exc:
         raise HTTPException(422, "Invalid onboarding request.") from exc
-    base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
-    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not base_url or not service_key:
-        raise HTTPException(503, "Authentication service is temporarily unavailable.")
     try:
         claims = await asyncio.to_thread(verify_firebase_id_token, token.strip(), check_revoked=True)
     except FirebaseTokenError as exc:
@@ -602,6 +628,10 @@ async def onboard_firebase_account(request: Request):
         except Exception as exc:
             raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
         return JSONResponse({"learner_id": str(learner["id"])}, headers={"Cache-Control": "no-store"})
+    base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not base_url or not service_key:
+        raise HTTPException(503, "Authentication service is temporarily unavailable.")
     try:
         async with pooled_http_client(12.0) as client:
             from app.identity_tombstone import configured_fingerprint
@@ -711,8 +741,8 @@ def config():
         "ai_enabled": any(
             os.getenv(k) for k in ("GROQ_API_KEY", "GEMINI_API_KEY", "CEREBRAS_API_KEY")
         ),
-        "supabase_url": os.getenv("SUPABASE_URL", "").rstrip("/"),
-        "supabase_anon_key": os.getenv("SUPABASE_ANON_KEY", ""),
+        "data_backend": os.getenv("DATA_BACKEND", "supabase").strip().lower(),
+        "firebase_project_id": os.getenv("FIREBASE_PROJECT_ID", "").strip(),
         "learner_services_enabled": os.getenv("LEARNER_SERVICES_ENABLED", "false").lower() == "true",
     }
 
@@ -1449,6 +1479,32 @@ async def attempts_history(
     if scheme.lower() != "bearer" or not token.strip():
         raise HTTPException(status_code=401, detail="Bearer access token required.")
 
+    if firestore_enabled():
+        try:
+            user_id = await resolve_app_user_id(None, token, "", "", "")
+            rows = await list_attempts(user_id=user_id, limit=limit, offset=offset)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(503, "Attempt history service is temporarily unavailable.") from exc
+        history = []
+        for row in rows:
+            question = await get_question(str(row.get("question_id")))
+            if not question or question.get("exam_id") != exam_id:
+                continue
+            history.append({
+                "question_id": row.get("question_id"),
+                "question_text": question.get("question_text"),
+                "topic": question.get("topic_name") or question.get("topic_id") or "Unclassified",
+                "is_correct": row.get("is_correct") is True,
+                "answer_given": row.get("answer_given"),
+                "elapsed_ms": row.get("elapsed_ms"),
+                "created_at": row.get("created_at"),
+                "source_document": question.get("source_document"),
+                "source_page": question.get("source_page"),
+            })
+        return {"exam_id": exam_id, "attempts": history, "limit": limit, "offset": offset}
+
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -1510,6 +1566,27 @@ async def attempts_summary(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         raise HTTPException(status_code=401, detail="Bearer access token required.")
+    if firestore_enabled():
+        try:
+            user_id = await resolve_app_user_id(None, token, "", "", "")
+            attempts = await list_attempts(user_id=user_id, limit=1000)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(503, "Attempt summary service is temporarily unavailable.") from exc
+        rows = []
+        for attempt in attempts:
+            question = await get_question(str(attempt.get("question_id")))
+            if not question or question.get("exam_id") != exam_id:
+                continue
+            rows.append({
+                **attempt,
+                "questions": {"topic_id": question.get("topic_id"),
+                              "topics": {"name": question.get("topic_name"), "slug": question.get("topic_id")}},
+            })
+        summary = summarize_attempt_rows(rows)
+        summary["exam_id"] = exam_id
+        return summary
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
