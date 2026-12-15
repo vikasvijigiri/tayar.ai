@@ -1,0 +1,2 @@
+# Sprint 0D
+Draft authentication LLD, API contract, sequence, UX journey, STRIDE and test plan prepared under reversible design exception; G3/G4/G5 not passed. Existing RED tests predate final design review; reconcile before implementation. No auth fix, migration or deployment performed. Pending review, exact API schema, complete recovery/deletion policy, staging provider/device evidence, independent security review and test reconciliation.
