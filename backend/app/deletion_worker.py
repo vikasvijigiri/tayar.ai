@@ -32,6 +32,22 @@ def revoke_identities(identities: list[dict]) -> bool:
 
 def run_once(client: httpx.Client, base_url: str, service_key: str) -> str:
     """Process one job using a fresh lease; caller owns environment authorization."""
+    if os.getenv("DATA_BACKEND", "supabase").strip().lower() == "firestore":
+        try:
+            from app.firestore_backend import get_firestore_client
+            db = get_firestore_client()
+            jobs = list(db.collection_group("deletion_requests").where("status", "==", "pending").limit(1).stream())
+            if not jobs:
+                return "idle"
+            job = jobs[0]
+            user_ref = job.reference.parent.parent
+            if user_ref is None or not user_ref.id:
+                return "invalid_job"
+            auth.revoke_refresh_tokens(user_ref.id, app=get_firebase_app())
+            job.reference.update({"status": "revoked"})
+            return "revoked"
+        except Exception:
+            return "unavailable"
     lease = str(uuid4())
     headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     root = base_url.rstrip("/") + "/rest/v1/rpc/"
