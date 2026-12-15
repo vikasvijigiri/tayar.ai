@@ -36,3 +36,38 @@ export async function signOutFirebase(): Promise<void> {
 export function subscribeToFirebaseUser(listener: (user: FirebaseAuthTypes.User | null) => void): () => void {
   return auth().onAuthStateChanged(listener);
 }
+
+/** Bind reauthentication to the same native user and application bearer. */
+export async function lifecycleUser(token: string): Promise<FirebaseAuthTypes.User> {
+  const user = auth().currentUser;
+  if (!user || await user.getIdToken() !== token || auth().currentUser?.uid !== user.uid) {
+    throw new Error("Sign in again before changing your account.");
+  }
+  return user;
+}
+
+export async function reauthenticateGoogle(user: FirebaseAuthTypes.User): Promise<string> {
+  configureFirebaseAuth();
+  if (auth().currentUser?.uid !== user.uid) throw new Error("Account changed.");
+  await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+  const result = await GoogleSignin.signIn();
+  const idToken = result.data?.idToken;
+  if (!idToken) throw new Error("Google confirmation cancelled.");
+  await user.reauthenticateWithCredential(auth.GoogleAuthProvider.credential(idToken));
+  if (auth().currentUser?.uid !== user.uid) throw new Error("Account changed.");
+  return user.getIdToken(true);
+}
+
+export async function startPhoneReauthentication(user: FirebaseAuthTypes.User): Promise<string> {
+  if (auth().currentUser?.uid !== user.uid || !user.phoneNumber) throw new Error("Phone sign-in unavailable.");
+  const confirmation = await auth().verifyPhoneNumber(user.phoneNumber);
+  if (!confirmation.verificationId || auth().currentUser?.uid !== user.uid) throw new Error("Phone confirmation unavailable.");
+  return confirmation.verificationId;
+}
+
+export async function finishPhoneReauthentication(user: FirebaseAuthTypes.User, verificationId: string, code: string): Promise<string> {
+  if (auth().currentUser?.uid !== user.uid || !/^\d{6}$/.test(code)) throw new Error("Check your verification code.");
+  await user.reauthenticateWithCredential(auth.PhoneAuthProvider.credential(verificationId, code));
+  if (auth().currentUser?.uid !== user.uid) throw new Error("Account changed.");
+  return user.getIdToken(true);
+}
