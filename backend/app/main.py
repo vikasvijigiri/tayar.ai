@@ -546,6 +546,49 @@ async def readiness():
     }
 
 
+@app.post("/v1/auth/onboard", responses={401: {}, 422: {}, 502: {}, 503: {}})
+async def onboard_firebase_account(request: Request):
+    """Explicitly provision a new learner; never infer identity from request data."""
+    from app.firebase_auth import FirebaseAuthConfigurationError, FirebaseTokenError, verify_firebase_id_token
+
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(401, "Bearer access token required.", headers={"WWW-Authenticate": "Bearer"})
+    if os.getenv("FIREBASE_AUTH_ENABLED", "false").strip().lower() not in {"true", "1", "yes"}:
+        raise HTTPException(503, "Authentication service is temporarily unavailable.")
+    try:
+        raw = await request.body()
+        if raw and json.loads(raw) != {}:
+            raise ValueError("Invalid body")
+    except (ValueError, UnicodeError) as exc:
+        raise HTTPException(422, "Invalid onboarding request.") from exc
+    base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not base_url or not service_key:
+        raise HTTPException(503, "Authentication service is temporarily unavailable.")
+    try:
+        claims = await asyncio.to_thread(verify_firebase_id_token, token.strip(), check_revoked=True)
+    except FirebaseTokenError as exc:
+        raise HTTPException(401, "Invalid or expired access token.", headers={"WWW-Authenticate": "Bearer"}) from exc
+    except FirebaseAuthConfigurationError as exc:
+        raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
+    try:
+        async with pooled_http_client(12.0) as client:
+            response = await client.post(
+                f"{base_url}/rest/v1/rpc/provision_firebase_identity",
+                headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
+                json={"p_firebase_subject": claims["uid"]},
+            )
+            response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
+    try:
+        learner_id = str(UUID(response.json()))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise HTTPException(502, "Firebase identity mapping is invalid.") from exc
+    return JSONResponse({"learner_id": learner_id}, headers={"Cache-Control": "no-store"})
+
+
 @app.post("/v1/auth/link")
 async def link_firebase_account(request: Request):
     """Link a verified Firebase identity to the currently authenticated legacy account."""
@@ -554,7 +597,7 @@ async def link_firebase_account(request: Request):
         FirebaseTokenError,
         verify_firebase_id_token,
     )
-    from app.identity import verify_legacy_supabase_user
+    from app.identity import verify_legacy_supabase_user, lookup_app_user_id
     scheme, _, firebase_token = request.headers.get("authorization", "").partition(" ")
     legacy_token = request.headers.get("x-legacy-supabase-token", "").strip()
     if scheme.lower() != "bearer" or not firebase_token.strip() or not legacy_token:
@@ -573,6 +616,7 @@ async def link_firebase_account(request: Request):
     try:
         async with pooled_http_client(12.0) as client:
             legacy_user_id = await verify_legacy_supabase_user(client, legacy_token, base_url, anon_key)
+            expected_id = await lookup_app_user_id(client, base_url, service_key, "supabase", legacy_user_id)
             admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
             response = await client.post(
                 f"{base_url}/rest/v1/rpc/link_firebase_identity",
@@ -588,8 +632,12 @@ async def link_firebase_account(request: Request):
                 linked_user_id = response.json()
             except ValueError as exc:
                 raise HTTPException(status_code=502, detail="Account linking returned an invalid response.") from exc
-            if not isinstance(linked_user_id, str) or not linked_user_id:
-                raise HTTPException(status_code=502, detail="Account linking could not confirm the learner profile.")
+            try:
+                linked_user_id = str(UUID(linked_user_id))
+                if linked_user_id != expected_id:
+                    raise ValueError("Mapping mismatch")
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise HTTPException(502, "Account linking could not confirm the learner profile.") from exc
     except HTTPException:
         raise
     except httpx.HTTPStatusError as exc:
