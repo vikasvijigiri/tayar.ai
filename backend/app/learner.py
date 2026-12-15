@@ -52,7 +52,8 @@ async def rpc(ctx: Learner, name: str, payload: dict):
             code = response.json().get("code")
         except (ValueError, AttributeError):
             code = None
-        errors = {"P0002": (404, "Session or eligible verified questions not found."),
+        errors = {"PT403": (403, "Account access restricted."),
+                  "P0002": (404, "Session or eligible verified questions not found."),
                   "23505": (409, "The idempotency key or question was already submitted."),
                   "23514": (409, "This practice session has ended."),
                   "22023": (422, "Invalid learner request.")}
