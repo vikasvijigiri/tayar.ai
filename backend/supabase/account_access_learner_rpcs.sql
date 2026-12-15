@@ -114,7 +114,7 @@ begin
     order by latest.created_at, q.id limit least(greatest(p_limit,1),50)
   ) items);
 end;
-$;
+$$;
 revoke all on function public.create_practice_session(uuid,uuid,text,integer,text) from public, anon, authenticated;
 revoke all on function public.submit_practice_answer(uuid,uuid,uuid,uuid,text,integer) from public, anon, authenticated;
 revoke all on function public.due_revision(uuid,integer) from public, anon, authenticated;

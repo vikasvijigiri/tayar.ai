@@ -169,7 +169,7 @@ Engineering foundation timebox accepted with exceptions (not full gate certifica
 - [ ] Sprint 0B: business model, BRD, PRD, SRS.
 - [ ] Sprint 0C: HLD, ERD, NFRs.
 - [ ] Sprint 0D: authentication LLD, threat model, RTM.
-- [ ] Sprint 1: reconcile auth tests and fix.
+- [x] Sprint 1 timebox closed with exceptions; see [exit review](sprint-1-exit-review.md). Feature/release gates remain open.
 - [ ] Sprint 2: production infrastructure hardening.
 - [ ] Sprint 3: multi-exam platform.
 - [ ] Sprint 4: career eligibility.
