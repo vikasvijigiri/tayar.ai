@@ -991,6 +991,8 @@ class RefreshCredentials(BaseModel):
 @app.post("/v1/auth/refresh")
 async def auth_refresh(payload: RefreshCredentials):
     """Rotate a Supabase refresh token without exposing provider keys to the app."""
+    if firestore_enabled():
+        raise HTTPException(status_code=410, detail="Firebase sessions refresh natively on the client.")
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     if not base_url or not anon_key:

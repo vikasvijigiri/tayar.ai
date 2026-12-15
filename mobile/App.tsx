@@ -772,7 +772,8 @@ export default function App() {
           healthy = body?.status === "ok" && body?.service === "tayar-ai-api";
           detail = healthy ? "HTTP 200 · liveness payload validated" : "HTTP 200 · unexpected liveness payload";
         } else if (key === "ready") {
-          healthy = body?.status === "ready" && body?.dependencies?.supabase === "connected" && body?.dependencies?.question_bank === "available";
+          const databaseReady = body?.dependencies?.supabase === "connected" || body?.dependencies?.firestore === "connected";
+          healthy = body?.status === "ready" && databaseReady && body?.dependencies?.question_bank === "available";
           detail = healthy
             ? body?.dependencies?.ai_provider_configured === false
               ? "HTTP 200 · database ready; no AI provider configured"
@@ -783,8 +784,9 @@ export default function App() {
           const metrics = body?.adaptive_metrics;
           healthy = Array.isArray(exams) && exams.some((exam: any) => exam?.id === "rrb_ntpc")
             && Array.isArray(metrics) && metrics.length > 0
-            && typeof body?.supabase_url === "string" && body.supabase_url.startsWith("https://")
-            && typeof body?.supabase_anon_key === "string" && body.supabase_anon_key.length > 0;
+            && (body?.data_backend === "firestore" ||
+              (typeof body?.supabase_url === "string" && body.supabase_url.startsWith("https://")
+                && typeof body?.supabase_anon_key === "string" && body.supabase_anon_key.length > 0));
           detail = healthy ? "HTTP 200 · exam, adaptive metrics and auth configuration validated" : "HTTP 200 · required exam or auth configuration is missing";
         } else if (key === "questions") {
           const questions = body?.questions;
