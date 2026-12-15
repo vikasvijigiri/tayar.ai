@@ -17,6 +17,7 @@ from app.firebase_auth import (
     verify_firebase_id_token,
 )
 from app.resilience import safe_get
+from app.firestore_backend import ensure_user, is_enabled as firestore_enabled
 
 
 def _admin_headers(service_key: str) -> dict[str, str]:
@@ -73,6 +74,17 @@ async def resolve_app_user_id(
     client, token: str, base_url: str, anon_key: str, service_key: str
 ) -> str:
     """Resolve a Firebase or legacy Supabase bearer token to a stable learner UUID."""
+    if firestore_enabled():
+        try:
+            claims = await asyncio.to_thread(verify_firebase_id_token, token, check_revoked=True)
+            learner = await ensure_user(claims["uid"])
+        except FirebaseAuthConfigurationError as exc:
+            raise HTTPException(503, "Firebase authentication is not configured.") from exc
+        except FirebaseTokenError as exc:
+            raise HTTPException(401, "Invalid or expired access token.") from exc
+        except PermissionError as exc:
+            raise HTTPException(403, "Account access restricted.") from exc
+        return str(learner["id"])
     firebase_enabled = os.getenv("FIREBASE_AUTH_ENABLED", "false").strip().lower()
     issuer = token_issuer_hint(token)
     legacy_issuer = base_url.rstrip("/") + "/auth/v1"

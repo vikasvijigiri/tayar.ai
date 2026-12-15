@@ -592,6 +592,15 @@ async def onboard_firebase_account(request: Request):
         raise HTTPException(401, "Invalid or expired access token.", headers={"WWW-Authenticate": "Bearer"}) from exc
     except FirebaseAuthConfigurationError as exc:
         raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
+    if os.getenv("DATA_BACKEND", "supabase").strip().lower() == "firestore":
+        try:
+            from app.firestore_backend import ensure_user
+            learner = await ensure_user(claims["uid"])
+        except PermissionError as exc:
+            raise HTTPException(403, "Account access restricted.") from exc
+        except Exception as exc:
+            raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
+        return JSONResponse({"learner_id": str(learner["id"])}, headers={"Cache-Control": "no-store"})
     try:
         async with pooled_http_client(12.0) as client:
             from app.identity_tombstone import configured_fingerprint
