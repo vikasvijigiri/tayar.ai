@@ -1,0 +1,2 @@
+# ADR 0003 — shared database with explicit tenant scope
+Proposed. Alternatives: database per institution (operational overhead), schema per institution (migration complexity), shared tables with scoped ownership (candidate). Personal records remain global; institution access derives from active membership and cohort permission. Composite constraints, scoped API access and database policies; privileged access audited. Revisit contractual isolation or measured scale.
