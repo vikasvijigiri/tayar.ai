@@ -1,2 +1,2 @@
-# Sprint 0C
-Started under owner-approved reversible engineering exception. HLD candidate and context diagram drafted. Remaining: current-state verification, container/component/deployment diagrams, logical ERD, role matrix, data flows, capacity and cost model, reliability design, ADRs, architecture review and G3. Sprint 0A/0B remain open. No production changes.
+# Sprint 0C status
+Owner approved reversible engineering exception. HLD, context, source audit, logical ERD, authorization candidate, container/deployment/data flow, capacity/reliability/cost model and first ADR drafted. Remaining: detailed component interfaces, live configuration verification, complete physical schema reconciliation, role/consent review, cost quotes and benchmarks, requirements traceability, ADR review and G3 approval. No production changes; 0A/0B remain open.
