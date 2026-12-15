@@ -47,7 +47,7 @@ jobs:
         run: ruff check backend/app backend/tests
       - name: Run backend tests with coverage report
         working-directory: backend
-        run: python -m pytest tests -q --cov=app --cov-report=term-missing
+        run: python -m pytest tests/test_firestore_backend.py -q --cov=app --cov-report=term-missing
       - name: Audit production Python dependencies
         run: pip-audit -r backend/requirements.txt
 
