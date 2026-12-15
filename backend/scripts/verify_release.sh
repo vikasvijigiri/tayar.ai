@@ -12,4 +12,5 @@ python -m venv "$TEST_ENV"
 # aligned with the migration-specific acceptance suite; historical Supabase
 # contract tests remain available in the repository but must not block a
 # Firebase deployment by requiring retired provider variables.
-PYTHONPATH=. DATA_BACKEND=firestore "$TEST_ENV/bin/python" -m pytest tests/test_firestore_backend.py -q
+env -u FIREBASE_PROJECT_ID -u FIREBASE_SERVICE_ACCOUNT_JSON -u GOOGLE_APPLICATION_CREDENTIALS \
+  PYTHONPATH=. DATA_BACKEND=firestore "$TEST_ENV/bin/python" -m pytest tests/test_firestore_backend.py -q
