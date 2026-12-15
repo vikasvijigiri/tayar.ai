@@ -1,5 +1,2 @@
 # Lifecycle policy
-
-Status: draft scaffold — not approved or complete.
-
-Follow the [master checklist](sdlc-master-checklist.md). Gates require evidence and approval; record exceptions, owners and risks. No production or paid infrastructure changes without approval.
+Engineering governance baseline accepted by owner direction 2026-12-15. Follow [master checklist](sdlc-master-checklist.md). A sprint timebox may close with explicitly recorded carryover; quality gates never pass by exception alone. Each feature must satisfy applicable readiness, security, test and release gates. No production or paid infrastructure changes without approval. See [Sprint 0 exit review](sprint-0-exit-review.md).

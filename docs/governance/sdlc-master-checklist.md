@@ -164,6 +164,7 @@ Status: proposed governance baseline; no gate is certified complete. Owner appro
 Each item links BR → FR/NFR → HLD/LLD/ADR → story → acceptance → test → PR/commit → execution evidence → release. Mark complete only with evidence and approval; record owner, date, blocker and justified N/A. A passing CI run alone is insufficient.
 
 ## Proposed execution order
+Engineering foundation timebox accepted with exceptions (not full gate certification). See [carryover register](sprint-0-carryover.md).
 - [ ] Sprint 0A: governance and repository documentation audit.
 - [ ] Sprint 0B: business model, BRD, PRD, SRS.
 - [ ] Sprint 0C: HLD, ERD, NFRs.
@@ -181,4 +182,4 @@ Each item links BR → FR/NFR → HLD/LLD/ADR → story → acceptance → test 
 - [ ] Sprint 11: Google Play testing/publishing.
 - [ ] Continuous operations and improvement.
 
-Current checkpoint: Sprint 0 exit review; drafts for 0A–0D available, formal closure blocked. See [exit review](sprint-0-exit-review.md). Existing authentication RED evidence is retained; architecture approval is outstanding. No implementation or release authorized by this checklist alone.
+Current checkpoint: Sprint 0 timebox closed with explicit exceptions; engineering baseline accepted by owner direction. Mandatory stage and gate checkboxes remain evidence-based and unchecked where outstanding. See [exit review](sprint-0-exit-review.md). Existing authentication RED evidence is retained; architecture approval is outstanding. No implementation or release authorized by this checklist alone.
