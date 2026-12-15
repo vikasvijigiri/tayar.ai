@@ -14,7 +14,7 @@ USER = "11111111-1111-4111-8111-111111111111"
     (200, "invalid-uuid", 502),
     (200, None, 502),
     (403, {"message": "private database detail"}, 503),
-    (500, {"message": "private database detail"}, 502),
+    (500, {"message": "private database detail"}, 503),
 ])
 def test_onboarding_provider_contract(monkeypatch, upstream_status, upstream_body, expected_status):
     for key, value in {"FIREBASE_AUTH_ENABLED": "true", "SUPABASE_URL": "https://db.example",
@@ -41,7 +41,6 @@ def test_onboarding_provider_contract(monkeypatch, upstream_status, upstream_bod
     if expected_status == 200:
         assert response.json() == {"learner_id": USER}
     else:
-        assert set(response.json()) == {"detail"}
-        assert isinstance(response.json()["detail"], str)
+        assert response.json() == {"detail": ("Firebase identity mapping is invalid." if expected_status == 502 else "Authentication service is temporarily unavailable.")}
         assert "private database detail" not in response.text
         assert "verified-test-token" not in response.text

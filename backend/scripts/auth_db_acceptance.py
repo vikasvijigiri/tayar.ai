@@ -12,7 +12,7 @@ def sql(statement):
 
 
 def provision(subject):
-    return sql("select public.provision_firebase_identity('" + subject + "');")
+    return sql("set role service_role; select public.provision_firebase_identity('" + subject + "');").splitlines()[-1]
 
 
 def main():
@@ -27,6 +27,16 @@ def main():
     assert int(sql("select count(*) from public.app_users")) == before + 1
     for role in ("anon", "authenticated"):
         assert sql("select has_function_privilege('" + role + "', 'public.provision_firebase_identity(text)', 'EXECUTE')") == "f"
+    distinct = provision("ci-" + uuid.uuid4().hex)
+    assert str(uuid.UUID(distinct)) != learner
+    assert int(sql("select count(*) from public.app_users")) == before + 2
+    for role in ("anon", "authenticated"):
+        try:
+            sql("set role " + role + "; select public.provision_firebase_identity('" + subject + "');")
+        except subprocess.CalledProcessError:
+            pass
+        else:
+            raise AssertionError("Unexpected RPC access: " + role)
     print("Concurrent onboarding, stable UUID, no orphan rows and RPC privileges validated")
 
 

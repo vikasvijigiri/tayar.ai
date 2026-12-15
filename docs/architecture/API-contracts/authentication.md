@@ -11,3 +11,6 @@ POST /v1/auth/onboard: Authorization Bearer verified Firebase token; no body or 
 | Unconfirmed link result | 502 | Account linking could not confirm the learner profile. |
 | Dependency unavailable | 503 | Authentication service is temporarily unavailable. |
 Errors exact JSON detail string except FastAPI validation 422 schema to be explicitly tested and sanitized. 401 Bearer challenge required; no credential echo in validation errors; cache-control no-store for auth responses proposed. UUID canonical form, boolean true, no extra fields. Existing clients and tests must be reconciled before implementation; proposed text not asserted deployed. No retry on invalid/forbidden; bounded retry for unavailable only with idempotent operation.
+
+## Contract refinement (proposed)
+For valid bearer and invalid onboarding fields, return exact 422 {"detail":"Invalid onboarding request."} before database access. Upstream HTTP 5xx or permission/config failure returns 503 with the documented dependency error; invalid successful payload returns 502. Linking compares returned UUID to separately verified legacy mapping, not provider subject. Tests updated to express these candidates; review still required.

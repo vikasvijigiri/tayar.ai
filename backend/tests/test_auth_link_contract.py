@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app import firebase_auth, main
 
 USER = "11111111-1111-4111-8111-111111111111"
+LEGACY_SUBJECT = "33333333-3333-4333-8333-333333333333"
 
 
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer test"},
@@ -36,10 +37,14 @@ def test_link_response_matches_verified_legacy_identity(monkeypatch, upstream, e
     def handler(request):
         if request.url.path == "/auth/v1/user":
             assert request.headers["authorization"] == "Bearer legacy-test"
-            return httpx.Response(200, json={"id": USER})
+            return httpx.Response(200, json={"id": LEGACY_SUBJECT})
+        if request.url.path == "/rest/v1/user_identities":
+            assert request.url.params["provider"] == "eq.supabase"
+            assert request.url.params["provider_subject"] == f"eq.{LEGACY_SUBJECT}"
+            return httpx.Response(200, json=[{"app_user_id": USER}])
         assert request.url.path == "/rest/v1/rpc/link_firebase_identity"
         import json
-        assert json.loads(request.content) == {"p_supabase_subject": USER, "p_firebase_subject": "firebase-uid"}
+        assert json.loads(request.content) == {"p_supabase_subject": LEGACY_SUBJECT, "p_firebase_subject": "firebase-uid"}
         return httpx.Response(200, json=upstream)
     @asynccontextmanager
     async def pool(timeout):

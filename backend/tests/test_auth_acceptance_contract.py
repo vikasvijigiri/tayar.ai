@@ -23,13 +23,24 @@ def test_onboarding_requires_credentials():
     assert response.headers.get("www-authenticate") == "Bearer"
 
 
-def test_onboarding_rejects_client_supplied_identity():
+def test_onboarding_rejects_client_supplied_identity(monkeypatch):
+    from app import firebase_auth, main
+    monkeypatch.setenv("FIREBASE_AUTH_ENABLED", "true")
+    monkeypatch.setenv("SUPABASE_URL", "https://db.example")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "anon")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "service")
+    monkeypatch.setattr(firebase_auth, "verify_firebase_id_token",
+                        lambda *args, **kwargs: {"uid": "verified-subject"})
+    def forbidden_pool(*args, **kwargs):
+        raise AssertionError("Invalid request must not access database")
+    monkeypatch.setattr(main, "pooled_http_client", forbidden_pool)
     with TestClient(app) as client:
         response = client.post(
             "/v1/auth/onboard",
-            headers={"Authorization": "Bearer invalid-test-token"},
+            headers={"Authorization": "Bearer verified-test-token"},
             json={"app_user_id": str(UUID(int=1))},
         )
-    assert response.status_code in (401, 422)
-    assert "app_user_id" not in response.json() or response.status_code == 422
-    assert "invalid-test-token" not in response.text
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Invalid onboarding request."}
+    assert "verified-test-token" not in response.text
+    assert str(UUID(int=1)) not in response.text
