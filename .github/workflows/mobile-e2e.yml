@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - "mobile/**"
+      - "backend/app/**"
+      - "backend/supabase/**"
+      - "backend/scripts/auth_staging_e2e.py"
       - ".maestro/**"
       - ".github/workflows/mobile-e2e.yml"
       - ".github/workflows/mobile-cd.yml"
@@ -117,8 +120,9 @@ jobs:
       - name: Run Maestro flows on hosted Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          TEST_PHONE: ${{ secrets.TEST_PHONE }}
-          TEST_OTP: ${{ secrets.TEST_OTP }}
+          # Candidate PR runs must not sign in against the existing production app.
+          TEST_PHONE: ${{ github.event_name != 'pull_request' && secrets.TEST_PHONE || '' }}
+          TEST_OTP: ${{ github.event_name != 'pull_request' && secrets.TEST_OTP || '' }}
         with:
           api-level: 35
           # These smoke flows do not use Play Services; the lean AOSP image avoids GMS startup contention.
@@ -133,6 +137,17 @@ jobs:
           # Keep the action's script input to one command. The checked-in bash file
           # preserves multiline control flow and makes this test harness independently lintable.
           script: bash .github/scripts/run-mobile-e2e.sh
+
+      - name: Record candidate provenance
+        if: always()
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          mkdir -p qa-artifacts
+          printf 'candidate_sha=%s\nbuild_sha=%s\n' "$CANDIDATE_SHA" "$BUILD_SHA" > qa-artifacts/candidate-provenance.txt
+          apk=mobile/android/app/build/outputs/apk/release/app-release.apk
+          if [ -s "$apk" ]; then sha256sum "$apk" >> qa-artifacts/candidate-provenance.txt; fi
 
       - name: Upload emulator QA evidence
         if: always()
