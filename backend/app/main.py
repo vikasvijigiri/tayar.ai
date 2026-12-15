@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Match
 
+from app.account_lifecycle import router as account_lifecycle_router
 from app.circuit_breaker import CircuitBreaker
 from app.identity import resolve_app_user_id
 from app.learner import router as learner_router
@@ -40,6 +41,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(learner_router)
+app.include_router(account_lifecycle_router)
 origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "https://app.tayar.ai").split(",") if x.strip()]
 app.add_middleware(
     CORSMiddleware,

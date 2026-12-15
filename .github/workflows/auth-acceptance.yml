@@ -51,6 +51,7 @@ jobs:
           done
           python scripts/auth_db_acceptance.py
           python scripts/account_access_concurrency.py
+          python scripts/deletion_request_concurrency.py
   live-public-baseline:
     runs-on: ubuntu-latest
     steps:
