@@ -1,0 +1,2 @@
+# Lifecycle RPC enforcement
+Prior candidate 315b8c572b647d7968a79cbcaccc79d02f2dc2b2: all eight workflows passed. New additive RPC replacement, after lifecycle migration, locks learner row and denies restricted onboarding and linking within transaction; preserves existing mapping and historic migration files. PT403 is a deliberate application denial; unrelated DB permissions failures retain prior service failure semantics. SQL negative tests added. No deletion or recovery execution, no write-race protection for other routes, no production migration. New CI pending.

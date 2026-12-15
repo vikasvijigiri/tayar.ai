@@ -597,6 +597,13 @@ async def onboard_firebase_account(request: Request):
                 headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
                 json={"p_firebase_subject": claims["uid"]},
             )
+            if response.status_code == 403:
+                try:
+                    error = response.json()
+                except ValueError:
+                    error = None
+                if isinstance(error, dict) and error.get("code") == "PT403":
+                    raise HTTPException(403, "Account access restricted.")
             response.raise_for_status()
     except httpx.HTTPError as exc:
         raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
@@ -643,6 +650,13 @@ async def link_firebase_account(request: Request):
             )
             if response.status_code in (400, 409):
                 raise HTTPException(status_code=409, detail="These sign-in accounts are already linked to different learner profiles.")
+            if response.status_code == 403:
+                try:
+                    error = response.json()
+                except ValueError:
+                    error = None
+                if isinstance(error, dict) and error.get("code") == "PT403":
+                    raise HTTPException(403, "Account access restricted.")
             if response.status_code in (401, 403):
                 raise HTTPException(status_code=503, detail="Account linking database permissions are not configured.")
             response.raise_for_status()
