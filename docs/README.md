@@ -37,3 +37,17 @@ Start with the [SDLC master checklist](governance/sdlc-master-checklist.md). New
 - [releases/production-readiness.md](releases/production-readiness.md)
 - [releases/play-store-checklist.md](releases/play-store-checklist.md)
 - [releases/release-notes/README.md](releases/release-notes/README.md)
+
+## Sprint 0 evidence and design candidates
+- [Exit review](governance/sprint-0-exit-review.md)
+- [Decision register](governance/decision-register.md)
+- [Architecture components](architecture/components.md)
+- [Architecture traceability](architecture/requirements-map.md)
+- [Live database reconciliation](architecture/database/live-reconciliation.md)
+- [Migration reconciliation](architecture/database/migration-reconciliation.md)
+- [Runtime audit](architecture/runtime-audit.md)
+- [Staging design](architecture/staging-design.md)
+- [Authentication LLD](architecture/LLD/authentication.md)
+- [Authentication contract](architecture/API-contracts/authentication.md)
+- [Authentication test plan](testing/test-plans/authentication.md)
+- [Test reconciliation review](testing/auth-test-reconciliation.md)

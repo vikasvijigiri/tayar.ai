@@ -3,6 +3,7 @@
 Status: proposed governance baseline; no gate is certified complete. Owner approval and evidence required. Track each stage in order; iterate within sprints. Independent work may proceed without bypassing mandatory gates. Existing tests and documentation must be reconciled, not discarded. No paid infrastructure without approval.
 
 ## A. Discovery and strategy
+- [ ] **Phase acceptance**
 - [ ] **01 — Ideation**
   - [ ] Problem statement, target users, jobs to be done, hypotheses and success criteria.
 - [ ] **02 — Market research**
@@ -18,6 +19,7 @@ Status: proposed governance baseline; no gate is certified complete. Owner appro
 - [ ] **G1 — Business feasibility approved**
 
 ## B. Requirements engineering
+- [ ] **Phase acceptance**
 - [ ] **07 — BRD**
   - [ ] Objectives, stakeholders, business rules, constraints, assumptions, exclusions and measurable business outcomes.
 - [ ] **08 — PRD**
@@ -30,6 +32,7 @@ Status: proposed governance baseline; no gate is certified complete. Owner appro
 - [ ] **G2 — Requirements reviewed and approved**
 
 ## C. Architecture and design
+- [ ] **Phase acceptance**
 - [ ] **11 — HLD**
   - [ ] Audit existing architecture and reconcile documentation.
   - [ ] C4 context, container and component diagrams; deployment topology.
@@ -51,6 +54,7 @@ Status: proposed governance baseline; no gate is certified complete. Owner appro
 - [ ] **G3 — Architecture review and approval**
 
 ## D. Agile planning
+- [ ] **Phase acceptance**
 - [ ] **15 — Backlog refinement**
   - [ ] Prioritize risk and value; split stories; dependencies and estimates.
 - [ ] **16 — Sprint planning**
@@ -61,6 +65,7 @@ Status: proposed governance baseline; no gate is certified complete. Owner appro
 - [ ] **G4 — Definition of Ready satisfied**
 
 ## E. Test-first engineering
+- [ ] **Phase acceptance**
 - [ ] **18 — Test strategy and design**
   - [ ] TDD, BDD, ATDD, risk-based applicability and independent expected results.
   - [ ] Unit, component, integration, API, contract, schema, semantic, functional, acceptance.
@@ -76,6 +81,7 @@ Status: proposed governance baseline; no gate is certified complete. Owner appro
 - [ ] **G5 — Test design and RED baseline approved**
 
 ## F. Development
+- [ ] **Phase acceptance**
 - [ ] **20 — Implementation**
   - [ ] Minimal correct GREEN implementation; refactor; repeat TDD.
   - [ ] SOLID, modularity, type safety, structured errors/logs, transaction safety, backward compatibility.
@@ -85,6 +91,7 @@ Status: proposed governance baseline; no gate is certified complete. Owner appro
 - [ ] **G6 — Implementation and code quality approved**
 
 ## G. CI and quality engineering
+- [ ] **Phase acceptance**
 - [ ] **22 — CI pipeline**
   - [ ] PR checks, lint/types, security, unit/component, API/contracts, disposable DB/migrations, integration/regression.
   - [ ] Build, artifact integrity/provenance, required checks, branch protection and evidence retention.
@@ -95,6 +102,7 @@ Status: proposed governance baseline; no gate is certified complete. Owner appro
   - [ ] Zero observed cross-user access/data integrity violations in tested scenarios; document limits and free-tier tradeoffs.
 
 ## H. Staging and acceptance
+- [ ] **Phase acceptance**
 - [ ] **24 — Staging deployment**
   - [ ] Separate dev/QA/staging/production, isolated credentials/data, production-like configuration, artifact promotion.
 - [ ] **25 — Real endpoint semantic validation**
@@ -106,6 +114,7 @@ Status: proposed governance baseline; no gate is certified complete. Owner appro
 - [ ] **G7 — Staging and UAT approved**
 
 ## I. Production readiness
+- [ ] **Phase acceptance**
 - [ ] **27 — Operational readiness review**
   - [ ] Capacity, quotas, security findings, migrations, backup and tested restore.
   - [ ] SLOs, error budgets, metrics/logs/traces, alerts, incident runbooks, recovery, rollback.
@@ -114,6 +123,7 @@ Status: proposed governance baseline; no gate is certified complete. Owner appro
 - [ ] **G8 — Production go/no-go approved**
 
 ## J. Android and Google Play
+- [ ] **Phase acceptance**
 - [ ] **28 — Release candidate**
   - [ ] Package ID, version code/name, signed AAB, Play App Signing, protected upload key.
   - [ ] Production configuration, no debug, target SDK, permissions, compatibility.
@@ -128,6 +138,7 @@ Status: proposed governance baseline; no gate is certified complete. Owner appro
 - [ ] **G9 — Google Play release readiness approved (before submission)**
 
 ## K. Post-release
+- [ ] **Phase acceptance**
 - [ ] **30 — Monitoring and improvement**
   - [ ] Business revenue/conversion/acquisition, activation/retention, learning and employment outcomes.
   - [ ] Mobile crashes/ANRs/startup, backend RED/USE metrics, DB health, auth success/abuse, AI accuracy/cost.
@@ -170,4 +181,4 @@ Each item links BR → FR/NFR → HLD/LLD/ADR → story → acceptance → test 
 - [ ] Sprint 11: Google Play testing/publishing.
 - [ ] Continuous operations and improvement.
 
-Current checkpoint: Sprint 0A. Existing authentication RED evidence is retained; architecture approval is outstanding. No implementation or release authorized by this checklist alone.
+Current checkpoint: Sprint 0 exit review; drafts for 0A–0D available, formal closure blocked. See [exit review](sprint-0-exit-review.md). Existing authentication RED evidence is retained; architecture approval is outstanding. No implementation or release authorized by this checklist alone.
