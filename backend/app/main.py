@@ -21,6 +21,7 @@ from starlette.routing import Match
 from app.account_lifecycle import router as account_lifecycle_router
 from app.circuit_breaker import CircuitBreaker
 from app.identity import resolve_app_user_id
+from app.firestore_backend import get_published_questions, get_question, is_enabled as firestore_enabled, save_attempt
 from app.learner import router as learner_router
 from app.resilience import safe_get
 
@@ -1020,6 +1021,19 @@ async def list_verified_questions(
     offset: int = Query(default=0, ge=0),
 ):
     """Return only active, source-verified questions and optionally focus on a weak topic."""
+    if firestore_enabled():
+        try:
+            questions = await get_published_questions(exam_id=exam_id, limit=limit, offset=offset)
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid question request.") from exc
+        except Exception as exc:
+            raise HTTPException(503, "Question database is temporarily unavailable.") from exc
+        public_fields = ("id", "exam_id", "topic_id", "question_text", "options",
+                         "source_document", "source_page", "difficulty", "syllabus_weight")
+        return {"exam_id": exam_id, "questions": [{k: q[k] for k in public_fields if k in q} for q in questions],
+                "limit": limit, "offset": offset, "total_count": len(questions),
+                "strategy": "baseline", "strategy_reason": "firestore_migration",
+                "focus_topic": None}
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -1188,6 +1202,31 @@ async def answer_verified_question(
         idempotency_key = str(UUID(idempotency_key))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Idempotency-Key must be a UUID.") from exc
+
+    if firestore_enabled():
+        try:
+            user_id = await resolve_app_user_id(None, token, "", "", "")
+            question = await get_question(str(question_id))
+            if not question:
+                raise HTTPException(404, "Verified question not found.")
+            answer_key = question.get("answer_key")
+            if answer_key not in {"A", "B", "C", "D"}:
+                raise HTTPException(502, "Verified question has an invalid answer key.")
+            saved, _created = await save_attempt(
+                user_id=user_id, question_id=str(question_id), idempotency_key=idempotency_key,
+                answer_given=payload.answer_given, is_correct=payload.answer_given == answer_key,
+                elapsed_ms=payload.elapsed_ms, confidence=payload.confidence,
+            )
+            return {"saved": True, "is_correct": saved["is_correct"], "answer_key": answer_key,
+                    "solution_steps": question.get("solution_steps") or [],
+                    "source_document": question.get("source_document"),
+                    "source_page": str(question.get("source_page"))}
+        except HTTPException:
+            raise
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(503, "Question or attempt service is temporarily unavailable.") from exc
 
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")

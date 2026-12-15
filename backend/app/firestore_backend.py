@@ -79,3 +79,62 @@ async def get_published_questions(*, exam_id: str, limit: int, offset: int = 0) 
 
     return await asyncio.to_thread(operation)
 
+
+async def get_question(question_id: str) -> dict[str, Any] | None:
+    client = get_firestore_client()
+
+    def operation():
+        snapshot = client.collection("questions").document(question_id).get()
+        if not snapshot.exists:
+            return None
+        value = snapshot.to_dict() or {}
+        if value.get("active") is not True or value.get("source_verified") is not True:
+            return None
+        return {"id": snapshot.id, **value}
+
+    return await asyncio.to_thread(operation)
+
+
+async def save_attempt(*, user_id: str, question_id: str, idempotency_key: str,
+                       answer_given: str, is_correct: bool, elapsed_ms: int,
+                       confidence: int | None) -> tuple[dict[str, Any], bool]:
+    """Create an attempt once; return (record, created)."""
+    client = get_firestore_client()
+
+    def operation():
+        ref = client.collection("users").document(user_id).collection("attempts").document(idempotency_key)
+        transaction = client.transaction()
+
+        @firestore.transactional
+        def write(tx):
+            snapshot = ref.get(transaction=tx)
+            if snapshot.exists:
+                existing = snapshot.to_dict() or {}
+                if any(existing.get(key) != value for key, value in {
+                    "question_id": question_id, "answer_given": answer_given,
+                    "elapsed_ms": elapsed_ms, "confidence": confidence,
+                }.items()):
+                    raise ValueError("Idempotency-Key was already used for a different answer.")
+                return {"id": ref.id, **existing}, False
+            record = {"question_id": question_id, "answer_given": answer_given,
+                      "is_correct": is_correct, "elapsed_ms": elapsed_ms,
+                      "confidence": confidence, "user_id": user_id,
+                      "created_at": firestore.SERVER_TIMESTAMP}
+            tx.set(ref, record)
+            return {"id": ref.id, **record}, True
+
+        return write(transaction)
+
+    return await asyncio.to_thread(operation)
+
+
+async def list_attempts(*, user_id: str, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
+    client = get_firestore_client()
+
+    def operation():
+        docs = list(client.collection("users").document(user_id).collection("attempts")
+                   .order_by("created_at", direction=firestore.Query.DESCENDING).stream())
+        return [{"id": doc.id, **(doc.to_dict() or {})} for doc in docs[offset:offset + limit]]
+
+    return await asyncio.to_thread(operation)
+
