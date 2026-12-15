@@ -48,3 +48,22 @@ def test_runner(monkeypatch, case, expected):
         assert deletion_worker.run_once(client,"https://db.example","test-service")==expected
     assert len(revoked)==(0 if case in {"idle","empty_body","wrong_lease","bad_job","claim_error"} else 1)
     assert len(calls)==(2 if revoked else 1)
+
+
+def test_runner_keeps_request_pending_when_isolated_provider_delete_fails(monkeypatch):
+    monkeypatch.setenv("ISOLATED_PROVIDER_ERASURE_ENABLED", "true")
+    monkeypatch.setattr(deletion_worker, "revoke_identities", lambda items: True)
+    monkeypatch.setattr(deletion_worker, "erase_provider_accounts", lambda *args: False)
+
+    def handler(request):
+        import json
+        payload = json.loads(request.content)
+        if request.url.path.endswith("/claim_account_revocation"):
+            return httpx.Response(200, json={"request_id": REQUEST_ID,
+                "lease_id": payload["p_lease"], "identities":[{"provider":"firebase","subject":"synthetic"}]})
+        assert request.url.path.endswith("/finish_account_revocation")
+        assert payload["p_success"] is False
+        return httpx.Response(200, json="pending")
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        assert deletion_worker.run_once(client, "https://db.example", "test-service") == "pending"

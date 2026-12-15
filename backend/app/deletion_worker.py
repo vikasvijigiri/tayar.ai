@@ -3,12 +3,14 @@
 Only Firebase-only identities are supported. Unsupported legacy identities
 fail closed for review; no claim of complete account deletion is made.
 """
+import os
 from uuid import UUID, uuid4
 
 import httpx
 from firebase_admin import auth
 
 from app.firebase_auth import get_firebase_app
+from app.provider_erasure import erase_provider_accounts
 
 
 def revoke_identities(identities: list[dict]) -> bool:
@@ -46,6 +48,12 @@ def run_once(client: httpx.Client, base_url: str, service_key: str) -> str:
         if job["lease_id"] != lease:
             return "invalid_job"
         success = revoke_identities(job["identities"])
+        # Provider deletion is a distinct, opt-in phase. It is only reachable
+        # in the isolated Firebase emulator mode enforced by the adapter; a
+        # failed/unsupported deletion remains pending for review and can never
+        # be reported as complete.
+        if success and os.getenv("ISOLATED_PROVIDER_ERASURE_ENABLED") == "true":
+            success = erase_provider_accounts(job["identities"], client, base_url, service_key)
         response = client.post(root + "finish_account_revocation", headers=headers,
                                json={"p_request": request_id, "p_lease": lease, "p_success": success})
         response.raise_for_status()
