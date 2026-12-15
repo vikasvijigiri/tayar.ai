@@ -51,6 +51,8 @@ console.log('Mobile source smoke tests passed: auth, secure session, API status,
 
 if (!app.includes("Continue with Google") || !app.includes("code_challenge_method=s256")) throw new Error("Google OAuth must use PKCE");
 if (!app.includes("sendFirebasePhoneCode") || !app.includes("firebaseConfirmation.current.confirm")) throw new Error("Firebase SMS OTP send and verification must be implemented");
+if (!app.includes("/v1/auth/onboard") || !app.includes("onboardFirebase")) throw new Error("Firebase sessions must be onboarded before learner routes are shown");
+if (!app.includes("getFirebaseSessionToken(true)")) throw new Error("Firebase sessions must refresh natively instead of using the legacy vault refresh endpoint");
 if (app.includes("you@example.com") || app.includes("EMAIL") || app.includes("PASSWORD")) throw new Error("Email/password login must not be shown");
 if (!app.includes("tayar_oauth_verifier")) throw new Error("OAuth verifier must be stored securely");
 if (!app.includes("Persist the entire logical request locally") || !app.includes("submission.elapsed_ms") || !app.includes("submission.answer_given")) throw new Error("Retries must preserve the exact original answer payload");

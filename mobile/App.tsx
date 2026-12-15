@@ -18,7 +18,7 @@ import * as WebBrowser from "expo-web-browser";
 import * as Crypto from "expo-crypto";
 import type { FirebaseAuthTypes } from "@react-native-firebase/auth";
 import { SessionVault, oauthCode } from "./src/auth/session";
-import { sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase } from "./src/auth/firebase";
+import { getFirebaseSessionToken, getFirebaseUser, sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase, subscribeToFirebaseUser } from "./src/auth/firebase";
 import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS } from "./src/api/client";
 import { C, layout } from "./src/theme/tokens";
 import { PageHeader } from "./src/components/PageHeader";
@@ -73,6 +73,7 @@ export default function App() {
   tokenRef.current = token;
   const refreshInFlight = useRef<Promise<{ accessToken: string | null; permanent: boolean }> | null>(null);
   const authConfigCache = useRef<{ url: string; anonKey: string; expiresAt: number } | null>(null);
+  const firebaseOnboardedUid = useRef<string | null>(null);
   const sessionEpoch = useRef(0);
   const sessionVault = useRef(new SessionVault(SecureStore));
   const [sessionLoading, setSessionLoading] = useState(true);
@@ -151,6 +152,27 @@ export default function App() {
     return () => { active = false; };
   }, []);
 
+  // Firebase persists its native session independently of SecureStore. On
+  // relaunch, reconnect it to the stable learner identity before showing data.
+  useEffect(() => {
+    let active = true;
+    const sync = async (user: FirebaseAuthTypes.User | null) => {
+      if (!user) return;
+      try {
+        const idToken = await user.getIdToken(false);
+        if (!idToken || !active) return;
+        if (firebaseOnboardedUid.current !== user.uid) await onboardFirebase(idToken);
+        if (active) { tokenRef.current = idToken; setToken(idToken); setSessionLoading(false); }
+      } catch {
+        if (active) { setToken(null); setSessionLoading(false); setAuthError(true); setAuthMessage("Sign-in could not be connected to your learner profile."); }
+      }
+    };
+    const unsubscribe = subscribeToFirebaseUser(user => { void sync(user); });
+    const existing = getFirebaseUser();
+    if (existing) void sync(existing);
+    return () => { active = false; unsubscribe(); };
+  }, []);
+
   useEffect(() => {
     let active = true;
     const check = async () => {
@@ -183,6 +205,18 @@ export default function App() {
     const config = { url: data.supabase_url.replace(/\/$/, ""), anonKey: data.supabase_anon_key };
     authConfigCache.current = { ...config, expiresAt: Date.now() + 5 * 60 * 1000 };
     return config;
+  };
+
+  const onboardFirebase = async (idToken: string) => {
+    const response = await apiFetch(API_BASE_URL + "/v1/auth/onboard", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + idToken, "Content-Type": "application/json" },
+      body: "{}",
+    }, 15000);
+    if (!response.ok) throw new Error("Could not create your learner profile.");
+    const data = await response.json().catch(() => ({}));
+    if (typeof data.learner_id !== "string") throw new Error("Learner profile response was invalid.");
+    firebaseOnboardedUid.current = getFirebaseUser()?.uid ?? null;
   };
 
   const authRequest = async (path: string, body: Record<string, unknown>) => {
@@ -224,7 +258,7 @@ export default function App() {
     const normalizedOtp = otp.trim();
     if (!/^\d{4,10}$/.test(normalizedOtp)) { setAuthError(true); setAuthMessage("Enter the SMS code."); return; }
     setAuthLoading(true);
-    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); setToken(idToken); tokenRef.current = idToken; setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
+    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); await onboardFirebase(idToken); setToken(idToken); tokenRef.current = idToken; setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
     catch (error) { setAuthError(true); setAuthMessage(error instanceof Error ? error.message : "Code verification failed."); }
     finally { setAuthLoading(false); }
   };
@@ -237,7 +271,7 @@ export default function App() {
     try {
       const firebaseUser = await firebaseGoogleSignIn();
       const firebaseToken = await firebaseUser.user.getIdToken(true);
-      setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
+      await onboardFirebase(firebaseToken); setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
       /* Legacy Supabase OAuth fallback retained below until Firebase rollout is enabled. */
       /*
       const cfg = await authConfig();
@@ -316,6 +350,8 @@ export default function App() {
     if (refreshInFlight.current) return refreshInFlight.current;
     const epoch = sessionEpoch.current;
     const pending = (async () => {
+      const firebaseToken = await getFirebaseSessionToken(true).catch(() => null);
+      if (firebaseToken) return { accessToken: firebaseToken, permanent: false };
       let refreshToken: string | null = null;
       try {
         [, refreshToken] = await sessionVault.current.read();

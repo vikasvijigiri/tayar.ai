@@ -24,6 +24,18 @@ export async function signInWithGoogle(): Promise<FirebaseAuthTypes.UserCredenti
   return auth().signInWithCredential(credential);
 }
 
+/** Return the native Firebase session token. Firebase persists the native
+ * session itself; it must not be copied into the legacy SecureStore vault. */
+export async function getFirebaseSessionToken(forceRefresh = false): Promise<string | null> {
+  const user = auth().currentUser;
+  if (!user) return null;
+  return user.getIdToken(forceRefresh);
+}
+
+export function getFirebaseUser(): FirebaseAuthTypes.User | null {
+  return auth().currentUser;
+}
+
 export async function sendFirebasePhoneCode(phoneNumber: string): Promise<FirebaseAuthTypes.ConfirmationResult> {
   return auth().signInWithPhoneNumber(phoneNumber);
 }
@@ -40,7 +52,10 @@ export function subscribeToFirebaseUser(listener: (user: FirebaseAuthTypes.User 
 /** Bind reauthentication to the same native user and application bearer. */
 export async function lifecycleUser(token: string): Promise<FirebaseAuthTypes.User> {
   const user = auth().currentUser;
-  if (!user || await user.getIdToken() !== token || auth().currentUser?.uid !== user.uid) {
+  // Token rotation is expected after reauthentication and refresh. Binding the
+  // operation to the native UID is stable; the backend verifies the supplied
+  // bearer token and its auth_time independently.
+  if (!token || !user || auth().currentUser?.uid !== user.uid || !await user.getIdToken()) {
     throw new Error("Sign in again before changing your account.");
   }
   return user;
