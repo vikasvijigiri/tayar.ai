@@ -27,6 +27,7 @@ import { ActionButton } from "./src/components/ActionButton";
 import { FormField } from "./src/components/FormField";
 import { ScreenContainer } from "./src/components/ScreenContainer";
 import { SavedPractice } from "./src/components/SavedPractice";
+import { AccountLifecycle } from "./src/components/AccountLifecycle";
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "https://tayar-ai-api.onrender.com").replace(/\/+$/, "");
 // This key is an idempotency identifier, not an authentication secret.
@@ -907,6 +908,10 @@ export default function App() {
         </>}
         {screen === "Services" && <>
           <PageHeader eyebrow="PROFILE & SUPPORT" title="Your space." description="Manage your learning experience and get help when needed." compact={compactWidth} /><SurfaceCard><Text style={s.cardTitle}>Tayar.ai learner account</Text><Text style={s.body}>Your practice history and progress are linked to your secure sign-in. Your answers remain private to your account.</Text><ActionButton label="Sign out securely" onPress={signOut} variant="danger" /></SurfaceCard>
+          {process.env.EXPO_PUBLIC_ACCOUNT_LIFECYCLE_ENABLED === "true" && token && <AccountLifecycle key={sessionEpoch.current} baseUrl={API_BASE_URL} token={token} onAccepted={async receipt => {
+            await signOut();
+            setAuthMessage("Request received: " + receipt.request_id + ". Status: " + receipt.status + ". This is not confirmation of completed recovery or deletion.");
+          }} />}
           <PageHeader eyebrow="SERVICE CENTRE" title="Learning services." description="Check endpoints when something feels stuck." compact={compactWidth} />
           <SurfaceCard><Text style={s.cardTitle}>Backend API</Text><Text style={s.body}>{API_BASE_URL}</Text><Text style={s.small}>Prometheus metrics are restricted to authorized monitoring scrapers and are not exposed in the app.</Text><TouchableOpacity accessibilityRole="button" disabled={serviceCheckLoading} onPress={checkAllServices} style={s.primaryButton}>{serviceCheckLoading?<ActivityIndicator color={C.bg}/>:<Text style={s.primaryButtonText}>Test core service checks</Text>}</TouchableOpacity></SurfaceCard>
           {[
