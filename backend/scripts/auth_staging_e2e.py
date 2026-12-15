@@ -9,20 +9,44 @@ from uuid import UUID
 import httpx
 
 
+def validate_staging_url(base_url, approved_url):
+    parsed = urlsplit(base_url)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+            or parsed.query or parsed.fragment or parsed.path not in ("", "/")
+            or parsed.hostname == "tayar-ai-api.onrender.com"
+            or not approved_url or base_url.rstrip("/") != approved_url.rstrip("/")):
+        raise ValueError("Exact approved HTTPS staging origin required")
+    return base_url.rstrip("/")
+
+
+def verify_staging_identity(client, expected_sha, expected_environment):
+    response = client.get("/health/identity")
+    if response.status_code != 200 or response.json() != {
+        "environment": expected_environment, "revision": expected_sha
+    } or expected_environment != "staging":
+        raise RuntimeError("Staging identity or revision mismatch; no writes allowed")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", required=True)
     args = parser.parse_args()
-    parsed = urlsplit(args.base_url)
-    if parsed.scheme != "https" or not parsed.hostname or parsed.hostname == "tayar-ai-api.onrender.com":
-        parser.error("Dedicated HTTPS staging required; production prohibited")
+    try:
+        base_url = validate_staging_url(args.base_url, os.environ.get("AUTH_TEST_STAGING_URL"))
+    except ValueError as exc:
+        parser.error(str(exc))
+    expected_sha = os.environ.get("AUTH_TEST_EXPECTED_SHA", "")
+    if len(expected_sha) != 40 or any(c not in "0123456789abcdef" for c in expected_sha):
+        parser.error("Exact candidate SHA required")
     if os.environ.get("AUTH_TEST_STAGING_CONFIRMED") != "yes":
         parser.error("Explicit staging confirmation required")
     tokens = [os.environ["AUTH_TEST_TOKEN_A"], os.environ["AUTH_TEST_TOKEN_B"]]
-    assert tokens[0] != tokens[1]
+    if not tokens[0] or not tokens[1] or tokens[0] == tokens[1]:
+        parser.error("Two distinct test tokens required")
     ids = []
     times = []
-    with httpx.Client(base_url=args.base_url, timeout=20, follow_redirects=False) as client:
+    with httpx.Client(base_url=base_url, timeout=20, follow_redirects=False) as client:
+        verify_staging_identity(client, expected_sha, "staging")
         for token in tokens:
             headers = {"Authorization": "Bearer " + token}
             results = []
