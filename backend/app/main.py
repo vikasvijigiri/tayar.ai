@@ -442,6 +442,20 @@ def health():
     return {"status": "ok", "service": "tayar-ai-api", "version": app.version}
 
 
+@app.get("/health/identity", include_in_schema=False)
+def staging_identity():
+    """Read-only candidate identity; disabled outside explicitly configured staging."""
+    if os.getenv("APP_ENVIRONMENT") != "staging":
+        raise HTTPException(404, "Not found.")
+    revision = os.getenv("RENDER_GIT_COMMIT", "")
+    if len(revision) != 40 or any(c not in "0123456789abcdef" for c in revision):
+        raise HTTPException(503, "Staging revision unavailable.")
+    return JSONResponse(
+        {"environment": "staging", "revision": revision},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.get("/metrics", include_in_schema=False)
 def metrics(authorization: str | None = Header(default=None)):
     # Fail closed: metrics remain disabled until a dedicated scraper token is configured.
