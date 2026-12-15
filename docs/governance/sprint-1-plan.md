@@ -11,3 +11,6 @@ Complete critical auth coverage, schema reconciliation rehearsal, privacy/recove
 Each increment: tests first, review design, run RED where relevant, implement, verify CI and real staging as applicable. No artificial pass marks. Commercial/legal items remain release gates.
 ## First increment
 Added nine SDK initialization/claims cases for existing app, invalid JSON, certificate/ADC, cache, failure sanitization. Execution and coverage pending. These mocks do not certify live provider availability.
+
+## Reopened sprint: mandatory exit sequence
+Baseline d3d109e9ccca24553acab3e78ec2ed2cedfc0950 all eight workflows green. Finish recovery and deletion (policy, recent proof, durable requests, retry, revocation, restore ledger, mobile and web journeys), complete authorization and lifecycle races, isolated cloud deployment and real Google/phone provider authentication, authenticated Android E2E, independent security review, required checks and migration/restore acceptance. Test-first increments, final exact SHA evidence, owner signoff. Sprint 2 blocked. No carryover. See [exit review](sprint-1-exit-review.md).

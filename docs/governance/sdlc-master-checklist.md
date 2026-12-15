@@ -1,6 +1,6 @@
 # Tayar.ai — 360° Agile SDLC master checklist
 
-Status: proposed governance baseline; no gate is certified complete. Owner approval and evidence required. Track each stage in order; iterate within sprints. Independent work may proceed without bypassing mandatory gates. Existing tests and documentation must be reconciled, not discarded. No paid infrastructure without approval.
+Status: proposed governance baseline; no gate is certified complete. Owner approval and evidence required. Track each stage in order; iterate within sprints. Independent work may proceed without bypassing mandatory gates, except Sprint 2 is explicitly blocked until complete Sprint 1 acceptance. Existing tests and documentation must be reconciled, not discarded. No paid infrastructure without approval.
 
 ## A. Discovery and strategy
 - [ ] **Phase acceptance**
@@ -169,8 +169,8 @@ Engineering foundation timebox accepted with exceptions (not full gate certifica
 - [ ] Sprint 0B: business model, BRD, PRD, SRS.
 - [ ] Sprint 0C: HLD, ERD, NFRs.
 - [ ] Sprint 0D: authentication LLD, threat model, RTM.
-- [x] Sprint 1 timebox closed with exceptions; see [exit review](sprint-1-exit-review.md). Feature/release gates remain open.
-- [ ] Sprint 2: production infrastructure hardening.
+- [ ] Sprint 1 reopened; all [exit criteria](sprint-1-exit-review.md) mandatory.
+- [ ] Sprint 2: production infrastructure hardening — BLOCKED until complete Sprint 1 acceptance.
 - [ ] Sprint 3: multi-exam platform.
 - [ ] Sprint 4: career eligibility.
 - [ ] Sprint 5: skill passport.

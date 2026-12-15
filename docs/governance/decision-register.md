@@ -15,3 +15,6 @@ Owner instruction: "Verify sprint 0 and finish it and approve it". Interpreted a
 
 ## Sprint 1 timebox closure — 2026-12-15
 Owner instruction "Close sprint 1". Close with documented exceptions, not unconditional acceptance. See [Sprint 1 exit review](sprint-1-exit-review.md). Independent Sprint 2 infrastructure work may proceed; no bypass of release/security gates or approval to deploy/spend.
+
+## Sprint 1 mandatory completion — 2026-12-15
+Owner explicitly supersedes prior closure: "Everything in sprint 1 has to be finished and verified and we will only proceed after that." Sprint 1 reopened. No Sprint 2 implementation, exceptions or carryovers until final verified acceptance including independent security approval. No spending or production mutation authorized.
