@@ -549,7 +549,11 @@ async def readiness():
 @app.post("/v1/auth/onboard", responses={401: {}, 422: {}, 502: {}, 503: {}})
 async def onboard_firebase_account(request: Request):
     """Explicitly provision a new learner; never infer identity from request data."""
-    from app.firebase_auth import FirebaseAuthConfigurationError, FirebaseTokenError, verify_firebase_id_token
+    from app.firebase_auth import (
+        FirebaseAuthConfigurationError,
+        FirebaseTokenError,
+        verify_firebase_id_token,
+    )
 
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
@@ -597,7 +601,7 @@ async def link_firebase_account(request: Request):
         FirebaseTokenError,
         verify_firebase_id_token,
     )
-    from app.identity import verify_legacy_supabase_user, lookup_app_user_id
+    from app.identity import lookup_app_user_id, verify_legacy_supabase_user
     scheme, _, firebase_token = request.headers.get("authorization", "").partition(" ")
     legacy_token = request.headers.get("x-legacy-supabase-token", "").strip()
     if scheme.lower() != "bearer" or not firebase_token.strip() or not legacy_token:

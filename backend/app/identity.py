@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import os
-
-import httpx
 from uuid import UUID
 
+import httpx
 from fastapi import HTTPException
 
 from app.firebase_auth import (
