@@ -21,6 +21,11 @@ class DeletionConfirmation(BaseModel):
     confirmation: Literal["DELETE MY ACCOUNT"]
 
 
+class RecoveryConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmation: Literal["REQUEST ACCOUNT RECOVERY"]
+
+
 def recent_authentication(claims: dict, now: float) -> bool:
     authenticated = claims.get("auth_time")
     return type(authenticated) is int and -30 <= now - authenticated <= 300
@@ -29,10 +34,23 @@ def recent_authentication(claims: dict, now: float) -> bool:
 @router.post("/deletion-requests", status_code=202)
 async def request_deletion(payload: DeletionConfirmation, request: Request,
                            idempotency_key: UUID = Header(alias="Idempotency-Key")):
-    if os.getenv("ACCOUNT_DELETION_REQUESTS_ENABLED", "false") != "true":
+    return await _request_lifecycle(request, idempotency_key, recovery=False)
+
+
+@router.post("/recovery-requests", status_code=202)
+async def request_recovery(payload: RecoveryConfirmation, request: Request,
+                           idempotency_key: UUID = Header(alias="Idempotency-Key")):
+    return await _request_lifecycle(request, idempotency_key, recovery=True)
+
+
+async def _request_lifecycle(request: Request, idempotency_key: UUID, *, recovery: bool):
+    flag = "ACCOUNT_RECOVERY_REQUESTS_ENABLED" if recovery else "ACCOUNT_DELETION_REQUESTS_ENABLED"
+    action = "recovery" if recovery else "deletion"
+    expected = "review" if recovery else "pending"
+    if os.getenv(flag, "false") != "true":
         raise HTTPException(404, "Not found.")
     if os.getenv("ACCOUNT_ACCESS_ENFORCED", "false") != "true" or os.getenv("FIREBASE_AUTH_ENABLED", "false") != "true":
-        raise HTTPException(503, "Account deletion is unavailable.")
+        raise HTTPException(503, f"Account {action} is unavailable.")
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         raise HTTPException(401, "Bearer access token required.", headers={"WWW-Authenticate": "Bearer"})
@@ -41,20 +59,20 @@ async def request_deletion(payload: DeletionConfirmation, request: Request,
     except firebase_auth.FirebaseTokenError as exc:
         raise HTTPException(401, "Invalid or expired access token.") from exc
     except firebase_auth.FirebaseAuthConfigurationError as exc:
-        raise HTTPException(503, "Account deletion is unavailable.") from exc
+        raise HTTPException(503, f"Account {action} is unavailable.") from exc
     if not recent_authentication(claims, time.time()):
         raise HTTPException(403, "Recent sign-in required.")
     base = os.getenv("SUPABASE_URL", "").rstrip("/")
     service = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     if not base or not service:
-        raise HTTPException(503, "Account deletion is unavailable.")
+        raise HTTPException(503, f"Account {action} is unavailable.")
     from app.main import pooled_http_client
 
     try:
         async with pooled_http_client(12.0) as client:
             learner = await lookup_app_user_id(client, base, service, "firebase", claims["uid"])
             result = await client.post(
-                f"{base}/rest/v1/rpc/request_account_deletion",
+                f"{base}/rest/v1/rpc/request_account_{action}",
                 headers={"apikey": service, "Authorization": f"Bearer {service}"},
                 json={"p_user": learner, "p_request": str(idempotency_key)},
             )
@@ -68,15 +86,15 @@ async def request_deletion(payload: DeletionConfirmation, request: Request,
                     raise HTTPException(409, "Request key conflict.")
                 if code == "PT403":
                     raise HTTPException(403, "Account access restricted.")
-                raise HTTPException(503, "Account deletion is unavailable.")
+                raise HTTPException(503, f"Account {action} is unavailable.")
     except httpx.HTTPError as exc:
-        raise HTTPException(503, "Account deletion is unavailable.") from exc
+        raise HTTPException(503, f"Account {action} is unavailable.") from exc
     try:
         body = result.json()
-        if not isinstance(body, dict) or set(body) != {"request_id", "status"} or body["status"] != "pending":
+        if not isinstance(body, dict) or set(body) != {"request_id", "status"} or body["status"] != expected:
             raise ValueError("Invalid receipt")
         receipt = str(UUID(body["request_id"]))
     except (ValueError, TypeError, AttributeError) as exc:
-        raise HTTPException(502, "Invalid deletion receipt.") from exc
-    return JSONResponse({"request_id": receipt, "status": "pending"}, status_code=202,
+        raise HTTPException(502, f"Invalid {action} receipt.") from exc
+    return JSONResponse({"request_id": receipt, "status": expected}, status_code=202,
                         headers={"Cache-Control": "no-store"})
