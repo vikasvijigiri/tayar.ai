@@ -97,7 +97,7 @@ end;
 $$;
 
 create or replace function public.due_revision(p_user_id uuid, p_limit integer)
-returns jsonb language plpgsql security invoker set search_path = '' as $
+returns jsonb language plpgsql security invoker set search_path = '' as $$
 begin
   perform 1 from public.app_users where id=p_user_id and access_state='active' for update;
   if not found then raise exception 'Account access restricted' using errcode='PT403'; end if;
