@@ -72,7 +72,6 @@ export default function App() {
   const tokenRef = useRef<string | null>(null);
   tokenRef.current = token;
   const refreshInFlight = useRef<Promise<{ accessToken: string | null; permanent: boolean }> | null>(null);
-  const authConfigCache = useRef<{ url: string; anonKey: string; expiresAt: number } | null>(null);
   const firebaseOnboardedUid = useRef<string | null>(null);
   const sessionEpoch = useRef(0);
   const sessionVault = useRef(new SessionVault(SecureStore));
@@ -112,45 +111,7 @@ export default function App() {
   const activeQuestionIdRef = useRef<string | null>(null);
   activeQuestionIdRef.current = questions[questionIndex]?.id ?? null;
 
-  useEffect(() => {
-    let active = true;
-    const epoch = sessionEpoch.current;
-    const restoreSession = async () => {
-      try {
-        const [savedAccess, savedRefresh] = await sessionVault.current.read();
-        if (savedRefresh) {
-          try {
-            const response = await apiFetch(`${API_BASE_URL}/v1/auth/refresh`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ refresh_token: savedRefresh }),
-            });
-            if (response.ok) {
-              const data = await response.json();
-              if (typeof data.access_token === "string" && data.access_token.length > 0 && typeof data.refresh_token === "string" && data.refresh_token.length > 0) {
-                if (active) await persistSession(data, epoch);
-                return;
-              }
-            }
-            if (response.status >= 500) {
-              if (active && epoch === sessionEpoch.current) setToken(savedAccess);
-              return;
-            }
-            if (active && epoch === sessionEpoch.current) await sessionVault.current.clear();
-          } catch {
-            // Keep the saved access token for this launch if the refresh service is temporarily unreachable.
-            if (active && epoch === sessionEpoch.current) setToken(savedAccess);
-          }
-        } else if (active && epoch === sessionEpoch.current) {
-          setToken(savedAccess);
-        }
-      } finally {
-        if (active) setSessionLoading(false);
-      }
-    };
-    restoreSession().catch(() => { if (active) { setToken(null); setSessionLoading(false); } });
-    return () => { active = false; };
-  }, []);
+  useEffect(() => { setSessionLoading(false); }, []);
 
   // Firebase persists its native session independently of SecureStore. On
   // relaunch, reconnect it to the stable learner identity before showing data.
@@ -195,17 +156,6 @@ export default function App() {
     return () => { active = false; };
   }, []);
 
-  const authConfig = async (): Promise<{ url: string; anonKey: string }> => {
-    const cached = authConfigCache.current;
-    if (cached && cached.expiresAt > Date.now()) return { url: cached.url, anonKey: cached.anonKey };
-    const response = await apiFetch(API_BASE_URL + "/v1/config", {}, 10000);
-    if (!response.ok) throw new Error("Sign-in unavailable.");
-    const data = await response.json();
-    if (typeof data.supabase_url !== "string" || typeof data.supabase_anon_key !== "string" || !data.supabase_url.startsWith("https://") || !data.supabase_anon_key) throw new Error("Sign-in is not configured.");
-    const config = { url: data.supabase_url.replace(/\/$/, ""), anonKey: data.supabase_anon_key };
-    authConfigCache.current = { ...config, expiresAt: Date.now() + 5 * 60 * 1000 };
-    return config;
-  };
 
   const onboardFirebase = async (idToken: string) => {
     const response = await apiFetch(API_BASE_URL + "/v1/auth/onboard", {
@@ -218,24 +168,6 @@ export default function App() {
     if (typeof data.learner_id !== "string") throw new Error("Learner profile response was invalid.");
     firebaseOnboardedUid.current = getFirebaseUser()?.uid ?? null;
   };
-
-  const authRequest = async (path: string, body: Record<string, unknown>) => {
-    const cfg = await authConfig();
-    const response = await apiFetch(cfg.url + "/auth/v1/" + path, { method: "POST", headers: { apikey: cfg.anonKey, "Content-Type": "application/json" }, body: JSON.stringify(body) }, 15000);
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      if (response.status === 429) throw new Error("Too many attempts. Try again later.");
-      if (response.status === 400 || response.status === 401) throw new Error("Check your details and try again.");
-      throw new Error("Sign-in failed. Try again.");
-    }
-    return data;
-  };
-
-  const persistSession = (data: { access_token?: unknown; refresh_token?: unknown }, epoch: number) =>
-    sessionVault.current.save(data, () => epoch === sessionEpoch.current, session => {
-      tokenRef.current = session.access_token;
-      setToken(session.access_token); setAuthMessage(""); setAuthError(false); setOtp("");
-    });
 
   const sendOtp = async () => {
     setAuthMessage(""); setAuthError(false);
@@ -300,7 +232,6 @@ export default function App() {
     sessionEpoch.current += 1;
     const epoch = sessionEpoch.current;
     refreshInFlight.current = null;
-    const access = tokenRef.current;
     tokenRef.current = null;
     // Queue cleanup immediately, before any provider I/O or a new sign-in.
     const cleanupPending = Promise.allSettled([
@@ -333,12 +264,6 @@ export default function App() {
     setQuestionLoading(false);
     setToken(null);
     const cleanup = await cleanupPending;
-    if (access) {
-      try {
-        const cfg = await authConfig();
-        await apiFetch(cfg.url + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: cfg.anonKey, Authorization: "Bearer " + access } }, 5000);
-      } catch { /* Device session remains cleared during provider outages. */ }
-    }
     if (epoch !== sessionEpoch.current) return;
     setAuthError(cleanup.some((result) => result.status === "rejected"));
     setAuthMessage(cleanup.some((result) => result.status === "rejected")
@@ -352,34 +277,7 @@ export default function App() {
     const pending = (async () => {
       const firebaseToken = await getFirebaseSessionToken(true).catch(() => null);
       if (firebaseToken) return { accessToken: firebaseToken, permanent: false };
-      let refreshToken: string | null = null;
-      try {
-        [, refreshToken] = await sessionVault.current.read();
-      } catch {
-        return { accessToken: null, permanent: false };
-      }
-      if (!refreshToken) return { accessToken: null, permanent: true };
-      if (epoch !== sessionEpoch.current) return { accessToken: null, permanent: true };
-      try {
-        const response = await apiFetch(API_BASE_URL + "/v1/auth/refresh", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: refreshToken }),
-        }, 15000);
-        if (!response.ok) {
-          return { accessToken: null, permanent: response.status === 400 || response.status === 401 };
-        }
-        const data = await response.json();
-        if (epoch !== sessionEpoch.current) return { accessToken: null, permanent: true };
-        if (typeof data.access_token !== "string" || !data.access_token
-          || typeof data.refresh_token !== "string" || !data.refresh_token) {
-          return { accessToken: null, permanent: true };
-        }
-        if (!await persistSession(data, epoch)) return { accessToken: null, permanent: true };
-        return { accessToken: data.access_token, permanent: false };
-      } catch {
-        return { accessToken: null, permanent: false };
-      }
+      return { accessToken: null, permanent: true };
     })();
     refreshInFlight.current = pending;
     try {
@@ -784,9 +682,7 @@ export default function App() {
           const metrics = body?.adaptive_metrics;
           healthy = Array.isArray(exams) && exams.some((exam: any) => exam?.id === "rrb_ntpc")
             && Array.isArray(metrics) && metrics.length > 0
-            && (body?.data_backend === "firestore" ||
-              (typeof body?.supabase_url === "string" && body.supabase_url.startsWith("https://")
-                && typeof body?.supabase_anon_key === "string" && body.supabase_anon_key.length > 0));
+            && body?.data_backend === "firestore";
           detail = healthy ? "HTTP 200 · exam, adaptive metrics and auth configuration validated" : "HTTP 200 · required exam or auth configuration is missing";
         } else if (key === "questions") {
           const questions = body?.questions;
