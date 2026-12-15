@@ -52,6 +52,7 @@ jobs:
           python scripts/auth_db_acceptance.py
           python scripts/account_access_concurrency.py
           python scripts/deletion_request_concurrency.py
+          python scripts/erasure_restore_rehearsal.py
   live-public-baseline:
     runs-on: ubuntu-latest
     steps:
