@@ -32,10 +32,14 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "psycopg[binary]==3.2.9"
       - name: Disposable PostgreSQL integration
         run: |
           set -euo pipefail
-          docker run -d --name tayar-auth-test -e POSTGRES_PASSWORD=ci-only postgres:17
+          docker run -d --name tayar-auth-test -e POSTGRES_PASSWORD=ci-only -p 127.0.0.1:55433:5432 postgres:17
           trap 'docker rm -f tayar-auth-test >/dev/null' EXIT
           for i in $(seq 1 30); do
             if docker exec tayar-auth-test pg_isready -U postgres; then break; fi
@@ -46,6 +50,7 @@ jobs:
             docker exec -i tayar-auth-test psql -U postgres -v ON_ERROR_STOP=1 < "supabase/$file"
           done
           python scripts/auth_db_acceptance.py
+          python scripts/account_access_concurrency.py
   live-public-baseline:
     runs-on: ubuntu-latest
     steps:
