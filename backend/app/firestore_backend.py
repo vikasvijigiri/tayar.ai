@@ -80,6 +80,21 @@ async def get_published_questions(*, exam_id: str, limit: int, offset: int = 0) 
     return await asyncio.to_thread(operation)
 
 
+async def count_published_questions(*, exam_id: str) -> int:
+    if exam_id != "rrb_ntpc":
+        raise ValueError("Unsupported exam")
+    client = get_firestore_client()
+
+    def operation():
+        query = (client.collection("questions")
+                 .where("exam_id", "==", exam_id)
+                 .where("active", "==", True)
+                 .where("source_verified", "==", True))
+        return sum(1 for _ in query.stream())
+
+    return await asyncio.to_thread(operation)
+
+
 async def get_question(question_id: str) -> dict[str, Any] | None:
     client = get_firestore_client()
 

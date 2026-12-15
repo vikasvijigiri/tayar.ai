@@ -23,6 +23,7 @@ from app.circuit_breaker import CircuitBreaker
 from app.identity import resolve_app_user_id
 from app.firestore_backend import (
     get_published_questions,
+    count_published_questions,
     get_question,
     is_enabled as firestore_enabled,
     list_attempts,
@@ -1060,8 +1061,12 @@ async def list_verified_questions(
             raise HTTPException(503, "Question database is temporarily unavailable.") from exc
         public_fields = ("id", "exam_id", "topic_id", "question_text", "options",
                          "source_document", "source_page", "difficulty", "syllabus_weight")
+        try:
+            total_count = await count_published_questions(exam_id=exam_id)
+        except Exception as exc:
+            raise HTTPException(503, "Question database is temporarily unavailable.") from exc
         return {"exam_id": exam_id, "questions": [{k: q[k] for k in public_fields if k in q} for q in questions],
-                "limit": limit, "offset": offset, "total_count": len(questions),
+                "limit": limit, "offset": offset, "total_count": total_count,
                 "strategy": "baseline", "strategy_reason": "firestore_migration",
                 "focus_topic": None}
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
