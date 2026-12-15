@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.firestore_backend import is_enabled as firestore_enabled
 from app.identity import resolve_app_user_id
 from app.resilience import safe_get
 
@@ -30,7 +31,7 @@ async def authenticated_learner(credentials: HTTPAuthorizationCredentials | None
         raise HTTPException(404, "Learner services are not enabled.")
     if credentials is None:
         raise HTTPException(401, "Bearer access token required.")
-    firestore_mode = os.getenv("DATA_BACKEND", "supabase").strip().lower() == "firestore"
+    firestore_mode = firestore_enabled()
     base = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon = os.getenv("SUPABASE_ANON_KEY", "")
     service = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -186,7 +187,7 @@ async def submit_answer(session_id: UUID, payload: SessionAnswer,
 async def revision_due(ctx: Learner = Depends(authenticated_learner),
                        limit: int = Query(default=20, ge=1, le=50)):
     if ctx.firestore:
-        from app.firestore_backend import list_attempts, get_question
+        from app.firestore_backend import get_question, list_attempts
         attempts = await list_attempts(user_id=ctx.user_id, limit=1000)
         items = []
         for attempt in attempts:

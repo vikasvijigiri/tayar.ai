@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.responses import JSONResponse
 
 from app import firebase_auth
+from app.firestore_backend import is_enabled as firestore_enabled
 from app.identity import lookup_app_user_id
 
 router = APIRouter(prefix="/v1/me", tags=["Account lifecycle"])
@@ -62,7 +63,7 @@ async def _request_lifecycle(request: Request, idempotency_key: UUID, *, recover
         raise HTTPException(503, f"Account {action} is unavailable.") from exc
     if not recent_authentication(claims, time.time()):
         raise HTTPException(403, "Recent sign-in required.")
-    if os.getenv("DATA_BACKEND", "supabase").strip().lower() == "firestore":
+    if firestore_enabled():
         try:
             from app.firestore_backend import create_lifecycle_request
             learner = await create_lifecycle_request(

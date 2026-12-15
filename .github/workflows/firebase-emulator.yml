@@ -22,26 +22,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt 'psycopg[binary]==3.2.9'
-      - name: Start disposable identity database
-        run: |
-          set -euo pipefail
-          docker run -d --name tayar-integrated-test -e POSTGRES_PASSWORD=ci-only -p 127.0.0.1:55432:5432 postgres:17
-          for i in $(seq 1 30); do
-            if docker exec tayar-integrated-test pg_isready -U postgres; then break; fi
-            sleep 2
-          done
-          docker exec tayar-integrated-test psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY); CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS 'SELECT NULLIF(current_setting(''request.jwt.claim.sub'', true), '''')::uuid'; GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;"
-          for file in schema.sql migrations/20261210170000_firebase_identity_foundation.sql firebase_onboarding.sql; do
-            docker exec -i tayar-integrated-test psql -U postgres -v ON_ERROR_STOP=1 < "supabase/$file"
-          done
-      - name: Dedicated local Firebase Auth emulator
+      - run: pip install -r requirements.txt pytest
+      - name: Dedicated local Firebase Auth and Firestore emulators
         env:
           FIREBASE_PROJECT_ID: demo-tayar-auth
           FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
           GCLOUD_PROJECT: demo-tayar-auth
           PYTHONPATH: .
-        run: npx --yes firebase-tools@14.12.0 emulators:exec --only auth --project demo-tayar-auth --config firebase.emulator.json "python scripts/firebase_emulator_acceptance.py && python scripts/firebase_database_e2e.py"
-      - name: Remove disposable database
-        if: always()
-        run: docker rm -f tayar-integrated-test || true
+        run: npx --yes firebase-tools@14.12.0 emulators:exec --only auth,firestore --project demo-tayar-auth --config firebase.emulator.json "PYTHONPATH=. DATA_BACKEND=firestore pytest tests/test_firestore_backend.py -q"

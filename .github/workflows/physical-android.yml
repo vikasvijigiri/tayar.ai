@@ -105,7 +105,7 @@ jobs:
       - name: Explain skipped authenticated test
         if: ${{ steps.qa_config.outputs.auth_enabled != 'true' }}
         run: |
-          echo "Authenticated journey skipped: configure TEST_PHONE and TEST_OTP as repository Actions secrets for a dedicated Supabase test project." >> "$GITHUB_STEP_SUMMARY"
+          echo "Authenticated journey requires Firebase emulator credentials or a dedicated Firebase test project." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Capture filtered Android crash diagnostics
         if: always()

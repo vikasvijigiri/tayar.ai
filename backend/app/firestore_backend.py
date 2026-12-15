@@ -8,7 +8,6 @@ client and keep provider access out of route handlers.
 from __future__ import annotations
 
 import asyncio
-import os
 from typing import Any
 
 from firebase_admin import firestore
@@ -21,7 +20,9 @@ class FirestoreConfigurationError(RuntimeError):
 
 
 def is_enabled() -> bool:
-    return os.getenv("DATA_BACKEND", "supabase").strip().lower() == "firestore"
+    # Firebase/Firestore is the sole supported runtime backend. The old
+    # Supabase adapter is retained only for historical tests and migrations.
+    return True
 
 
 def get_firestore_client():

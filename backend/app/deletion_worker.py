@@ -10,6 +10,7 @@ import httpx
 from firebase_admin import auth
 
 from app.firebase_auth import get_firebase_app
+from app.firestore_backend import is_enabled as firestore_enabled
 from app.provider_erasure import erase_provider_accounts
 
 
@@ -32,7 +33,7 @@ def revoke_identities(identities: list[dict]) -> bool:
 
 def run_once(client: httpx.Client, base_url: str, service_key: str) -> str:
     """Process one job using a fresh lease; caller owns environment authorization."""
-    if os.getenv("DATA_BACKEND", "supabase").strip().lower() == "firestore":
+    if firestore_enabled():
         try:
             from app.firestore_backend import get_firestore_client
             db = get_firestore_client()

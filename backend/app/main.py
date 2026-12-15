@@ -20,15 +20,17 @@ from starlette.routing import Match
 
 from app.account_lifecycle import router as account_lifecycle_router
 from app.circuit_breaker import CircuitBreaker
-from app.identity import resolve_app_user_id
 from app.firestore_backend import (
-    get_published_questions,
     count_published_questions,
+    get_published_questions,
     get_question,
-    is_enabled as firestore_enabled,
     list_attempts,
     save_attempt,
 )
+from app.firestore_backend import (
+    is_enabled as firestore_enabled,
+)
+from app.identity import resolve_app_user_id
 from app.learner import router as learner_router
 from app.resilience import safe_get
 
@@ -620,7 +622,7 @@ async def onboard_firebase_account(request: Request):
         raise HTTPException(401, "Invalid or expired access token.", headers={"WWW-Authenticate": "Bearer"}) from exc
     except FirebaseAuthConfigurationError as exc:
         raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
-    if os.getenv("DATA_BACKEND", "supabase").strip().lower() == "firestore":
+    if firestore_enabled():
         try:
             from app.firestore_backend import ensure_user
             learner = await ensure_user(claims["uid"])
@@ -742,7 +744,7 @@ def config():
         "ai_enabled": any(
             os.getenv(k) for k in ("GROQ_API_KEY", "GEMINI_API_KEY", "CEREBRAS_API_KEY")
         ),
-        "data_backend": os.getenv("DATA_BACKEND", "supabase").strip().lower(),
+        "data_backend": os.getenv("DATA_BACKEND", "firestore").strip().lower(),
         "firebase_project_id": os.getenv("FIREBASE_PROJECT_ID", "").strip(),
         "learner_services_enabled": os.getenv("LEARNER_SERVICES_ENABLED", "false").lower() == "true",
     }

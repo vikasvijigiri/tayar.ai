@@ -7,7 +7,7 @@ on:
     paths:
       - "mobile/**"
       - "backend/app/**"
-      - "backend/supabase/**"
+      - "backend/app/**"
       - "backend/scripts/auth_staging_e2e.py"
       - ".maestro/**"
       - ".github/workflows/mobile-e2e.yml"

@@ -16,8 +16,9 @@ from app.firebase_auth import (
     FirebaseTokenError,
     verify_firebase_id_token,
 )
+from app.firestore_backend import ensure_user
+from app.firestore_backend import is_enabled as firestore_enabled
 from app.resilience import safe_get
-from app.firestore_backend import ensure_user, is_enabled as firestore_enabled
 
 
 def _admin_headers(service_key: str) -> dict[str, str]:
