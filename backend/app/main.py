@@ -594,10 +594,16 @@ async def onboard_firebase_account(request: Request):
         raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
     try:
         async with pooled_http_client(12.0) as client:
+            from app.identity_tombstone import configured_fingerprint
+            guarded = configured_fingerprint("firebase", claims["uid"])
+            rpc_name = "provision_firebase_identity_guarded" if guarded else "provision_firebase_identity"
+            rpc_payload = {"p_firebase_subject": claims["uid"]}
+            if guarded:
+                rpc_payload.update({"p_subject_fingerprint": guarded[1], "p_key_version": guarded[0]})
             response = await client.post(
-                f"{base_url}/rest/v1/rpc/provision_firebase_identity",
+                f"{base_url}/rest/v1/rpc/{rpc_name}",
                 headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
-                json={"p_firebase_subject": claims["uid"]},
+                json=rpc_payload,
             )
             if response.status_code == 403:
                 try:

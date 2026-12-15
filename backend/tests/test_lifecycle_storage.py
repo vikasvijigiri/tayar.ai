@@ -1,6 +1,6 @@
 import pytest
 
-from app.identity_tombstone import fingerprint
+from app.identity_tombstone import configured_fingerprint, fingerprint
 from app.ledger_storage import load, persist
 from app.restore_ledger import backup_digest, seal
 
@@ -32,3 +32,17 @@ def test_tombstone_domain_and_key_separation():
     assert value != fingerprint("firebase", "fixture", b"y"*32)
     with pytest.raises(ValueError):
         fingerprint("firebase", "fixture", b"short")
+
+
+def test_configured_tombstone_key_is_external_and_versioned(monkeypatch):
+    monkeypatch.setenv("IDENTITY_TOMBSTONE_KEY", "eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=")
+    monkeypatch.setenv("IDENTITY_TOMBSTONE_KEY_VERSION", "v2")
+    version, value = configured_fingerprint("firebase", "fixture")
+    assert version == "v2"
+    assert value == fingerprint("firebase", "fixture", b"x" * 32)
+
+
+def test_invalid_configured_tombstone_key_fails_closed(monkeypatch):
+    monkeypatch.setenv("IDENTITY_TOMBSTONE_KEY", "not-base64")
+    with pytest.raises(ValueError, match="Invalid tombstone key"):
+        configured_fingerprint("firebase", "fixture")
