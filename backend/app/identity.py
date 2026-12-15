@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
+import json
 import os
 from uuid import UUID
 
@@ -51,12 +54,33 @@ async def verify_legacy_supabase_user(
     return subject
 
 
+def token_issuer_hint(token: str) -> str | None:
+    """Decode only a bounded routing hint; never authenticate from unverified claims."""
+    if len(token) > 16384:
+        return None
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+    except (ValueError, UnicodeError, binascii.Error):
+        return None
+    issuer = payload.get("iss") if isinstance(payload, dict) else None
+    return issuer if isinstance(issuer, str) else None
+
+
 async def resolve_app_user_id(
     client, token: str, base_url: str, anon_key: str, service_key: str
 ) -> str:
     """Resolve a Firebase or legacy Supabase bearer token to a stable learner UUID."""
     firebase_enabled = os.getenv("FIREBASE_AUTH_ENABLED", "false").strip().lower()
-    if firebase_enabled in {"1", "true", "yes"}:
+    issuer = token_issuer_hint(token)
+    legacy_issuer = base_url.rstrip("/") + "/auth/v1"
+    firebase_issuer = bool(issuer and issuer.startswith("https://securetoken.google.com/"))
+    # The issuer is a routing hint only; the selected provider still verifies the token.
+    if firebase_issuer and firebase_enabled not in {"1", "true", "yes"}:
+        raise HTTPException(401, "Invalid or expired access token.")
+    if firebase_enabled in {"1", "true", "yes"} and issuer != legacy_issuer:
         try:
             claims = await asyncio.to_thread(
                 verify_firebase_id_token, token, check_revoked=True
@@ -65,7 +89,9 @@ async def resolve_app_user_id(
             raise HTTPException(
                 status_code=503, detail="Firebase authentication is not configured."
             ) from exc
-        except FirebaseTokenError:
+        except FirebaseTokenError as exc:
+            if firebase_issuer:
+                raise HTTPException(401, "Invalid or expired access token.") from exc
             claims = None
 
         if claims is not None:
