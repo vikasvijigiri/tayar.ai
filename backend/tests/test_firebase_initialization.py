@@ -6,11 +6,14 @@ from app import firebase_auth
 
 @pytest.fixture(autouse=True)
 def isolated_app_cache(monkeypatch):
-    firebase_auth.get_firebase_app.cache_clear()
+    clear_cache = firebase_auth.get_firebase_app.cache_clear
+    clear_cache()
     monkeypatch.setenv("FIREBASE_PROJECT_ID", "test-project")
     monkeypatch.delenv("FIREBASE_SERVICE_ACCOUNT_JSON", raising=False)
-    yield
-    firebase_auth.get_firebase_app.cache_clear()
+    try:
+        yield
+    finally:
+        clear_cache()
 
 
 def test_reuses_existing_app(monkeypatch):
