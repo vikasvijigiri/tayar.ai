@@ -7,7 +7,7 @@ REQUEST_ID = "11111111-1111-4111-8111-111111111111"
 
 
 @pytest.mark.parametrize("case,expected", [
-    ("idle","idle"), ("success","revoked"), ("provider_error","pending"),
+    ("idle","idle"), ("empty_body","unavailable"), ("success","revoked"), ("provider_error","pending"),
     ("wrong_lease","invalid_job"), ("bad_job","invalid_job"),
     ("claim_error","unavailable"), ("finish_error","unavailable"),
     ("false_completion","invalid_result"),
@@ -30,7 +30,9 @@ def test_runner(monkeypatch, case, expected):
             if case == "claim_error":
                 return httpx.Response(503)
             if case == "idle":
-                return httpx.Response(200,json=None)
+                return httpx.Response(200,content=b"null",headers={"Content-Type":"application/json"})
+            if case == "empty_body":
+                return httpx.Response(200)
             if case == "bad_job":
                 return httpx.Response(200,json={"unexpected":True})
             return httpx.Response(200,json={"request_id":REQUEST_ID,
@@ -44,5 +46,5 @@ def test_runner(monkeypatch, case, expected):
         return httpx.Response(200,json="pending" if case=="provider_error" else "revoked")
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         assert deletion_worker.run_once(client,"https://db.example","test-service")==expected
-    assert len(revoked)==(0 if case in {"idle","wrong_lease","bad_job","claim_error"} else 1)
+    assert len(revoked)==(0 if case in {"idle","empty_body","wrong_lease","bad_job","claim_error"} else 1)
     assert len(calls)==(2 if revoked else 1)
