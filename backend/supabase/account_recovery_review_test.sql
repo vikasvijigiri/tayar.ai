@@ -3,6 +3,7 @@ do $$
 declare u uuid; r uuid:=gen_random_uuid(); reviewer uuid:=gen_random_uuid(); evidence uuid:=gen_random_uuid(); v text;
 begin
  insert into public.app_users default values returning id into u;
+ insert into public.account_recovery_reviewers(reviewer_ref,role) values(reviewer,'recovery_reviewer');
  perform public.request_account_recovery(u,r);
  begin
  perform public.decide_account_recovery(r,1,u,evidence,'restore');
