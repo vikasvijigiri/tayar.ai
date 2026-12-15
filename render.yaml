@@ -22,6 +22,16 @@ services:
         value: "100"
       - key: API_ADMISSION_TIMEOUT_SECONDS
         value: "0.25"
+      # Keep the cutover explicit. Set DATA_BACKEND=firestore only after the
+      # Firebase question-bank seed and emulator acceptance checks pass.
+      - key: DATA_BACKEND
+        value: "supabase"
+      - key: FIREBASE_AUTH_ENABLED
+        value: "true"
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
       - key: AI_PROVIDER_ORDER
         value: "groq,gemini,cerebras"
       - key: AI_CIRCUIT_FAILURE_THRESHOLD
