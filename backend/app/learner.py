@@ -22,6 +22,7 @@ class Learner:
     base: str
     headers: dict
     client: httpx.AsyncClient
+    firestore: bool = False
 
 
 async def authenticated_learner(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
@@ -29,17 +30,18 @@ async def authenticated_learner(credentials: HTTPAuthorizationCredentials | None
         raise HTTPException(404, "Learner services are not enabled.")
     if credentials is None:
         raise HTTPException(401, "Bearer access token required.")
+    firestore_mode = os.getenv("DATA_BACKEND", "supabase").strip().lower() == "firestore"
     base = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon = os.getenv("SUPABASE_ANON_KEY", "")
     service = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not all((base, anon, service)):
+    if not firestore_mode and not all((base, anon, service)):
         raise HTTPException(503, "Learner services are not configured.")
     from app.main import pooled_http_client
 
     try:
         async with pooled_http_client(12.0) as client:
             user_id = await resolve_app_user_id(client, credentials.credentials, base, anon, service)
-            yield Learner(user_id, base, {"apikey": service, "Authorization": f"Bearer {service}"}, client)
+            yield Learner(user_id, base, {"apikey": service, "Authorization": f"Bearer {service}"}, client, firestore_mode)
     except httpx.HTTPError as exc:
         raise HTTPException(503, "Learner data service is temporarily unavailable.") from exc
 
@@ -95,6 +97,15 @@ class SessionAnswer(BaseModel):
 @router.post("/practice-sessions", status_code=201)
 async def create_session(payload: NewSession, idempotency_key: UUID = Header(alias="Idempotency-Key"),
                          ctx: Learner = Depends(authenticated_learner)):
+    if ctx.firestore:
+        from app.firestore_backend import create_practice_session
+        try:
+            return await create_practice_session(user_id=ctx.user_id, session_id=str(idempotency_key),
+                                                 exam_id=payload.exam_id, count=payload.count, mode=payload.mode)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     return await rpc(ctx, "create_practice_session", {
         "p_session_id": str(idempotency_key), "p_exam_id": payload.exam_id,
         "p_count": payload.count, "p_mode": payload.mode,
@@ -104,6 +115,9 @@ async def create_session(payload: NewSession, idempotency_key: UUID = Header(ali
 @router.get("/practice-sessions")
 async def list_sessions(ctx: Learner = Depends(authenticated_learner),
                         limit: int = Query(default=20, ge=1, le=50)):
+    if ctx.firestore:
+        from app.firestore_backend import list_practice_sessions
+        return {"sessions": await list_practice_sessions(user_id=ctx.user_id, limit=limit)}
     return {"sessions": await rows(ctx, "practice_sessions", {
         "select": "id,exam_id,mode,created_at,expires_at,completed_at,question_ids",
         "user_id": f"eq.{ctx.user_id}", "order": "created_at.desc,id.desc", "limit": str(limit),
@@ -112,6 +126,12 @@ async def list_sessions(ctx: Learner = Depends(authenticated_learner),
 
 @router.get("/practice-sessions/{session_id}")
 async def get_session(session_id: UUID, ctx: Learner = Depends(authenticated_learner)):
+    if ctx.firestore:
+        from app.firestore_backend import get_practice_session
+        session = await get_practice_session(user_id=ctx.user_id, session_id=str(session_id))
+        if not session:
+            raise HTTPException(404, "Session not found.")
+        return session
     sessions = await rows(ctx, "practice_sessions", {
         "select": "id,exam_id,mode,created_at,expires_at,completed_at,question_ids",
         "id": f"eq.{session_id}", "user_id": f"eq.{ctx.user_id}", "limit": "1",
@@ -148,6 +168,14 @@ async def get_session(session_id: UUID, ctx: Learner = Depends(authenticated_lea
 async def submit_answer(session_id: UUID, payload: SessionAnswer,
                         idempotency_key: UUID = Header(alias="Idempotency-Key"),
                         ctx: Learner = Depends(authenticated_learner)):
+    if ctx.firestore:
+        from app.firestore_backend import submit_practice_answer
+        try:
+            return await submit_practice_answer(user_id=ctx.user_id, session_id=str(session_id),
+                                                question_id=str(payload.question_id), idempotency_key=str(idempotency_key),
+                                                answer_given=payload.answer_given, elapsed_ms=payload.elapsed_ms)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
     return await rpc(ctx, "submit_practice_answer", {
         "p_session_id": str(session_id), "p_question_id": str(payload.question_id),
         "p_key": str(idempotency_key), "p_answer": payload.answer_given, "p_elapsed": payload.elapsed_ms,
@@ -157,6 +185,17 @@ async def submit_answer(session_id: UUID, payload: SessionAnswer,
 @router.get("/revision/due")
 async def revision_due(ctx: Learner = Depends(authenticated_learner),
                        limit: int = Query(default=20, ge=1, le=50)):
+    if ctx.firestore:
+        from app.firestore_backend import list_attempts, get_question
+        attempts = await list_attempts(user_id=ctx.user_id, limit=1000)
+        items = []
+        for attempt in attempts:
+            if attempt.get("is_correct") is False:
+                question = await get_question(str(attempt.get("question_id")))
+                if question:
+                    items.append({"question_id": attempt.get("question_id"), "question_text": question.get("question_text"),
+                                  "source_document": question.get("source_document"), "source_page": question.get("source_page")})
+        return {"items": items[:limit], "schedule": "Incorrect verified answers are due for revision."}
     return {"items": await rpc(ctx, "due_revision", {"p_limit": limit}),
             "schedule": "Latest incorrect answers become due after 24 hours; a later correct answer removes them."}
 
@@ -166,6 +205,12 @@ async def export_data(dataset: Literal["attempts", "practice_sessions"] = "attem
                       limit: int = Query(default=100, ge=1, le=500),
                       offset: int = Query(default=0, ge=0),
                       ctx: Learner = Depends(authenticated_learner)):
+    if ctx.firestore:
+        from app.firestore_backend import list_attempts, list_practice_sessions
+        data = (await list_attempts(user_id=ctx.user_id, limit=limit, offset=offset)
+                if dataset == "attempts" else await list_practice_sessions(user_id=ctx.user_id, limit=limit))
+        return {"learner_id": ctx.user_id, "dataset": dataset, "records": data,
+                "next_offset": offset + limit if len(data) == limit else None}
     fields = ("id,question_id,answer_given,is_correct,elapsed_ms,confidence,created_at" if dataset == "attempts"
               else "id,exam_id,mode,question_ids,created_at,expires_at,completed_at")
     data = await rows(ctx, dataset, {"select": fields, "user_id": f"eq.{ctx.user_id}",

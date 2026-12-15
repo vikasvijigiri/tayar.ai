@@ -173,3 +173,63 @@ async def create_lifecycle_request(*, user_id: str, request_id: str, action: str
 
     return await asyncio.to_thread(operation)
 
+
+async def create_practice_session(*, user_id: str, session_id: str, exam_id: str,
+                                  count: int, mode: str) -> dict[str, Any]:
+    if exam_id != "rrb_ntpc" or mode not in {"practice", "revision"}:
+        raise ValueError("Invalid practice session")
+    questions = await get_published_questions(exam_id=exam_id, limit=count)
+    if len(questions) < count:
+        raise LookupError("Not enough verified questions")
+    client = get_firestore_client()
+
+    def operation():
+        ref = client.collection("users").document(user_id).collection("practice_sessions").document(session_id)
+        snap = ref.get()
+        if snap.exists:
+            return {"id": ref.id, **(snap.to_dict() or {})}
+        data = {"exam_id": exam_id, "mode": mode, "question_ids": [q["id"] for q in questions],
+                "created_at": firestore.SERVER_TIMESTAMP, "completed_at": None}
+        ref.set(data)
+        return {"id": ref.id, **data, "questions": questions}
+
+    return await asyncio.to_thread(operation)
+
+
+async def list_practice_sessions(*, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
+    client = get_firestore_client()
+    def operation():
+        docs = list(client.collection("users").document(user_id).collection("practice_sessions")
+                   .order_by("created_at", direction=firestore.Query.DESCENDING).limit(limit).stream())
+        return [{"id": d.id, **(d.to_dict() or {})} for d in docs]
+    return await asyncio.to_thread(operation)
+
+
+async def get_practice_session(*, user_id: str, session_id: str) -> dict[str, Any] | None:
+    client = get_firestore_client()
+    def operation():
+        snap = client.collection("users").document(user_id).collection("practice_sessions").document(session_id).get()
+        return ({"id": snap.id, **(snap.to_dict() or {})} if snap.exists else None)
+    session = await asyncio.to_thread(operation)
+    if not session:
+        return None
+    session["questions"] = [q for qid in session.get("question_ids", [])
+                            for q in [await get_question(str(qid))] if q]
+    session["answers"] = await list_attempts(user_id=user_id, limit=1000)
+    return session
+
+
+async def submit_practice_answer(*, user_id: str, session_id: str, question_id: str,
+                                 idempotency_key: str, answer_given: str, elapsed_ms: int) -> dict[str, Any]:
+    session = await get_practice_session(user_id=user_id, session_id=session_id)
+    if not session or question_id not in [str(x) for x in session.get("question_ids", [])]:
+        raise LookupError("Session or question not found")
+    question = await get_question(question_id)
+    if not question or question.get("answer_key") not in {"A", "B", "C", "D"}:
+        raise LookupError("Verified question not found")
+    record, _ = await save_attempt(user_id=user_id, question_id=question_id,
+                                   idempotency_key=idempotency_key, answer_given=answer_given,
+                                   is_correct=answer_given == question["answer_key"], elapsed_ms=elapsed_ms,
+                                   confidence=None)
+    return {"id": record["id"], "question_id": question_id, "is_correct": record["is_correct"]}
+
