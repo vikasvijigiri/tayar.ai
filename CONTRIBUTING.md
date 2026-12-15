@@ -1,0 +1,2 @@
+# Contributing
+Use a feature branch and PR. Follow [SDLC governance](docs/governance/sdlc-master-checklist.md), DoR/DoD and traceability. Write applicable tests first, document RED/GREEN, run CI and record semantic staging evidence. No secrets, personal learner data, unlicensed content or paid infrastructure without approval. Do not merge failing mandatory checks. Preserve historical evidence and document exceptions. Owner approval is required for release; independent review remains a separate requirement where risk warrants it.

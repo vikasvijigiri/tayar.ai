@@ -18,7 +18,18 @@ from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Match
 
+from app.account_lifecycle import router as account_lifecycle_router
 from app.circuit_breaker import CircuitBreaker
+from app.firestore_backend import (
+    count_published_questions,
+    get_published_questions,
+    get_question,
+    list_attempts,
+    save_attempt,
+)
+from app.firestore_backend import (
+    is_enabled as firestore_enabled,
+)
 from app.identity import resolve_app_user_id
 from app.learner import router as learner_router
 from app.resilience import safe_get
@@ -40,6 +51,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(learner_router)
+app.include_router(account_lifecycle_router)
 origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "https://app.tayar.ai").split(",") if x.strip()]
 app.add_middleware(
     CORSMiddleware,
@@ -442,6 +454,20 @@ def health():
     return {"status": "ok", "service": "tayar-ai-api", "version": app.version}
 
 
+@app.get("/health/identity", include_in_schema=False)
+def staging_identity():
+    """Read-only candidate identity; disabled outside explicitly configured staging."""
+    if os.getenv("APP_ENVIRONMENT") != "staging":
+        raise HTTPException(404, "Not found.")
+    revision = os.getenv("RENDER_GIT_COMMIT", "")
+    if len(revision) != 40 or any(c not in "0123456789abcdef" for c in revision):
+        raise HTTPException(503, "Staging revision unavailable.")
+    return JSONResponse(
+        {"environment": "staging", "revision": revision},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.get("/metrics", include_in_schema=False)
 def metrics(authorization: str | None = Header(default=None)):
     # Fail closed: metrics remain disabled until a dedicated scraper token is configured.
@@ -456,6 +482,30 @@ def metrics(authorization: str | None = Header(default=None)):
 @app.get("/health/ready")
 async def readiness():
     """Readiness probe for configured backend dependencies; never returns secret values."""
+    if firestore_enabled():
+        try:
+            from app.firestore_backend import get_published_questions
+            questions = await get_published_questions(exam_id="rrb_ntpc", limit=1)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail={"status": "not_ready", "dependencies": {"firestore": "unavailable"}},
+            ) from exc
+        if not questions:
+            raise HTTPException(
+                status_code=503,
+                detail={"status": "not_ready", "dependencies": {"question_bank": "empty"}},
+            )
+        return {
+            "status": "ready",
+            "dependencies": {
+                "firestore": "connected",
+                "question_bank": "available",
+                "ai_provider_configured": any(
+                    os.getenv(key) for key in ("GROQ_API_KEY", "GEMINI_API_KEY", "CEREBRAS_API_KEY")
+                ),
+            },
+        }
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -546,6 +596,75 @@ async def readiness():
     }
 
 
+@app.post("/v1/auth/onboard", responses={401: {}, 422: {}, 502: {}, 503: {}})
+async def onboard_firebase_account(request: Request):
+    """Explicitly provision a new learner; never infer identity from request data."""
+    from app.firebase_auth import (
+        FirebaseAuthConfigurationError,
+        FirebaseTokenError,
+        verify_firebase_id_token,
+    )
+
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(401, "Bearer access token required.", headers={"WWW-Authenticate": "Bearer"})
+    if os.getenv("FIREBASE_AUTH_ENABLED", "false").strip().lower() not in {"true", "1", "yes"}:
+        raise HTTPException(503, "Authentication service is temporarily unavailable.")
+    try:
+        raw = await request.body()
+        if raw and json.loads(raw) != {}:
+            raise ValueError("Invalid body")
+    except (ValueError, UnicodeError) as exc:
+        raise HTTPException(422, "Invalid onboarding request.") from exc
+    try:
+        claims = await asyncio.to_thread(verify_firebase_id_token, token.strip(), check_revoked=True)
+    except FirebaseTokenError as exc:
+        raise HTTPException(401, "Invalid or expired access token.", headers={"WWW-Authenticate": "Bearer"}) from exc
+    except FirebaseAuthConfigurationError as exc:
+        raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
+    if firestore_enabled():
+        try:
+            from app.firestore_backend import ensure_user
+            learner = await ensure_user(claims["uid"])
+        except PermissionError as exc:
+            raise HTTPException(403, "Account access restricted.") from exc
+        except Exception as exc:
+            raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
+        return JSONResponse({"learner_id": str(learner["id"])}, headers={"Cache-Control": "no-store"})
+    base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not base_url or not service_key:
+        raise HTTPException(503, "Authentication service is temporarily unavailable.")
+    try:
+        async with pooled_http_client(12.0) as client:
+            from app.identity_tombstone import configured_fingerprint
+            guarded = configured_fingerprint("firebase", claims["uid"])
+            rpc_name = "provision_firebase_identity_guarded" if guarded else "provision_firebase_identity"
+            rpc_payload = {"p_firebase_subject": claims["uid"]}
+            if guarded:
+                rpc_payload.update({"p_subject_fingerprint": guarded[1], "p_key_version": guarded[0]})
+            response = await client.post(
+                f"{base_url}/rest/v1/rpc/{rpc_name}",
+                headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
+                json=rpc_payload,
+            )
+            if response.status_code == 403:
+                try:
+                    error = response.json()
+                except ValueError:
+                    error = None
+                if isinstance(error, dict) and error.get("code") == "PT403":
+                    raise HTTPException(403, "Account access restricted.")
+            response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
+    try:
+        learner_id = str(UUID(response.json()))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise HTTPException(502, "Firebase identity mapping is invalid.") from exc
+    return JSONResponse({"learner_id": learner_id}, headers={"Cache-Control": "no-store"})
+
+
 @app.post("/v1/auth/link")
 async def link_firebase_account(request: Request):
     """Link a verified Firebase identity to the currently authenticated legacy account."""
@@ -554,7 +673,7 @@ async def link_firebase_account(request: Request):
         FirebaseTokenError,
         verify_firebase_id_token,
     )
-    from app.identity import verify_legacy_supabase_user
+    from app.identity import lookup_app_user_id, verify_legacy_supabase_user
     scheme, _, firebase_token = request.headers.get("authorization", "").partition(" ")
     legacy_token = request.headers.get("x-legacy-supabase-token", "").strip()
     if scheme.lower() != "bearer" or not firebase_token.strip() or not legacy_token:
@@ -573,6 +692,7 @@ async def link_firebase_account(request: Request):
     try:
         async with pooled_http_client(12.0) as client:
             legacy_user_id = await verify_legacy_supabase_user(client, legacy_token, base_url, anon_key)
+            expected_id = await lookup_app_user_id(client, base_url, service_key, "supabase", legacy_user_id)
             admin_headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
             response = await client.post(
                 f"{base_url}/rest/v1/rpc/link_firebase_identity",
@@ -581,6 +701,13 @@ async def link_firebase_account(request: Request):
             )
             if response.status_code in (400, 409):
                 raise HTTPException(status_code=409, detail="These sign-in accounts are already linked to different learner profiles.")
+            if response.status_code == 403:
+                try:
+                    error = response.json()
+                except ValueError:
+                    error = None
+                if isinstance(error, dict) and error.get("code") == "PT403":
+                    raise HTTPException(403, "Account access restricted.")
             if response.status_code in (401, 403):
                 raise HTTPException(status_code=503, detail="Account linking database permissions are not configured.")
             response.raise_for_status()
@@ -588,8 +715,12 @@ async def link_firebase_account(request: Request):
                 linked_user_id = response.json()
             except ValueError as exc:
                 raise HTTPException(status_code=502, detail="Account linking returned an invalid response.") from exc
-            if not isinstance(linked_user_id, str) or not linked_user_id:
-                raise HTTPException(status_code=502, detail="Account linking could not confirm the learner profile.")
+            try:
+                linked_user_id = str(UUID(linked_user_id))
+                if linked_user_id != expected_id:
+                    raise ValueError("Mapping mismatch")
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise HTTPException(502, "Account linking could not confirm the learner profile.") from exc
     except HTTPException:
         raise
     except httpx.HTTPStatusError as exc:
@@ -613,8 +744,8 @@ def config():
         "ai_enabled": any(
             os.getenv(k) for k in ("GROQ_API_KEY", "GEMINI_API_KEY", "CEREBRAS_API_KEY")
         ),
-        "supabase_url": os.getenv("SUPABASE_URL", "").rstrip("/"),
-        "supabase_anon_key": os.getenv("SUPABASE_ANON_KEY", ""),
+        "data_backend": os.getenv("DATA_BACKEND", "firestore").strip().lower(),
+        "firebase_project_id": os.getenv("FIREBASE_PROJECT_ID", "").strip(),
         "learner_services_enabled": os.getenv("LEARNER_SERVICES_ENABLED", "false").lower() == "true",
     }
 
@@ -715,57 +846,37 @@ async def get_hint(payload: HintIn, request: Request):
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         raise HTTPException(status_code=401, detail="Bearer access token required.")
-    base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
-    anon_key = os.getenv("SUPABASE_ANON_KEY", "")
-    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not base_url or not anon_key or not service_key:
-        raise HTTPException(status_code=503, detail="Verified solution service is not configured.")
-
-    headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
-
     try:
-        async with pooled_http_client(12.0) as client:
-            user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
-
-            question_response = await safe_get(client,
-                f"{base_url}/rest/v1/questions",
-                params={
-                    "select": "solution_steps,topic_id",
-                    "id": f"eq.{payload.question_id}",
-                    "active": "eq.true",
-                    "source_verified": "eq.true",
-                    "limit": "1",
-                },
-                headers=headers,
-            )
-            question_response.raise_for_status()
-            matches = _upstream_list(question_response, "Verified question service returned invalid question data.")
-            if not matches:
+        user_id = await resolve_app_user_id(None, token, "", "", "") if firestore_enabled() else None
+        if firestore_enabled():
+            question = await get_question(str(payload.question_id))
+            if not question:
                 raise HTTPException(status_code=404, detail="Verified question not found.")
-            question = matches[0]
-            steps = question.get("solution_steps")
-            if steps is None:
-                steps = []
-            if not isinstance(steps, list) or any(
-                not isinstance(step, str) or not step.strip() for step in steps
-            ):
-                raise HTTPException(status_code=502, detail="Verified solution service returned invalid solution steps.")
-            if not steps:
-                return {"hint": "A verified solution is not available for this question yet.", "provider": None}
-            topic = str(question.get("topic_id") or "RRB NTPC")
-            topic_id = question.get("topic_id")
-            if topic_id:
-                topic_response = await safe_get(client,
-                    f"{base_url}/rest/v1/topics",
-                    params={"select": "name", "id": f"eq.{topic_id}", "limit": "1"},
-                    headers=headers,
-                )
-                if topic_response.is_success:
-                    topic_rows = _upstream_list(topic_response, "Topic service returned invalid data.")
-                    if topic_rows:
-                        topic_name = topic_rows[0].get("name")
-                        if isinstance(topic_name, str) and topic_name.strip():
-                            topic = topic_name.strip()
+            steps = question.get("solution_steps") or []
+            topic = str(question.get("topic_name") or question.get("topic_id") or "RRB NTPC")
+        else:
+            base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+            anon_key = os.getenv("SUPABASE_ANON_KEY", "")
+            service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+            if not base_url or not anon_key or not service_key:
+                raise HTTPException(status_code=503, detail="Verified solution service is not configured.")
+            headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+            async with pooled_http_client(12.0) as client:
+                user_id = await resolve_app_user_id(client, token, base_url, anon_key, service_key)
+                question_response = await safe_get(client, f"{base_url}/rest/v1/questions", params={
+                    "select": "solution_steps,topic_id", "id": f"eq.{payload.question_id}",
+                    "active": "eq.true", "source_verified": "eq.true", "limit": "1"}, headers=headers)
+                question_response.raise_for_status()
+                matches = _upstream_list(question_response, "Verified question service returned invalid question data.")
+                if not matches:
+                    raise HTTPException(status_code=404, detail="Verified question not found.")
+                question = matches[0]
+                steps = question.get("solution_steps") or []
+                topic = str(question.get("topic_id") or "RRB NTPC")
+        if not isinstance(steps, list) or any(not isinstance(step, str) or not step.strip() for step in steps):
+            raise HTTPException(status_code=502, detail="Verified solution service returned invalid solution steps.")
+        if not steps:
+            return {"hint": "A verified solution is not available for this question yet.", "provider": None}
     except HTTPException:
         raise
     except httpx.HTTPStatusError:
@@ -862,6 +973,8 @@ class RefreshCredentials(BaseModel):
 @app.post("/v1/auth/refresh")
 async def auth_refresh(payload: RefreshCredentials):
     """Rotate a Supabase refresh token without exposing provider keys to the app."""
+    if firestore_enabled():
+        raise HTTPException(status_code=410, detail="Firebase sessions refresh natively on the client.")
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     if not base_url or not anon_key:
@@ -923,6 +1036,23 @@ async def list_verified_questions(
     offset: int = Query(default=0, ge=0),
 ):
     """Return only active, source-verified questions and optionally focus on a weak topic."""
+    if firestore_enabled():
+        try:
+            questions = await get_published_questions(exam_id=exam_id, limit=limit, offset=offset)
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid question request.") from exc
+        except Exception as exc:
+            raise HTTPException(503, "Question database is temporarily unavailable.") from exc
+        public_fields = ("id", "exam_id", "topic_id", "question_text", "options",
+                         "source_document", "source_page", "difficulty", "syllabus_weight")
+        try:
+            total_count = await count_published_questions(exam_id=exam_id)
+        except Exception as exc:
+            raise HTTPException(503, "Question database is temporarily unavailable.") from exc
+        return {"exam_id": exam_id, "questions": [{k: q[k] for k in public_fields if k in q} for q in questions],
+                "limit": limit, "offset": offset, "total_count": total_count,
+                "strategy": "baseline", "strategy_reason": "firestore_migration",
+                "focus_topic": None}
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -1091,6 +1221,31 @@ async def answer_verified_question(
         idempotency_key = str(UUID(idempotency_key))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Idempotency-Key must be a UUID.") from exc
+
+    if firestore_enabled():
+        try:
+            user_id = await resolve_app_user_id(None, token, "", "", "")
+            question = await get_question(str(question_id))
+            if not question:
+                raise HTTPException(404, "Verified question not found.")
+            answer_key = question.get("answer_key")
+            if answer_key not in {"A", "B", "C", "D"}:
+                raise HTTPException(502, "Verified question has an invalid answer key.")
+            saved, _created = await save_attempt(
+                user_id=user_id, question_id=str(question_id), idempotency_key=idempotency_key,
+                answer_given=payload.answer_given, is_correct=payload.answer_given == answer_key,
+                elapsed_ms=payload.elapsed_ms, confidence=payload.confidence,
+            )
+            return {"saved": True, "is_correct": saved["is_correct"], "answer_key": answer_key,
+                    "solution_steps": question.get("solution_steps") or [],
+                    "source_document": question.get("source_document"),
+                    "source_page": str(question.get("source_page"))}
+        except HTTPException:
+            raise
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(503, "Question or attempt service is temporarily unavailable.") from exc
 
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
@@ -1313,6 +1468,32 @@ async def attempts_history(
     if scheme.lower() != "bearer" or not token.strip():
         raise HTTPException(status_code=401, detail="Bearer access token required.")
 
+    if firestore_enabled():
+        try:
+            user_id = await resolve_app_user_id(None, token, "", "", "")
+            rows = await list_attempts(user_id=user_id, limit=limit, offset=offset)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(503, "Attempt history service is temporarily unavailable.") from exc
+        history = []
+        for row in rows:
+            question = await get_question(str(row.get("question_id")))
+            if not question or question.get("exam_id") != exam_id:
+                continue
+            history.append({
+                "question_id": row.get("question_id"),
+                "question_text": question.get("question_text"),
+                "topic": question.get("topic_name") or question.get("topic_id") or "Unclassified",
+                "is_correct": row.get("is_correct") is True,
+                "answer_given": row.get("answer_given"),
+                "elapsed_ms": row.get("elapsed_ms"),
+                "created_at": row.get("created_at"),
+                "source_document": question.get("source_document"),
+                "source_page": question.get("source_page"),
+            })
+        return {"exam_id": exam_id, "attempts": history, "limit": limit, "offset": offset}
+
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -1374,6 +1555,27 @@ async def attempts_summary(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         raise HTTPException(status_code=401, detail="Bearer access token required.")
+    if firestore_enabled():
+        try:
+            user_id = await resolve_app_user_id(None, token, "", "", "")
+            attempts = await list_attempts(user_id=user_id, limit=1000)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(503, "Attempt summary service is temporarily unavailable.") from exc
+        rows = []
+        for attempt in attempts:
+            question = await get_question(str(attempt.get("question_id")))
+            if not question or question.get("exam_id") != exam_id:
+                continue
+            rows.append({
+                **attempt,
+                "questions": {"topic_id": question.get("topic_id"),
+                              "topics": {"name": question.get("topic_name"), "slug": question.get("topic_id")}},
+            })
+        summary = summarize_attempt_rows(rows)
+        summary["exam_id"] = exam_id
+        return summary
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")

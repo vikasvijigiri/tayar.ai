@@ -22,6 +22,14 @@ services:
         value: "100"
       - key: API_ADMISSION_TIMEOUT_SECONDS
         value: "0.25"
+      - key: DATA_BACKEND
+        value: "firestore"
+      - key: FIREBASE_AUTH_ENABLED
+        value: "true"
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
       - key: AI_PROVIDER_ORDER
         value: "groq,gemini,cerebras"
       - key: AI_CIRCUIT_FAILURE_THRESHOLD
@@ -29,12 +37,6 @@ services:
       - key: AI_CIRCUIT_RECOVERY_SECONDS
         value: "30"
       - key: METRICS_BEARER_TOKEN
-        sync: false
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_ANON_KEY
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: GROQ_API_KEY
         sync: false

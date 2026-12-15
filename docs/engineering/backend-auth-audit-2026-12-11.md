@@ -1,5 +1,8 @@
 # Backend, authentication and service audit
 
+> **Status clarification (2026-12-14):** Historical audit at its stated baseline; mobile authentication has since changed. See [current authentication checklist](../releases/mobile-authentication.md).
+
+
 Date: 11 December 2026 (Asia/Kolkata). Baseline: `d6b309a`.
 Work is edited in the desktop workspace; all runtime checks and tests run in cloud CI.
 This audit does not approve production release or change production configuration.

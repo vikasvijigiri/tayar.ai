@@ -1,5 +1,8 @@
 # Firebase Authentication migration (staged rollout)
 
+> **Status clarification (2026-12-14):** Historical staged plan. Native Firebase Google/phone code now exists and is invoked by App.tsx; production configuration, identity provisioning, refresh/recovery and cutover remain unverified. See [current release checklist](releases/mobile-authentication.md).
+
+
 ## Chosen architecture
 
 - Firebase Authentication owns sign-in, identity, Google provider and phone OTP.

@@ -79,10 +79,13 @@ def verify_firebase_id_token(id_token: str, *, check_revoked: bool = True) -> di
             app=app,
             check_revoked=check_revoked,
         )
-    except (ValueError, FirebaseError) as exc:
+    except (ValueError, auth.InvalidIdTokenError, auth.ExpiredIdTokenError, auth.RevokedIdTokenError, auth.UserDisabledError) as exc:
         raise FirebaseTokenError("Invalid or expired Firebase ID token.") from exc
 
-    uid = claims.get("uid")
+    except FirebaseError as exc:
+        raise FirebaseAuthConfigurationError("Firebase authentication is temporarily unavailable.") from exc
+
+    uid = claims.get("uid") if isinstance(claims, dict) else None
     if not isinstance(uid, str) or not uid.strip():
         raise FirebaseTokenError("Verified Firebase token did not contain a valid UID.")
     return claims

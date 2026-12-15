@@ -51,6 +51,8 @@ console.log('Mobile source smoke tests passed: auth, secure session, API status,
 
 if (!app.includes("Continue with Google") || !app.includes("code_challenge_method=s256")) throw new Error("Google OAuth must use PKCE");
 if (!app.includes("sendFirebasePhoneCode") || !app.includes("firebaseConfirmation.current.confirm")) throw new Error("Firebase SMS OTP send and verification must be implemented");
+if (!app.includes("/v1/auth/onboard") || !app.includes("onboardFirebase")) throw new Error("Firebase sessions must be onboarded before learner routes are shown");
+if (!app.includes("getFirebaseSessionToken(true)")) throw new Error("Firebase sessions must refresh natively instead of using the legacy vault refresh endpoint");
 if (app.includes("you@example.com") || app.includes("EMAIL") || app.includes("PASSWORD")) throw new Error("Email/password login must not be shown");
 if (!app.includes("tayar_oauth_verifier")) throw new Error("OAuth verifier must be stored securely");
 if (!app.includes("Persist the entire logical request locally") || !app.includes("submission.elapsed_ms") || !app.includes("submission.answer_given")) throw new Error("Retries must preserve the exact original answer payload");
@@ -61,7 +63,7 @@ if (!app.includes("Retry same answer") || !app.includes("submission.idempotencyK
 if (!app.includes("Question API returned an invalid payload") || !app.includes("Answer API returned an invalid grading or persistence confirmation")) throw new Error("Practice flow must validate semantic API payloads");
 if (app.includes('checkService("metrics"') || app.includes('checkService("metrics",')) throw new Error("Mobile diagnostics must not call the private Prometheus metrics endpoint");
 if (!app.includes("Prometheus metrics are restricted to authorized monitoring scrapers")) throw new Error("Service centre must explain that Prometheus metrics are server-only");
-if (!app.includes('body?.dependencies?.supabase === "connected"') || !app.includes('body?.dependencies?.question_bank')) throw new Error("Readiness checker must validate critical dependency state");
+if (!app.includes('body?.dependencies?.firestore === "connected"') || !app.includes('body?.dependencies?.question_bank')) throw new Error("Readiness checker must validate Firestore dependency state");
 if (!app.includes("Clear account-scoped state before returning to the sign-in screen")) throw new Error("Sign-out must clear account-scoped state");
 console.log("Phone OTP, Google PKCE and minimal login source checks passed");
 
@@ -75,8 +77,7 @@ if (!app.includes("sessionEpoch.current")) throw new Error("Logout must invalida
 if (!app.includes("const verifyOtp = async () => {\n    sessionEpoch.current += 1;") || !app.includes("const signInWithGoogle = async () => {\n    sessionEpoch.current += 1;")) throw new Error("New sign-in must invalidate stale in-flight refreshes");
 if (!app.includes("tokenRef.current = token") || !app.includes("const currentToken = tokenRef.current")) throw new Error("Authenticated requests must use the latest access token");
 if (!app.includes("lastSent?.phone === normalizedPhone") || !app.includes("at: Date.now()")) throw new Error("OTP resend cooldown must be scoped to the destination phone");
-if (!app.includes("expiresAt: Date.now() + 5 * 60 * 1000")) throw new Error("Supabase public configuration must have a short cache lifetime");
-console.log("Auth resilience checks passed: refresh rotation, single-flight, logout race, token freshness and per-phone OTP cooldown");
+console.log("Auth resilience checks passed: Firebase refresh, single-flight, logout race, token freshness and per-phone OTP cooldown");
 
 if (!app.includes('useState<AppScreen>("Today")')) throw new Error("App must open on Today after sign-in");
 for (const tab of ['label:"Today"','label:"Learn"','label:"Practice"','label:"Progress"']) if (!app.includes(tab)) throw new Error("Missing four-tab item: "+tab);

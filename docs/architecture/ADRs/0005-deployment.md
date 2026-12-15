@@ -1,0 +1,2 @@
+# ADR 0005 — staged deployment and measured scaling
+Proposed. Retain single-instance development baseline; isolated staging required. Alternatives: immediate replicas (coordination risk), orchestration (cost/complexity), measured scaling (candidate). Distributed coordination tests before replicas, workload evidence before capacity claims, backup restore and rollback before production. Free tier not production SLA; no paid resources without approval.

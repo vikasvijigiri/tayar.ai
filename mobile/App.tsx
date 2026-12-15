@@ -18,7 +18,7 @@ import * as WebBrowser from "expo-web-browser";
 import * as Crypto from "expo-crypto";
 import type { FirebaseAuthTypes } from "@react-native-firebase/auth";
 import { SessionVault, oauthCode } from "./src/auth/session";
-import { sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase } from "./src/auth/firebase";
+import { getFirebaseSessionToken, getFirebaseUser, sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase, subscribeToFirebaseUser } from "./src/auth/firebase";
 import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS } from "./src/api/client";
 import { C, layout } from "./src/theme/tokens";
 import { PageHeader } from "./src/components/PageHeader";
@@ -27,6 +27,7 @@ import { ActionButton } from "./src/components/ActionButton";
 import { FormField } from "./src/components/FormField";
 import { ScreenContainer } from "./src/components/ScreenContainer";
 import { SavedPractice } from "./src/components/SavedPractice";
+import { AccountLifecycle } from "./src/components/AccountLifecycle";
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "https://tayar-ai-api.onrender.com").replace(/\/+$/, "");
 // This key is an idempotency identifier, not an authentication secret.
@@ -71,7 +72,7 @@ export default function App() {
   const tokenRef = useRef<string | null>(null);
   tokenRef.current = token;
   const refreshInFlight = useRef<Promise<{ accessToken: string | null; permanent: boolean }> | null>(null);
-  const authConfigCache = useRef<{ url: string; anonKey: string; expiresAt: number } | null>(null);
+  const firebaseOnboardedUid = useRef<string | null>(null);
   const sessionEpoch = useRef(0);
   const sessionVault = useRef(new SessionVault(SecureStore));
   const [sessionLoading, setSessionLoading] = useState(true);
@@ -110,44 +111,27 @@ export default function App() {
   const activeQuestionIdRef = useRef<string | null>(null);
   activeQuestionIdRef.current = questions[questionIndex]?.id ?? null;
 
+  useEffect(() => { setSessionLoading(false); }, []);
+
+  // Firebase persists its native session independently of SecureStore. On
+  // relaunch, reconnect it to the stable learner identity before showing data.
   useEffect(() => {
     let active = true;
-    const epoch = sessionEpoch.current;
-    const restoreSession = async () => {
+    const sync = async (user: FirebaseAuthTypes.User | null) => {
+      if (!user) return;
       try {
-        const [savedAccess, savedRefresh] = await sessionVault.current.read();
-        if (savedRefresh) {
-          try {
-            const response = await apiFetch(`${API_BASE_URL}/v1/auth/refresh`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ refresh_token: savedRefresh }),
-            });
-            if (response.ok) {
-              const data = await response.json();
-              if (typeof data.access_token === "string" && data.access_token.length > 0 && typeof data.refresh_token === "string" && data.refresh_token.length > 0) {
-                if (active) await persistSession(data, epoch);
-                return;
-              }
-            }
-            if (response.status >= 500) {
-              if (active && epoch === sessionEpoch.current) setToken(savedAccess);
-              return;
-            }
-            if (active && epoch === sessionEpoch.current) await sessionVault.current.clear();
-          } catch {
-            // Keep the saved access token for this launch if the refresh service is temporarily unreachable.
-            if (active && epoch === sessionEpoch.current) setToken(savedAccess);
-          }
-        } else if (active && epoch === sessionEpoch.current) {
-          setToken(savedAccess);
-        }
-      } finally {
-        if (active) setSessionLoading(false);
+        const idToken = await user.getIdToken(false);
+        if (!idToken || !active) return;
+        if (firebaseOnboardedUid.current !== user.uid) await onboardFirebase(idToken);
+        if (active) { tokenRef.current = idToken; setToken(idToken); setSessionLoading(false); }
+      } catch {
+        if (active) { setToken(null); setSessionLoading(false); setAuthError(true); setAuthMessage("Sign-in could not be connected to your learner profile."); }
       }
     };
-    restoreSession().catch(() => { if (active) { setToken(null); setSessionLoading(false); } });
-    return () => { active = false; };
+    const unsubscribe = subscribeToFirebaseUser(user => { void sync(user); });
+    const existing = getFirebaseUser();
+    if (existing) void sync(existing);
+    return () => { active = false; unsubscribe(); };
   }, []);
 
   useEffect(() => {
@@ -172,35 +156,18 @@ export default function App() {
     return () => { active = false; };
   }, []);
 
-  const authConfig = async (): Promise<{ url: string; anonKey: string }> => {
-    const cached = authConfigCache.current;
-    if (cached && cached.expiresAt > Date.now()) return { url: cached.url, anonKey: cached.anonKey };
-    const response = await apiFetch(API_BASE_URL + "/v1/config", {}, 10000);
-    if (!response.ok) throw new Error("Sign-in unavailable.");
-    const data = await response.json();
-    if (typeof data.supabase_url !== "string" || typeof data.supabase_anon_key !== "string" || !data.supabase_url.startsWith("https://") || !data.supabase_anon_key) throw new Error("Sign-in is not configured.");
-    const config = { url: data.supabase_url.replace(/\/$/, ""), anonKey: data.supabase_anon_key };
-    authConfigCache.current = { ...config, expiresAt: Date.now() + 5 * 60 * 1000 };
-    return config;
-  };
 
-  const authRequest = async (path: string, body: Record<string, unknown>) => {
-    const cfg = await authConfig();
-    const response = await apiFetch(cfg.url + "/auth/v1/" + path, { method: "POST", headers: { apikey: cfg.anonKey, "Content-Type": "application/json" }, body: JSON.stringify(body) }, 15000);
+  const onboardFirebase = async (idToken: string) => {
+    const response = await apiFetch(API_BASE_URL + "/v1/auth/onboard", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + idToken, "Content-Type": "application/json" },
+      body: "{}",
+    }, 15000);
+    if (!response.ok) throw new Error("Could not create your learner profile.");
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      if (response.status === 429) throw new Error("Too many attempts. Try again later.");
-      if (response.status === 400 || response.status === 401) throw new Error("Check your details and try again.");
-      throw new Error("Sign-in failed. Try again.");
-    }
-    return data;
+    if (typeof data.learner_id !== "string") throw new Error("Learner profile response was invalid.");
+    firebaseOnboardedUid.current = getFirebaseUser()?.uid ?? null;
   };
-
-  const persistSession = (data: { access_token?: unknown; refresh_token?: unknown }, epoch: number) =>
-    sessionVault.current.save(data, () => epoch === sessionEpoch.current, session => {
-      tokenRef.current = session.access_token;
-      setToken(session.access_token); setAuthMessage(""); setAuthError(false); setOtp("");
-    });
 
   const sendOtp = async () => {
     setAuthMessage(""); setAuthError(false);
@@ -223,7 +190,7 @@ export default function App() {
     const normalizedOtp = otp.trim();
     if (!/^\d{4,10}$/.test(normalizedOtp)) { setAuthError(true); setAuthMessage("Enter the SMS code."); return; }
     setAuthLoading(true);
-    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); setToken(idToken); tokenRef.current = idToken; setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
+    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); await onboardFirebase(idToken); setToken(idToken); tokenRef.current = idToken; setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
     catch (error) { setAuthError(true); setAuthMessage(error instanceof Error ? error.message : "Code verification failed."); }
     finally { setAuthLoading(false); }
   };
@@ -236,7 +203,7 @@ export default function App() {
     try {
       const firebaseUser = await firebaseGoogleSignIn();
       const firebaseToken = await firebaseUser.user.getIdToken(true);
-      setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
+      await onboardFirebase(firebaseToken); setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
       /* Legacy Supabase OAuth fallback retained below until Firebase rollout is enabled. */
       /*
       const cfg = await authConfig();
@@ -265,7 +232,6 @@ export default function App() {
     sessionEpoch.current += 1;
     const epoch = sessionEpoch.current;
     refreshInFlight.current = null;
-    const access = tokenRef.current;
     tokenRef.current = null;
     // Queue cleanup immediately, before any provider I/O or a new sign-in.
     const cleanupPending = Promise.allSettled([
@@ -298,12 +264,6 @@ export default function App() {
     setQuestionLoading(false);
     setToken(null);
     const cleanup = await cleanupPending;
-    if (access) {
-      try {
-        const cfg = await authConfig();
-        await apiFetch(cfg.url + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: cfg.anonKey, Authorization: "Bearer " + access } }, 5000);
-      } catch { /* Device session remains cleared during provider outages. */ }
-    }
     if (epoch !== sessionEpoch.current) return;
     setAuthError(cleanup.some((result) => result.status === "rejected"));
     setAuthMessage(cleanup.some((result) => result.status === "rejected")
@@ -315,34 +275,9 @@ export default function App() {
     if (refreshInFlight.current) return refreshInFlight.current;
     const epoch = sessionEpoch.current;
     const pending = (async () => {
-      let refreshToken: string | null = null;
-      try {
-        [, refreshToken] = await sessionVault.current.read();
-      } catch {
-        return { accessToken: null, permanent: false };
-      }
-      if (!refreshToken) return { accessToken: null, permanent: true };
-      if (epoch !== sessionEpoch.current) return { accessToken: null, permanent: true };
-      try {
-        const response = await apiFetch(API_BASE_URL + "/v1/auth/refresh", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: refreshToken }),
-        }, 15000);
-        if (!response.ok) {
-          return { accessToken: null, permanent: response.status === 400 || response.status === 401 };
-        }
-        const data = await response.json();
-        if (epoch !== sessionEpoch.current) return { accessToken: null, permanent: true };
-        if (typeof data.access_token !== "string" || !data.access_token
-          || typeof data.refresh_token !== "string" || !data.refresh_token) {
-          return { accessToken: null, permanent: true };
-        }
-        if (!await persistSession(data, epoch)) return { accessToken: null, permanent: true };
-        return { accessToken: data.access_token, permanent: false };
-      } catch {
-        return { accessToken: null, permanent: false };
-      }
+      const firebaseToken = await getFirebaseSessionToken(true).catch(() => null);
+      if (firebaseToken) return { accessToken: firebaseToken, permanent: false };
+      return { accessToken: null, permanent: true };
     })();
     refreshInFlight.current = pending;
     try {
@@ -735,7 +670,8 @@ export default function App() {
           healthy = body?.status === "ok" && body?.service === "tayar-ai-api";
           detail = healthy ? "HTTP 200 · liveness payload validated" : "HTTP 200 · unexpected liveness payload";
         } else if (key === "ready") {
-          healthy = body?.status === "ready" && body?.dependencies?.supabase === "connected" && body?.dependencies?.question_bank === "available";
+          const databaseReady = body?.dependencies?.supabase === "connected" || body?.dependencies?.firestore === "connected";
+          healthy = body?.status === "ready" && databaseReady && body?.dependencies?.question_bank === "available";
           detail = healthy
             ? body?.dependencies?.ai_provider_configured === false
               ? "HTTP 200 · database ready; no AI provider configured"
@@ -746,8 +682,7 @@ export default function App() {
           const metrics = body?.adaptive_metrics;
           healthy = Array.isArray(exams) && exams.some((exam: any) => exam?.id === "rrb_ntpc")
             && Array.isArray(metrics) && metrics.length > 0
-            && typeof body?.supabase_url === "string" && body.supabase_url.startsWith("https://")
-            && typeof body?.supabase_anon_key === "string" && body.supabase_anon_key.length > 0;
+            && body?.data_backend === "firestore";
           detail = healthy ? "HTTP 200 · exam, adaptive metrics and auth configuration validated" : "HTTP 200 · required exam or auth configuration is missing";
         } else if (key === "questions") {
           const questions = body?.questions;
@@ -907,6 +842,10 @@ export default function App() {
         </>}
         {screen === "Services" && <>
           <PageHeader eyebrow="PROFILE & SUPPORT" title="Your space." description="Manage your learning experience and get help when needed." compact={compactWidth} /><SurfaceCard><Text style={s.cardTitle}>Tayar.ai learner account</Text><Text style={s.body}>Your practice history and progress are linked to your secure sign-in. Your answers remain private to your account.</Text><ActionButton label="Sign out securely" onPress={signOut} variant="danger" /></SurfaceCard>
+          {process.env.EXPO_PUBLIC_ACCOUNT_LIFECYCLE_ENABLED === "true" && token && <AccountLifecycle key={sessionEpoch.current} baseUrl={API_BASE_URL} token={token} onAccepted={async receipt => {
+            await signOut();
+            setAuthMessage("Request received: " + receipt.request_id + ". Status: " + receipt.status + ". This is not confirmation of completed recovery or deletion.");
+          }} />}
           <PageHeader eyebrow="SERVICE CENTRE" title="Learning services." description="Check endpoints when something feels stuck." compact={compactWidth} />
           <SurfaceCard><Text style={s.cardTitle}>Backend API</Text><Text style={s.body}>{API_BASE_URL}</Text><Text style={s.small}>Prometheus metrics are restricted to authorized monitoring scrapers and are not exposed in the app.</Text><TouchableOpacity accessibilityRole="button" disabled={serviceCheckLoading} onPress={checkAllServices} style={s.primaryButton}>{serviceCheckLoading?<ActivityIndicator color={C.bg}/>:<Text style={s.primaryButtonText}>Test core service checks</Text>}</TouchableOpacity></SurfaceCard>
           {[

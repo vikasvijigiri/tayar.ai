@@ -1,0 +1,37 @@
+name: Documentation governance
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  governance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify governance deliverables
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          required = ["docs/README.md", "docs/governance/sdlc-master-checklist.md", "docs/governance/sdlc-policy.md", "docs/governance/definition-of-ready.md", "docs/governance/definition-of-done.md", "docs/governance/quality-gates.md", "docs/governance/sprint-0a-audit.md", ".github/PULL_REQUEST_TEMPLATE.md", ".github/CODEOWNERS", "SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md"]
+          for name in required:
+              assert Path(name).is_file() and Path(name).stat().st_size > 0, name
+          print("Required governance files present; content approval is manual.")
+          PY
+      - name: Validate local Markdown link targets
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          from urllib.parse import unquote
+          errors = []
+          for p in Path("docs").rglob("*.md"):
+              for target in re.findall(r'\[[^\]]+\]\(([^)\s]+)\)', p.read_text()):
+                  target = unquote(target.split("#", 1)[0])
+                  if not target or re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*:', target):
+                      continue
+                  if not (p.parent / target).exists():
+                      errors.append(f"{p}: {target}")
+          assert not errors, "\n".join(errors)
+          print("Local Markdown link targets verified; anchors and external URLs excluded.")
+          PY

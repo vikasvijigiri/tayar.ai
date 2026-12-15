@@ -35,6 +35,6 @@ The source PDFs are intentionally not copied into this repository. Keep source f
 
 ## Related source records
 
-- [Starter and complete curated seed](../backend/supabase/seed_verified_math.sql)
-- [Seed structural assertions](../backend/supabase/seed_assertions.sql)
+- [Starter and complete curated seed](../../backend/supabase/seed_verified_math.sql)
+- [Seed structural assertions](../../backend/supabase/seed_assertions.sql)
 - [Release gate: independent question provenance, answer accuracy and content rights](https://github.com/vikasvijigiri/tayar.ai/issues/34)

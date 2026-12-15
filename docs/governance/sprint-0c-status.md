@@ -1,0 +1,2 @@
+# Sprint 0C status
+Architecture drafts and initial traceability complete at candidate level. Live metadata, grants, selected integrity checks, migration version/content comparison and runtime key inventory documented. Staging design proposed. Missing identity linking/lifecycle and learner service schema remain release blockers. Remaining: cost/benchmark validation, actual isolated staging, role/consent and ADR review, G3 decision. No production changes; 0A/0B remain open.

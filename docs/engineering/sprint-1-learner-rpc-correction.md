@@ -1,0 +1,2 @@
+# Learner RPC correction
+Auth acceptance run 49478594092 failed in disposable PostgreSQL while compiling due_revision: generated opening dollar quote was a single dollar sign, caused by JavaScript replacement-string escaping. Seven other workflows passed including Mobile E2E. Corrected delimiter without modifying test expectations. Re-run required before claiming database acceptance. No hosted changes.

@@ -4,7 +4,7 @@ on:
     paths:
       - "backend/app/**"
       - "backend/requirements.txt"
-      - "backend/supabase/**"
+      - "backend/firestore/**"
       - "render.yaml"
       - ".github/workflows/deployed-api-smoke.yml"
       - ".github/workflows/quality-gates.yml"
@@ -13,11 +13,7 @@ on:
     paths:
       - "backend/app/**"
       - "backend/requirements.txt"
-      - "backend/supabase/schema.sql"
-      - "backend/supabase/seed_verified_math.sql"
-      - "backend/supabase/seed_verified_math_expansion.sql"
-      - "backend/supabase/seed_verified_math_expansion_12.sql"
-      - "backend/supabase/seed_assertions.sql"
+      - "backend/scripts/firestore_seed.py"
       - "render.yaml"
       - ".github/workflows/deployed-api-smoke.yml"
       - ".github/workflows/quality-gates.yml"
@@ -34,7 +30,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Defer live production smoke until main deployment
+        if: github.event_name == 'pull_request'
+        run: echo "Live smoke validation runs after the migrated commit is deployed to main."
       - name: Wait for Render health endpoint
+        if: github.event_name != 'pull_request'
         env:
           API_BASE_URL: https://tayar-ai-api.onrender.com
         run: |
@@ -58,6 +58,7 @@ jobs:
           exit 1
 
       - name: Verify config and Prometheus metrics
+        if: github.event_name != 'pull_request'
         env:
           API_BASE_URL: https://tayar-ai-api.onrender.com
         run: |
@@ -73,10 +74,8 @@ jobs:
           required = {"overall_accuracy", "last_5_accuracy", "weakness", "retention", "time_efficiency"}
           if not isinstance(metrics, list) or not required.issubset(set(metrics)):
               raise SystemExit("Config returned HTTP 200 without required adaptive metrics")
-          if not isinstance(payload.get("supabase_url"), str) or not payload["supabase_url"].startswith("https://"):
-              raise SystemExit("Config returned HTTP 200 without a valid Supabase URL")
-          if not isinstance(payload.get("supabase_anon_key"), str) or not payload["supabase_anon_key"]:
-              raise SystemExit("Config returned HTTP 200 without the public Supabase auth key")
+          if payload.get("data_backend") != "firestore" or not isinstance(payload.get("firebase_project_id"), str) or not payload["firebase_project_id"]:
+              raise SystemExit("Config returned HTTP 200 without Firebase/Firestore configuration")
           print("Config contract passed: exam, adaptive metrics and authentication configuration.")
           PY
           metrics_code=$(curl -sS -o /tmp/metrics.txt -w '%{http_code}' "$API_BASE_URL/metrics" || true)
@@ -91,6 +90,7 @@ jobs:
           fi
 
       - name: Verify protected endpoints reject anonymous requests
+        if: github.event_name != 'pull_request'
         env:
           API_BASE_URL: https://tayar-ai-api.onrender.com
         run: |
@@ -128,7 +128,7 @@ jobs:
           wait_get_status "/v1/attempts/history?exam_id=rrb_ntpc" "401"
           wait_post_status "/v1/ai/hint" '{"question_id":"00000000-0000-0000-0000-000000000001","hint_level":"nudge"}' "401"
           wait_post_status "/v1/questions/00000000-0000-0000-0000-000000000001/answer" '{"answer_given":"A","elapsed_ms":1000}' "401"
-          wait_post_status "/v1/auth/refresh" '{"refresh_token":"definitely-invalid-refresh-token"}' "401"
+          wait_post_status "/v1/auth/refresh" '{"refresh_token":"definitely-invalid-refresh-token"}' "410"
           wait_post_status "/v1/questions/00000000-0000-0000-0000-000000000001/answer" '{"answer_given":"E","elapsed_ms":1000}' "422"
           wait_post_status "/v1/ai/hint" '{"question_id":"not-a-uuid","hint_level":"nudge"}' "422"
           wait_post_status "/v1/attempts/preview" '{"question_id":"demo","topic_id":"percentages","is_correct":false,"elapsed_ms":1000}' "404"
@@ -146,7 +146,8 @@ jobs:
             exit 1
           fi
 
-      - name: Verify Supabase-backed readiness and verified question delivery
+      - name: Verify Firestore-backed readiness and verified question delivery
+        if: github.event_name != 'pull_request'
         env:
           API_BASE_URL: https://tayar-ai-api.onrender.com
         run: |
@@ -159,7 +160,7 @@ jobs:
             fi
             if grep -q '"missing_configuration"' /tmp/readiness.json; then
               cat /tmp/readiness.json
-              echo "Supabase environment variables are missing in Render. Configure SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY, then redeploy."
+              echo "Firebase environment variables or Firestore seed are missing in Render. Configure FIREBASE_PROJECT_ID/FIREBASE_SERVICE_ACCOUNT_JSON and seed questions, then redeploy."
               exit 1
             fi
             echo "Readiness attempt $attempt returned HTTP $code; waiting for deploy/configuration..."
@@ -167,7 +168,7 @@ jobs:
           done
           if [ "$ready" != "true" ]; then
             cat /tmp/readiness.json
-            echo "Supabase-backed readiness did not pass. Check Render environment variables and deploy status."
+            echo "Firestore-backed readiness did not pass. Check Render Firebase environment variables and deploy status."
             exit 1
           fi
           python - <<'PY'
@@ -177,9 +178,9 @@ jobs:
           dependencies = payload.get("dependencies")
           if payload.get("status") != "ready" or not isinstance(dependencies, dict):
               raise SystemExit("Readiness returned HTTP 200 without a valid readiness contract")
-          if dependencies.get("supabase") != "connected" or dependencies.get("question_bank") != "available":
+          if dependencies.get("firestore") != "connected" or dependencies.get("question_bank") != "available":
               raise SystemExit(f"Readiness returned HTTP 200 but a critical dependency is unhealthy: {dependencies!r}")
-          print("Readiness contract passed: Supabase and active verified question bank are available.")
+          print("Readiness contract passed: Firestore and active verified question bank are available.")
           PY
           questions_ready=false
           for attempt in $(seq 1 12); do
@@ -193,7 +194,7 @@ jobs:
           done
           if [ "$questions_ready" != "true" ]; then
             cat /tmp/questions.json
-            echo "Verified question service is not ready. Check SUPABASE_SERVICE_ROLE_KEY and database schema."
+            echo "Verified question service is not ready. Check Firebase credentials and Firestore question seed."
             exit 1
           fi
           python - <<'PY'

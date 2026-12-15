@@ -1,0 +1,5 @@
+# Pilot validation protocol (pending execution)
+Recruit 30 learners and 10 college decision-makers; obtain consent and avoid unnecessary personal data. Ask current preparation method, monthly spend, barriers, desired outcomes, willingness to pay at candidate prices and alternatives. Record anonymized responses, date, segment and recruitment bias. College questions: cohort size, timetable, room access, placement needs, decision authority, revenue share and written interest.
+Pilot: 100 prospects; record invited, started, completed, demo attended, paid and retained counts with denominators. No fabricated responses or commitments.
+Proposed decision criteria for owner approval: two written institutional expressions of interest, measurable paid conversion, positive contribution margin after partner share and variable costs, lawful content and approved privacy controls. Thresholds to be set before recruitment.
+Financial sensitivity: at 30% partner share on ₹212295 gross, ₹148606.50 remains before other expenses and taxes; at half volume ₹74303.25 remains. These are illustrative, not profit forecasts.
