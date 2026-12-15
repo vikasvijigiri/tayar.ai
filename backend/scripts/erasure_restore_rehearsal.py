@@ -1,8 +1,13 @@
 """Synthetic-only PostgreSQL backup/restore rehearsal; no external DSN accepted."""
+import secrets
 import subprocess
+import tempfile
+from pathlib import Path
 from uuid import uuid4
 
 import psycopg
+
+from app.restore_ledger import backup_digest, seal, verify
 
 DSN = "postgresql://postgres:ci-only@127.0.0.1:55433/"
 CONTAINER = "tayar-auth-test"
@@ -32,6 +37,13 @@ def run():
         # Capture the post-backup ledger independently of the backup bytes.
         ledger = source.execute("select d.id,d.user_id from private.account_erasure_receipts e join public.account_deletion_requests d on d.id=e.request_id where d.id=%s", (request,)).fetchall()
         assert ledger == [(request,a)]
+        key = secrets.token_bytes(32)
+        digest = backup_digest(backup)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.signed"
+            path.write_bytes(seal([{"request_id": str(rid), "user_id": str(uid), "state": "erased"} for rid, uid in ledger], key, 1, digest))
+            entries = verify(path.read_bytes(), key, 1, digest)
+        ledger = [(entry["request_id"], entry["user_id"]) for entry in entries]
         subject = source.execute("select provider_subject from public.user_identities where app_user_id=%s and provider='firebase'", (a,)).fetchone()[0]
         docker("createdb", "-U", "postgres", "erasure_restore_test")
         try:
@@ -52,7 +64,7 @@ def run():
                     raise AssertionError("Deleted identity reprovisioned")
                 except psycopg.Error as exc:
                     assert exc.sqlstate == "PT403"
-            print("Actual pg_dump/pg_restore: post-backup erasure replay, unrelated history and reprovision denial verified.")
+            print("Actual pg_dump/pg_restore: signed ledger replay, unrelated history and reprovision denial verified.")
         finally:
             docker("dropdb", "-U", "postgres", "erasure_restore_test")
 
