@@ -29,6 +29,85 @@ The release branch must be cut from the exact SHA that passes all required check
 
 Each workstream uses a separate branch and pull request. Shared API or schema changes require a short written contract before implementation. Heavy Android/E2E jobs run on release candidates, main, nightly, or explicit labels—not on every UI iteration.
 
+## Agile delivery team and ownership
+
+The release train uses specialized agents/engineers. One agent may cover more
+than one role only when the work is genuinely independent; the same person must
+not be the sole implementer and approver of a security-sensitive change.
+
+| Role | Primary responsibilities | Release evidence | Dependency |
+|---|---|---|---|
+| Product/release manager | Scope, priorities, acceptance decisions, release notes, go/no-go | Approved scope and signed checklist | All lanes |
+| Backend/API engineer | FastAPI contracts, Firestore queries, authorization, idempotency, error semantics | Contract tests, OpenAPI diff, endpoint smoke | API contract |
+| Firebase/identity engineer | Google/phone auth, token refresh, onboarding, provider boundaries, account switching | Redacted auth traces and two-user matrix | Firebase configuration |
+| Frontend/mobile engineer | React Native screens, state lifecycle, loading/error states, navigation, API integration | Typecheck, source smoke, signed APK | API contract |
+| UI/UX engineer | Information hierarchy, typography, spacing, safe areas, responsive layouts, empty/error states | Annotated screenshots and UX checklist | Product acceptance |
+| QA engineer | Risk-based exploratory testing, acceptance matrix, regression triage, device coverage | Executed test matrix and defect disposition | Candidate APK/API |
+| Test-automation engineer | Maestro flows, API contract tests, fixtures, deterministic test data, CI test selection | Reproducible automated run and artifacts | Stable selectors/contracts |
+| DevOps/CI-CD engineer | GitHub Actions, artifact promotion, Render deploy, environment protection, rollback | Workflow logs, artifact digest, rollback proof | Release SHA |
+| Observability/SRE engineer | Health checks, structured logs, metrics, alerts, SLOs, incident runbook | Dashboard/alert evidence and synthetic smoke | Deployed candidate |
+| Security/privacy engineer | BOLA review, answer-key protection, secrets, retention, provider-erasure, dependency findings | Independent review and findings closure | Backend/mobile candidate |
+| Data/content engineer | Source verification, question-bank versioning, answer-key integrity, cache invalidation | Source manifest and content audit | Approved source material |
+| Performance engineer | p50/p95/p99 latency, cache hit rate, concurrency, Firestore quota/cost checks | Load report and thresholds | Stable API build |
+| Accessibility/reliability engineer | Touch targets, font scaling, screen readers, crash/error recovery, offline behavior | Accessibility and resilience checklist | Candidate APK |
+| Integration/release owner | Merge order, conflict resolution, branch protection, final evidence pack | Final SHA and release record | All completed lanes |
+
+## Sprint structure and board columns
+
+Work is tracked through these states:
+
+`Backlog → Ready → In progress → Code review → Automated verification → QA/UAT → Release candidate → Done`
+
+Every card must have one accountable role, one reviewer role, acceptance criteria,
+test evidence, and a rollback or recovery note. Cards cannot move to `Done`
+because a test was merely started; the required evidence must be attached.
+
+### Role-based release backlog
+
+| ID | Story | Accountable role | Reviewer | Priority |
+|---|---|---|---|---|
+| REL-01 | Freeze release scope and record exact SHA/configuration | Product/release | Integration owner | P0 |
+| API-01 | Verify all public health/config/question contracts and schemas | Backend/API | QA | P0 |
+| API-02 | Prove question pagination, cache TTL, invalidation, and no answer leakage | Backend/API | Security + test automation | P0 |
+| AUTH-01 | Verify Google and phone authentication on signed APK | Firebase/identity | QA + security | P0 |
+| AUTH-02 | Verify refresh, revoke, sign-out, relaunch, and account switching | Firebase/identity | Test automation | P0 |
+| AUTH-03 | Verify two-user BOLA/isolation across every learner endpoint | Security/privacy | Backend/API | P0 |
+| MOB-01 | Complete responsive UI, safe-area, loading, empty, and error states | Frontend/mobile | UI/UX + accessibility | P1 |
+| UX-01 | Review typography, hierarchy, touch targets, and navigation against approved reference | UI/UX | Product + accessibility | P1 |
+| QA-01 | Execute risk-based exploratory matrix on physical/emulated devices | QA | Product/release | P0 |
+| AUTO-01 | Run deterministic API, Maestro, and smoke suites with artifacts | Test automation | QA | P0 |
+| CICD-01 | Promote one verified APK/backend artifact and prove rollback | DevOps/CI-CD | Integration owner | P0 |
+| SRE-01 | Verify readiness, logs, latency/error signals, and alert paths | Observability/SRE | DevOps | P0 |
+| SEC-01 | Complete independent security/privacy review and close critical/high findings | Security/privacy | Independent reviewer | P0 |
+| DATA-01 | Audit source manifest, answer keys, versions, and content cache invalidation | Data/content | Backend + product | P1 |
+| PERF-01 | Capture baseline p50/p95/p99 and cache hit rate under expected load | Performance | Backend + SRE | P1 |
+
+P0 cards block production. P1 cards may only be deferred with an explicit
+owner decision and a documented risk; they must not conceal a security,
+data-isolation, authentication, or rollback defect.
+
+## Ceremonies and communication
+
+- **Daily planning (15 min):** confirm dependencies, owners, and blockers.
+- **Async agent handoff:** each agent reports files changed, tests run, risks,
+  and next dependency; no vague “done” status.
+- **Midday integration (15 min):** merge only green, reviewable PRs.
+- **QA triage (15 min):** classify defects as blocker, critical, major, minor,
+  or cosmetic and assign an owner immediately.
+- **Release readiness review (Day 6):** inspect evidence, not just check icons.
+- **Go/no-go (Day 7):** product, security, QA, operations, and owner sign off.
+
+## Parallel-agent guardrails
+
+- One branch/worktree per agent and one accountable owner per story.
+- No two agents edit the same migration, API contract, or workflow concurrently.
+- Contract changes require an integration-owner review before dependent work begins.
+- Test fixtures and credentials are isolated; no real OTPs, tokens, or service keys
+  enter logs or commits.
+- Production changes are serialized and require the release checklist.
+- Agents may parallelize implementation and testing, but approval remains
+  independent from implementation for security-sensitive work.
+
 ## Day-by-day sprint plan
 
 ### Day 1 — Release baseline and scope freeze
