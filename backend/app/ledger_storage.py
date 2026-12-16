@@ -15,6 +15,16 @@ def snapshot_path(directory: Path, generation: int, digest: str) -> Path:
     return directory / f"{generation}-{digest}.ledger"
 
 
+def _read_snapshot(path: Path) -> bytes:
+    """Read only a regular ledger file; never follow an attacker-created link."""
+    if not path.exists() and not path.is_symlink():
+        raise FileNotFoundError(path)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Ledger snapshot path is not a regular file")
+    with path.open("rb") as stream:
+        return stream.read(10_000_001)
+
+
 def persist(directory: Path, blob: bytes, key: bytes, generation: int, digest: str) -> Path:
     verify(blob, key, generation, digest)
     target = snapshot_path(directory, generation, digest)
@@ -27,13 +37,21 @@ def persist(directory: Path, blob: bytes, key: bytes, generation: int, digest: s
         try:
             os.link(name, target)
         except FileExistsError:
-            if target.read_bytes() != blob:
+            if _read_snapshot(target) != blob:
                 raise ValueError("Immutable snapshot conflict") from None
-        dir_fd = os.open(directory, os.O_RDONLY)
         try:
-            os.fsync(dir_fd)
-        finally:
-            os.close(dir_fd)
+            dir_fd = os.open(directory, os.O_RDONLY)
+        except OSError:
+            # Windows does not support opening directories as fsync handles;
+            # the file itself was already flushed above. Linux/macOS retain
+            # the directory-entry durability guarantee and fail closed.
+            if os.name != "nt":
+                raise
+        else:
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
     finally:
         os.unlink(name)
     return target
@@ -41,6 +59,5 @@ def persist(directory: Path, blob: bytes, key: bytes, generation: int, digest: s
 
 def load(directory: Path, key: bytes, generation: int, digest: str) -> list[dict]:
     target = snapshot_path(directory, generation, digest)
-    with target.open("rb") as stream:
-        blob = stream.read(10_000_001)
+    blob = _read_snapshot(target)
     return verify(blob, key, generation, digest)

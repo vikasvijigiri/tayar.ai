@@ -42,6 +42,17 @@ def _user_ref(client, uid: str):
     return client.collection("users").document(uid)
 
 
+def enforce_active_access(data: dict[str, Any]) -> None:
+    """Reject learner identities that are not explicitly active.
+
+    Firebase token validity alone is not an application authorization decision.
+    Missing or unknown access state fails closed so suspended, recovery, pending
+    deletion, and deleted learners cannot regain access by signing in again.
+    """
+    if not isinstance(data, dict) or data.get("access_state") != "active":
+        raise PermissionError("Account access restricted")
+
+
 async def ensure_user(uid: str, *, provider: str = "firebase") -> dict[str, Any]:
     """Create or return the stable Firestore learner document idempotently."""
     client = get_firestore_client()
@@ -53,6 +64,7 @@ async def ensure_user(uid: str, *, provider: str = "firebase") -> dict[str, Any]
             data = snapshot.to_dict() or {}
             if data.get("provider") not in (None, provider):
                 raise PermissionError("Firebase identity belongs to another provider")
+            enforce_active_access(data)
             return {"id": ref.id, **data}
         data = {"provider": provider, "access_state": "active", "access_version": 0}
         ref.set(data)
@@ -70,13 +82,20 @@ async def get_published_questions(*, exam_id: str, limit: int, offset: int = 0) 
     client = get_firestore_client()
 
     def operation():
-        query = (client.collection("questions")
-                 .where("exam_id", "==", exam_id)
-                 .where("active", "==", True)
-                 .where("source_verified", "==", True)
-                 .order_by("id"))
-        documents = list(query.stream())
-        return [{"id": doc.id, **(doc.to_dict() or {})} for doc in documents[offset:offset + limit]]
+        # Keep the read index-free. The verified bank is intentionally small,
+        # and combining several filters with order_by requires a production
+        # composite index that is easy to omit during a zero-cost migration.
+        rows = []
+        for document in client.collection("questions").stream():
+            data = document.to_dict() or {}
+            if (
+                data.get("exam_id") == exam_id
+                and data.get("active") is True
+                and data.get("source_verified") is True
+            ):
+                rows.append({"id": document.id, **data})
+        rows.sort(key=lambda row: str(row.get("id", "")))
+        return rows[offset:offset + limit]
 
     return await asyncio.to_thread(operation)
 
@@ -87,11 +106,13 @@ async def count_published_questions(*, exam_id: str) -> int:
     client = get_firestore_client()
 
     def operation():
-        query = (client.collection("questions")
-                 .where("exam_id", "==", exam_id)
-                 .where("active", "==", True)
-                 .where("source_verified", "==", True))
-        return sum(1 for _ in query.stream())
+        return sum(
+            1
+            for document in client.collection("questions").stream()
+            if (data := (document.to_dict() or {})).get("exam_id") == exam_id
+            and data.get("active") is True
+            and data.get("source_verified") is True
+        )
 
     return await asyncio.to_thread(operation)
 

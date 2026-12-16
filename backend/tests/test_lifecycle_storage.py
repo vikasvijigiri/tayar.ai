@@ -24,6 +24,21 @@ def test_snapshot_survives_new_reader_and_rejects_overwrite(tmp_path):
         load(tmp_path, KEY, 1, DIGEST)
 
 
+def test_snapshot_rejects_symlink_path(tmp_path):
+    blob = seal([], KEY, 1, DIGEST)
+    target = tmp_path / f"1-{DIGEST}.ledger"
+    source = tmp_path / "outside.ledger"
+    source.write_bytes(blob)
+    try:
+        target.symlink_to(source)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks unavailable on this platform")
+    with pytest.raises(ValueError, match="regular file"):
+        load(tmp_path, KEY, 1, DIGEST)
+    with pytest.raises(ValueError, match="regular file"):
+        persist(tmp_path, blob, KEY, 1, DIGEST)
+
+
 def test_tombstone_domain_and_key_separation():
     value = fingerprint("firebase", "fixture", KEY)
     assert len(value) == 64

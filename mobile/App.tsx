@@ -76,7 +76,7 @@ export default function App() {
   const sessionEpoch = useRef(0);
   const sessionVault = useRef(new SessionVault(SecureStore));
   const [sessionLoading, setSessionLoading] = useState(true);
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState("+91 ");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const firebaseConfirmation = useRef<FirebaseAuthTypes.ConfirmationResult | null>(null);
@@ -171,8 +171,10 @@ export default function App() {
 
   const sendOtp = async () => {
     setAuthMessage(""); setAuthError(false);
-    const normalizedPhone = phone.trim().replace(/[\s().-]/g, "");
-    if (!/^\+[1-9]\d{7,14}$/.test(normalizedPhone)) { setAuthError(true); setAuthMessage("Enter phone with country code, e.g. +91…"); return; }
+    const phoneDigits = phone.replace(/\D/g, "");
+    const nationalNumber = phoneDigits.startsWith("91") ? phoneDigits.slice(2) : phoneDigits;
+    const normalizedPhone = `+91${nationalNumber}`;
+    if (!/^[6-9]\d{9}$/.test(nationalNumber)) { setAuthError(true); setAuthMessage("Enter your 10-digit Indian mobile number."); return; }
     const lastSent = otpLastSentAt.current;
     const waitMs = lastSent?.phone === normalizedPhone ? 30000 - (Date.now() - lastSent.at) : 0;
     if (waitMs > 0) { setAuthError(true); setAuthMessage("Wait " + Math.ceil(waitMs / 1000) + "s before requesting another code."); return; }
@@ -438,7 +440,7 @@ export default function App() {
               <Text style={s.brand}>TAYAR<Text style={{color:C.teal}}>.AI</Text></Text>
               <SurfaceCard>
                 {!otpSent ? <>
-                  <FormField value={phone} onChangeText={setPhone} placeholder="+91 Phone number" keyboardType="phone-pad" textContentType="telephoneNumber" accessibilityLabel="Phone number with country code" editable={!authLoading} onSubmitEditing={sendOtp} returnKeyType="next"/>
+                  <FormField value={phone} onChangeText={(value) => { const digits = value.replace(/\D/g, "").replace(/^91/, "").slice(0, 10); setPhone(`+91 ${digits}`); }} placeholder="Phone number" keyboardType="phone-pad" textContentType="telephoneNumber" accessibilityLabel="Indian phone number" editable={!authLoading} onSubmitEditing={sendOtp} returnKeyType="next"/>
                   <TouchableOpacity onPress={sendOtp} disabled={authLoading} accessibilityRole="button" style={[s.primaryButton,authLoading&&s.dimmed]}>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Continue</Text>}</TouchableOpacity>
                 </> : <>
                   <FormField value={otp} onChangeText={(value) => setOtp(value.replace(/\D/g, "").slice(0,10))} placeholder="SMS code" keyboardType="number-pad" textContentType="oneTimeCode" accessibilityLabel="SMS verification code" editable={!authLoading} onSubmitEditing={verifyOtp} returnKeyType="done"/>

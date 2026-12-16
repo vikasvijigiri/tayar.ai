@@ -5,9 +5,9 @@ tags:
 - launchApp:
     clearState: true
 - takeScreenshot: 00-auth-phone-empty
-- tapOn: "Phone number with country code"
+- tapOn: "Indian phone number"
 - inputText: "12345"
 - tapOn: "^Continue$"
 - hideKeyboard
-- assertVisible: "Enter phone with country code, e.g. +91…"
+- assertVisible: "Enter your 10-digit Indian mobile number."
 - takeScreenshot: 01-auth-phone-invalid
