@@ -2,6 +2,7 @@
 import secrets
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from uuid import uuid4
 
@@ -20,6 +21,7 @@ def docker(*args, **kwargs):
 
 
 def run():
+    started = time.perf_counter()
     with psycopg.connect(DSN + "postgres", autocommit=True) as source:
         a = source.execute("select public.provision_firebase_identity(%s)",
                            ("restore-fixture-a-" + str(uuid4()),)).fetchone()[0]
@@ -29,7 +31,9 @@ def run():
         for learner in (a, b):
             source.execute("insert into public.attempts(user_id,question_id,is_correct,elapsed_ms) values(%s,%s,true,123)", (learner,q))
         # A real logical backup taken before deletion.
+        backup_started = time.perf_counter()
         backup = docker("pg_dump", "-U", "postgres", "-Fc", "postgres", stdout=subprocess.PIPE).stdout
+        backup_seconds = time.perf_counter() - backup_started
         request = uuid4()
         source.execute("select public.request_account_deletion(%s,%s)", (a,request))
         # Synthetic provider acknowledgement, not a real provider call.
@@ -58,7 +62,9 @@ def run():
         subject = source.execute("select provider_subject from public.user_identities where app_user_id=%s and provider='firebase'", (a,)).fetchone()[0]
         docker("createdb", "-U", "postgres", "erasure_restore_test")
         try:
+            restore_started = time.perf_counter()
             docker("pg_restore", "-U", "postgres", "--exit-on-error", "-d", "erasure_restore_test", input=backup)
+            restore_seconds = time.perf_counter() - restore_started
             with psycopg.connect(DSN + "erasure_restore_test") as restored:
                 assert restored.execute("select count(*) from public.attempts where user_id=%s",(a,)).fetchone()[0] == 1
                 # Apply the independently captured ledger before permitting any API traffic.
@@ -75,7 +81,12 @@ def run():
                     raise AssertionError("Deleted identity reprovisioned")
                 except psycopg.Error as exc:
                     assert exc.sqlstate == "PT403"
-            print("Actual pg_dump/pg_restore: signed ledger replay, unrelated history and reprovision denial verified.")
+            elapsed = time.perf_counter() - started
+            print(
+                "Actual pg_dump/pg_restore: signed ledger replay, unrelated history "
+                f"and reprovision denial verified (backup_seconds={backup_seconds:.3f}, "
+                f"restore_seconds={restore_seconds:.3f}, total_seconds={elapsed:.3f})."
+            )
         finally:
             docker("dropdb", "-U", "postgres", "erasure_restore_test")
 
