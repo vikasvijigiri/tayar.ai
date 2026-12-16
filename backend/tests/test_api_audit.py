@@ -45,7 +45,7 @@ def test_answer_survives_real_httpx_json_encoding(monkeypatch):
     assert writes[0]["question_id"] == question_id
 
 
-@pytest.mark.parametrize("path", ["/v1/attempts/history", "/v1/attempts/summary"])
+@pytest.mark.parametrize("path", ["/v1/attempts/history", "/v1/attempts/summary", "/v1/today"])
 def test_unauthenticated_response_has_bearer_challenge(path):
     response = TestClient(main.app).get(path)
     assert response.status_code == 401

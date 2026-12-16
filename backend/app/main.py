@@ -3,12 +3,14 @@ import hmac
 import json
 import logging
 import os
+from datetime import datetime, timezone
 from collections import OrderedDict, deque
 from contextlib import asynccontextmanager
 from hashlib import sha256
 from time import monotonic, perf_counter
 from typing import Literal
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Query, Request
@@ -748,6 +750,90 @@ def config():
         "data_backend": os.getenv("DATA_BACKEND", "firestore").strip().lower(),
         "firebase_project_id": os.getenv("FIREBASE_PROJECT_ID", "").strip(),
         "learner_services_enabled": os.getenv("LEARNER_SERVICES_ENABLED", "false").lower() == "true",
+    }
+
+
+@app.get("/v1/today")
+async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"):
+    """Return one authenticated, learner-scoped read model for Today."""
+    authorization = request.headers.get("authorization", "")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(status_code=401, detail="Bearer access token required.")
+    if not firestore_enabled():
+        raise HTTPException(status_code=503, detail="Today service requires the Firestore backend.")
+
+    try:
+        user_id = await resolve_app_user_id(None, token, "", "", "")
+        attempts = await list_attempts(user_id=user_id, limit=200)
+        rows: list[dict] = []
+        for attempt in attempts:
+            question = await get_question(str(attempt.get("question_id")))
+            if not question or question.get("exam_id") != exam_id:
+                continue
+            rows.append({
+                **attempt,
+                "questions": {
+                    "topic_id": question.get("topic_id"),
+                    "topics": {"name": question.get("topic_name"), "slug": question.get("topic_id")},
+                },
+            })
+        summary = summarize_attempt_rows(rows)
+        question_count = await count_published_questions(exam_id=exam_id)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Today service is temporarily unavailable.") from exc
+
+    now = datetime.now(timezone.utc)
+    learner_today = now.astimezone(ZoneInfo("Asia/Kolkata")).date()
+    today_count = 0
+    for attempt in rows:
+        created_at = attempt.get("created_at")
+        if isinstance(created_at, datetime):
+            timestamp = created_at if created_at.tzinfo else created_at.replace(tzinfo=timezone.utc)
+            if timestamp.astimezone(ZoneInfo("Asia/Kolkata")).date() == learner_today:
+                today_count += 1
+
+    target_questions = 10
+    completed_questions = min(today_count, target_questions)
+    weakest = summary.get("weakest_topic")
+    recommendation = {
+        "type": "weak_topic" if weakest else "baseline",
+        "topic_id": weakest.get("slug") if weakest else None,
+        "title": f"Strengthen {weakest['topic']}" if weakest else "Build your baseline",
+        "detail": f"{weakest['accuracy_pct']}% accuracy across {weakest['attempts']} attempts" if weakest else "Start with a short verified practice set",
+        "action": "start_revision" if weakest else "start_practice",
+    }
+    return {
+        "schema_version": "today.v1",
+        "exam": {"id": exam_id, "name": "RRB NTPC"},
+        "goal": {
+            "target_questions": target_questions,
+            "completed_questions": completed_questions,
+            "progress_pct": round(completed_questions * 100 / target_questions),
+            "streak_days": 0,
+            "timezone": "Asia/Kolkata",
+        },
+        "primary_action": {
+            "type": "start_practice",
+            "label": "Continue practice" if today_count else "Start 10 questions",
+            "reason": "Complete today’s 10-question set",
+            "session_id": None,
+        },
+        "recommendation": recommendation,
+        "revision": {"due_count": 0, "oldest_due_at": None, "available": False},
+        "metrics": {
+            "overall_accuracy_pct": summary.get("overall_accuracy_pct"),
+            "last_5_accuracy_pct": summary.get("last_5_accuracy_pct"),
+            "total_attempts": summary.get("total_attempts", 0),
+        },
+        "content": {
+            "verified_question_count": question_count,
+            "bank_version": "rrb_ntpc.v1",
+            "updated_at": None,
+        },
+        "generated_at": now.isoformat(),
     }
 
 
