@@ -70,13 +70,20 @@ async def get_published_questions(*, exam_id: str, limit: int, offset: int = 0) 
     client = get_firestore_client()
 
     def operation():
-        query = (client.collection("questions")
-                 .where("exam_id", "==", exam_id)
-                 .where("active", "==", True)
-                 .where("source_verified", "==", True)
-                 .order_by("id"))
-        documents = list(query.stream())
-        return [{"id": doc.id, **(doc.to_dict() or {})} for doc in documents[offset:offset + limit]]
+        # Keep the read index-free. The verified bank is intentionally small,
+        # and combining several filters with order_by requires a production
+        # composite index that is easy to omit during a zero-cost migration.
+        rows = []
+        for document in client.collection("questions").stream():
+            data = document.to_dict() or {}
+            if (
+                data.get("exam_id") == exam_id
+                and data.get("active") is True
+                and data.get("source_verified") is True
+            ):
+                rows.append({"id": document.id, **data})
+        rows.sort(key=lambda row: str(row.get("id", "")))
+        return rows[offset:offset + limit]
 
     return await asyncio.to_thread(operation)
 
@@ -87,11 +94,13 @@ async def count_published_questions(*, exam_id: str) -> int:
     client = get_firestore_client()
 
     def operation():
-        query = (client.collection("questions")
-                 .where("exam_id", "==", exam_id)
-                 .where("active", "==", True)
-                 .where("source_verified", "==", True))
-        return sum(1 for _ in query.stream())
+        return sum(
+            1
+            for document in client.collection("questions").stream()
+            if (data := (document.to_dict() or {})).get("exam_id") == exam_id
+            and data.get("active") is True
+            and data.get("source_verified") is True
+        )
 
     return await asyncio.to_thread(operation)
 
