@@ -33,3 +33,20 @@ erasure/retention policy, cloud RPO/RTO evidence, independent security review,
 real-device Google/SMS acceptance, two-user hosted acceptance, and owner
 release approval. These require authorized human/provider access and remain
 the only Sprint 1 exit gates.
+
+## Current-branch re-audit update — 2026-12-16
+
+The current branch is ahead of the historical candidate described above. The
+following additional implementation blockers were fixed and verified locally:
+
+- `18c7c4a`: Firestore practice-session reads and answer idempotency are bound
+  to the requested `session_id`, preventing cross-session answer leakage.
+- `ff4b171`: restore admission is fail-closed for missing, tampered,
+  mismatched, or incomplete lifecycle ledgers; restore-gate tests pass.
+- `a7e2af2`: Firebase mobile session lifecycle now protects account switches,
+  stale onboarding/token refresh completions, OTP/Google async races, and
+  provider error messaging. Mobile typecheck and source smoke tests pass.
+
+These commits close engineering defects found during the current-branch audit;
+they do not replace the external authentication, hosted two-user, provider
+erasure, independent security-review, RPO/RTO, or owner-approval gates above.
