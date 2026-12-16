@@ -13,6 +13,9 @@ REQUEST_ID = "11111111-1111-4111-8111-111111111111"
     ("false_completion","invalid_result"),
 ])
 def test_runner(monkeypatch, case, expected):
+    # Exercise the historical REST adapter explicitly; Firebase/Firestore is
+    # the production path and has its own durable lease boundary.
+    monkeypatch.setattr(deletion_worker, "firestore_enabled", lambda: False)
     calls = []
     revoked = []
     lease = []
@@ -51,6 +54,7 @@ def test_runner(monkeypatch, case, expected):
 
 
 def test_runner_keeps_request_pending_when_isolated_provider_delete_fails(monkeypatch):
+    monkeypatch.setattr(deletion_worker, "firestore_enabled", lambda: False)
     monkeypatch.setenv("ISOLATED_PROVIDER_ERASURE_ENABLED", "true")
     monkeypatch.setattr(deletion_worker, "revoke_identities", lambda items: True)
     monkeypatch.setattr(deletion_worker, "erase_provider_accounts", lambda *args: False)

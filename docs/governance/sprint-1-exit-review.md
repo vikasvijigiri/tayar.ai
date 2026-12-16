@@ -13,3 +13,23 @@ S1-04 P0: isolated real hosted PostgREST/Firebase/Android authenticated QA, sign
 S1-05 P0: independent security review, required branch checks, migration/backup restore, performance and rollback readiness.
 ## Decision
 Prior timebox closure revoked. Sprint 2 blocked until every Sprint 1 acceptance item is implemented, verified on the final candidate, independently security-reviewed and owner approved. No exceptions or carryovers. No merge, production migration, spending or release approval. PR 67 remains draft.
+
+## Engineering closure update — 2026-12-16
+
+The following implementation work is now complete on the Sprint 1 candidate:
+
+- Firestore lifecycle receipts are idempotent and transactionally lock the
+  account into `deletion_pending` or `recovery_review` before returning a
+  receipt.
+- Firestore revocation processing uses an expiring transaction-backed lease;
+  provider failures return the request to `pending` without claiming erasure.
+- Immutable restore storage rejects symlinks and conflicting snapshots, and the
+  disposable restore rehearsal records backup, restore, and total timings.
+- Firestore identity access is fail-closed for every state other than explicit
+  `active`; regression coverage passes.
+
+The following are intentionally not self-certified: production provider
+erasure/retention policy, cloud RPO/RTO evidence, independent security review,
+real-device Google/SMS acceptance, two-user hosted acceptance, and owner
+release approval. These require authorized human/provider access and remain
+the only Sprint 1 exit gates.

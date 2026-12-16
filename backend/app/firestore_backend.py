@@ -53,6 +53,25 @@ def enforce_active_access(data: dict[str, Any]) -> None:
         raise PermissionError("Account access restricted")
 
 
+def lifecycle_transition(action: str, user_data: dict[str, Any]) -> tuple[str, str, int]:
+    """Return the receipt status, locked account state and next version.
+
+    Kept pure so lifecycle state changes can be regression-tested without a
+    live Firestore project.
+    """
+    if action not in {"deletion", "recovery"}:
+        raise ValueError("Unsupported lifecycle action")
+    enforce_active_access(user_data)
+    version = user_data.get("access_version", 0)
+    if type(version) is not int or version < 0:
+        raise ValueError("Invalid account access version")
+    return (
+        "review" if action == "recovery" else "pending",
+        "recovery_review" if action == "recovery" else "deletion_pending",
+        version + 1,
+    )
+
+
 async def ensure_user(uid: str, *, provider: str = "firebase") -> dict[str, Any]:
     """Create or return the stable Firestore learner document idempotently."""
     client = get_firestore_client()
@@ -177,21 +196,39 @@ async def list_attempts(*, user_id: str, limit: int = 100, offset: int = 0) -> l
 
 
 async def create_lifecycle_request(*, user_id: str, request_id: str, action: str) -> dict[str, str]:
-    """Create an idempotent deletion/recovery request under the owning user."""
+    """Create an idempotent lifecycle request and lock the account state.
+
+    The request receipt and access-state transition are one Firestore
+    transaction. This prevents a deletion/recovery request from being visible
+    without the corresponding authorization boundary, and makes retries safe.
+    """
     if action not in {"deletion", "recovery"}:
         raise ValueError("Unsupported lifecycle action")
     client = get_firestore_client()
 
     def operation():
-        ref = (client.collection("users").document(user_id)
-               .collection(f"{action}_requests").document(request_id))
-        snapshot = ref.get()
-        if snapshot.exists:
-            data = snapshot.to_dict() or {}
-            return {"request_id": ref.id, "status": data.get("status", "pending")}
-        status = "review" if action == "recovery" else "pending"
-        ref.set({"status": status, "created_at": firestore.SERVER_TIMESTAMP})
-        return {"request_id": ref.id, "status": status}
+        user_ref = _user_ref(client, user_id)
+        ref = user_ref.collection(f"{action}_requests").document(request_id)
+        transaction = client.transaction()
+
+        @firestore.transactional
+        def write(tx):
+            # Firestore transactions require all reads before writes.
+            user_snapshot = user_ref.get(transaction=tx)
+            snapshot = ref.get(transaction=tx)
+            if snapshot.exists:
+                data = snapshot.to_dict() or {}
+                return {"request_id": ref.id, "status": data.get("status", "pending")}
+            user_data = user_snapshot.to_dict() if user_snapshot.exists else None
+            enforce_active_access(user_data or {})
+            status, next_state, next_version = lifecycle_transition(action, user_data)
+            tx.set(ref, {"status": status, "created_at": firestore.SERVER_TIMESTAMP,
+                         "access_version": next_version})
+            tx.update(user_ref, {"access_state": next_state,
+                                 "access_version": next_version})
+            return {"request_id": ref.id, "status": status}
+
+        return write(transaction)
 
     return await asyncio.to_thread(operation)
 
