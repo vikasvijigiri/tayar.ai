@@ -816,7 +816,7 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
             "timezone": "Asia/Kolkata",
         },
         "primary_action": {
-            "type": "start_practice",
+            "type": "continue_practice" if today_count else "start_practice",
             "label": "Continue practice" if today_count else "Start 10 questions",
             "reason": "Complete today’s 10-question set",
             "session_id": None,
