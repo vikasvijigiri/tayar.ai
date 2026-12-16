@@ -4,7 +4,11 @@ services:
     runtime: python
     plan: free
     rootDir: backend
-    buildCommand: pip install -r requirements.txt && bash scripts/verify_release.sh
+    # Release checks run as required GitHub CI gates before main can merge.
+    # Keep the Render build limited to runtime dependencies so deploy startup
+    # is fast and does not reinstall the entire dev/test toolchain on every
+    # release.
+    buildCommand: pip install --disable-pip-version-check -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
