@@ -1,5 +1,10 @@
 # Today/Home backend and UX sprint
 
+**Implementation status:** `12c080f` adds the authenticated `/v1/today` read
+model, mobile contract validation, loading/error states, goal/recommendation
+cards, and the Today interaction hierarchy. `2f19cb6` refines recommendation
+actions. Deployment and hosted acceptance remain pending.
+
 **Objective:** make the Today screen the fastest, clearest route from app open to
 the next useful study action.
 
