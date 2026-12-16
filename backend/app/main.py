@@ -736,7 +736,11 @@ async def link_firebase_account(request: Request):
 @app.get("/v1/config")
 def config():
     return {
-        "supported_exams": [{"id": "rrb_ntpc", "name": "RRB NTPC"}],
+        "supported_exams": [
+            {"id": "rrb_ntpc", "name": "RRB NTPC", "status": "published"},
+            {"id": "ssc_cgl", "name": "SSC CGL", "status": "catalogue"},
+            {"id": "ssc_chsl", "name": "SSC CHSL", "status": "catalogue"},
+        ],
         "adaptive_metrics": [
             "overall_accuracy",
             "last_5_accuracy",
@@ -750,6 +754,47 @@ def config():
         "data_backend": os.getenv("DATA_BACKEND", "firestore").strip().lower(),
         "firebase_project_id": os.getenv("FIREBASE_PROJECT_ID", "").strip(),
         "learner_services_enabled": os.getenv("LEARNER_SERVICES_ENABLED", "false").lower() == "true",
+    }
+
+
+@app.get("/v1/courses")
+def courses_catalog():
+    """Public, cacheable course catalog used by Home and Learn surfaces.
+
+    A course is only marked published when its verified question bank is live;
+    the client must not imply that a catalogue card is practice-ready otherwise.
+    """
+    return {
+        "schema_version": "courses.v1",
+        "courses": [
+            {
+                "id": "rrb_ntpc",
+                "title": "RRB NTPC",
+                "subtitle": "Quantitative aptitude",
+                "description": "Source-verified practice for railway exam preparation.",
+                "status": "published",
+                "question_count": 50,
+                "image_key": "study-notes",
+            },
+            {
+                "id": "ssc_cgl",
+                "title": "SSC CGL",
+                "subtitle": "Build your foundation",
+                "description": "The verified SSC CGL learning path is being prepared.",
+                "status": "catalogue",
+                "question_count": 0,
+                "image_key": "newspaper",
+            },
+            {
+                "id": "ssc_chsl",
+                "title": "SSC CHSL",
+                "subtitle": "Beginner-friendly path",
+                "description": "A verified SSC CHSL question bank is coming soon.",
+                "status": "catalogue",
+                "question_count": 0,
+                "image_key": "reasoning",
+            },
+        ],
     }
 
 

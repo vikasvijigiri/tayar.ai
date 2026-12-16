@@ -30,6 +30,16 @@ def test_config():
     assert r.json()["supported_exams"][0]["id"] == "rrb_ntpc"
     assert {"overall_accuracy", "last_5_accuracy", "weakness", "retention", "time_efficiency"} <= set(r.json()["adaptive_metrics"])
 
+
+def test_public_courses_catalog_is_publish_safe():
+    response = client.get("/v1/courses")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["schema_version"] == "courses.v1"
+    assert {course["id"] for course in payload["courses"]} >= {"rrb_ntpc", "ssc_cgl", "ssc_chsl"}
+    assert all(course["status"] in {"published", "catalogue"} for course in payload["courses"])
+    assert next(course for course in payload["courses"] if course["id"] == "rrb_ntpc")["question_count"] > 0
+
 def test_config_cache_policy_and_request_id():
     request_id = "00000000-0000-4000-8000-000000000001"
     r = client.get("/v1/config", headers={"X-Request-ID": request_id})
