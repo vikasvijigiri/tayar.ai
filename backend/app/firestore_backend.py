@@ -12,6 +12,7 @@ from typing import Any
 
 from firebase_admin import firestore
 
+from app.content_cache import QUESTION_CACHE, QUESTION_COUNT_CACHE, QUESTION_PAGE_CACHE
 from app.firebase_auth import FirebaseAuthConfigurationError, get_firebase_app
 
 
@@ -98,6 +99,10 @@ async def get_published_questions(*, exam_id: str, limit: int, offset: int = 0) 
         raise ValueError("Unsupported exam")
     if not 1 <= limit <= 50 or offset < 0:
         raise ValueError("Invalid question page")
+    cache_key = f"published:v1:{exam_id}:{limit}:{offset}"
+    cached = QUESTION_PAGE_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     client = get_firestore_client()
 
     def operation():
@@ -116,12 +121,18 @@ async def get_published_questions(*, exam_id: str, limit: int, offset: int = 0) 
         rows.sort(key=lambda row: str(row.get("id", "")))
         return rows[offset:offset + limit]
 
-    return await asyncio.to_thread(operation)
+    rows = await asyncio.to_thread(operation)
+    QUESTION_PAGE_CACHE.put(cache_key, rows)
+    return rows
 
 
 async def count_published_questions(*, exam_id: str) -> int:
     if exam_id != "rrb_ntpc":
         raise ValueError("Unsupported exam")
+    cache_key = f"published-count:v1:{exam_id}"
+    cached = QUESTION_COUNT_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     client = get_firestore_client()
 
     def operation():
@@ -133,10 +144,16 @@ async def count_published_questions(*, exam_id: str) -> int:
             and data.get("source_verified") is True
         )
 
-    return await asyncio.to_thread(operation)
+    count = await asyncio.to_thread(operation)
+    QUESTION_COUNT_CACHE.put(cache_key, count)
+    return count
 
 
 async def get_question(question_id: str) -> dict[str, Any] | None:
+    cache_key = f"question:v1:{question_id}"
+    cached = QUESTION_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     client = get_firestore_client()
 
     def operation():
@@ -148,7 +165,10 @@ async def get_question(question_id: str) -> dict[str, Any] | None:
             return None
         return {"id": snapshot.id, **value}
 
-    return await asyncio.to_thread(operation)
+    question = await asyncio.to_thread(operation)
+    if question is not None:
+        QUESTION_CACHE.put(cache_key, question)
+    return question
 
 
 async def save_attempt(*, user_id: str, question_id: str, idempotency_key: str,
