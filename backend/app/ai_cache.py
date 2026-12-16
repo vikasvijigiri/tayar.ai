@@ -11,7 +11,6 @@ import hashlib
 import json
 from typing import Any
 
-
 AI_CACHE_SCHEMA_VERSION = "v1"
 
 

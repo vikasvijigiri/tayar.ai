@@ -1,9 +1,8 @@
 import pytest
 
+from app.ledger_storage import persist
 from app.restore_gate import RestoreGateError, load_for_restore
 from app.restore_ledger import backup_digest, seal
-from app.ledger_storage import persist
-
 
 KEY = b"x" * 32
 USER = "22222222-2222-4222-8222-222222222222"
