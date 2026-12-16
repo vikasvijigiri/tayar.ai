@@ -7,7 +7,6 @@ on:
     paths:
       - "mobile/**"
       - "backend/app/**"
-      - "backend/app/**"
       - "backend/scripts/auth_staging_e2e.py"
       - ".maestro/**"
       - ".github/workflows/mobile-e2e.yml"
@@ -101,7 +100,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew --no-daemon --console=plain assembleRelease -PreactNativeArchitectures=x86_64
+          ./gradlew --no-daemon --parallel --console=plain assembleRelease -PreactNativeArchitectures=x86_64
 
       - name: Upload installable Android APK
         uses: actions/upload-artifact@v4
