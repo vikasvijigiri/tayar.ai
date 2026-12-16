@@ -42,6 +42,17 @@ def _user_ref(client, uid: str):
     return client.collection("users").document(uid)
 
 
+def enforce_active_access(data: dict[str, Any]) -> None:
+    """Reject learner identities that are not explicitly active.
+
+    Firebase token validity alone is not an application authorization decision.
+    Missing or unknown access state fails closed so suspended, recovery, pending
+    deletion, and deleted learners cannot regain access by signing in again.
+    """
+    if not isinstance(data, dict) or data.get("access_state") != "active":
+        raise PermissionError("Account access restricted")
+
+
 async def ensure_user(uid: str, *, provider: str = "firebase") -> dict[str, Any]:
     """Create or return the stable Firestore learner document idempotently."""
     client = get_firestore_client()
@@ -53,6 +64,7 @@ async def ensure_user(uid: str, *, provider: str = "firebase") -> dict[str, Any]
             data = snapshot.to_dict() or {}
             if data.get("provider") not in (None, provider):
                 raise PermissionError("Firebase identity belongs to another provider")
+            enforce_active_access(data)
             return {"id": ref.id, **data}
         data = {"provider": provider, "access_state": "active", "access_version": 0}
         ref.set(data)
