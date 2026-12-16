@@ -1,0 +1,58 @@
+name: Fast feedback
+
+# This is the developer loop: deterministic source/contract checks only. It
+# intentionally does not boot Gradle or an Android emulator. Those remain
+# release/nightly gates, while this workflow can return a useful answer in a
+# fresh GitHub runner in roughly a few minutes (and much faster with caches).
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - "backend/**"
+      - ".maestro/**"
+      - ".github/workflows/fast-feedback.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fast-feedback-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mobile-source:
+    name: Mobile source contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+
+  backend-contracts:
+    name: Backend contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check app tests scripts/staging_load_test.py
+      - run: PYTHONPATH=. pytest tests/test_firestore_backend.py tests/test_firestore_access_guard.py -q
