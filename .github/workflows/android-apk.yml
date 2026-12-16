@@ -33,16 +33,18 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "push" ]]; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "${{ contains(github.event.pull_request.labels.*.name, 'full-mobile-build') }}" == "true" ]]; then
             echo "required=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
-          if printf '%s\n' "$files" | grep -Eq '^(mobile/|\.github/workflows/(android-apk|mobile-cd)\.yml$)'; then
-            echo "required=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "required=false" >> "$GITHUB_OUTPUT"
-          fi
+          # Pull requests use Fast feedback by default. Add the
+          # `full-mobile-build` label when an installable APK is needed.
+          echo "required=false" >> "$GITHUB_OUTPUT"
   build:
     name: Build optimized signed Android APK
     needs: changes
