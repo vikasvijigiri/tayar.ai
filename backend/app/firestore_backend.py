@@ -153,7 +153,7 @@ async def get_question(question_id: str) -> dict[str, Any] | None:
 
 async def save_attempt(*, user_id: str, question_id: str, idempotency_key: str,
                        answer_given: str, is_correct: bool, elapsed_ms: int,
-                       confidence: int | None) -> tuple[dict[str, Any], bool]:
+                       confidence: int | None, session_id: str | None = None) -> tuple[dict[str, Any], bool]:
     """Create an attempt once; return (record, created)."""
     client = get_firestore_client()
 
@@ -169,12 +169,17 @@ async def save_attempt(*, user_id: str, question_id: str, idempotency_key: str,
                 if any(existing.get(key) != value for key, value in {
                     "question_id": question_id, "answer_given": answer_given,
                     "elapsed_ms": elapsed_ms, "confidence": confidence,
+                    "session_id": session_id,
                 }.items()):
                     raise ValueError("Idempotency-Key was already used for a different answer.")
                 return {"id": ref.id, **existing}, False
             record = {"question_id": question_id, "answer_given": answer_given,
                       "is_correct": is_correct, "elapsed_ms": elapsed_ms,
                       "confidence": confidence, "user_id": user_id,
+                      # Keep practice answers bound to their session. This is
+                      # required to prevent a resumed session from displaying
+                      # unrelated attempts by the same learner.
+                      "session_id": session_id,
                       "created_at": firestore.SERVER_TIMESTAMP}
             tx.set(ref, record)
             return {"id": ref.id, **record}, True
@@ -184,13 +189,17 @@ async def save_attempt(*, user_id: str, question_id: str, idempotency_key: str,
     return await asyncio.to_thread(operation)
 
 
-async def list_attempts(*, user_id: str, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
+async def list_attempts(*, user_id: str, limit: int = 100, offset: int = 0,
+                        session_id: str | None = None) -> list[dict[str, Any]]:
     client = get_firestore_client()
 
     def operation():
         docs = list(client.collection("users").document(user_id).collection("attempts")
                    .order_by("created_at", direction=firestore.Query.DESCENDING).stream())
-        return [{"id": doc.id, **(doc.to_dict() or {})} for doc in docs[offset:offset + limit]]
+        rows = [{"id": doc.id, **(doc.to_dict() or {})} for doc in docs]
+        if session_id is not None:
+            rows = [row for row in rows if row.get("session_id") == session_id]
+        return rows[offset:offset + limit]
 
     return await asyncio.to_thread(operation)
 
@@ -274,7 +283,7 @@ async def get_practice_session(*, user_id: str, session_id: str) -> dict[str, An
         return None
     session["questions"] = [q for qid in session.get("question_ids", [])
                             for q in [await get_question(str(qid))] if q]
-    session["answers"] = await list_attempts(user_id=user_id, limit=1000)
+    session["answers"] = await list_attempts(user_id=user_id, limit=1000, session_id=session_id)
     return session
 
 
@@ -289,6 +298,6 @@ async def submit_practice_answer(*, user_id: str, session_id: str, question_id: 
     record, _ = await save_attempt(user_id=user_id, question_id=question_id,
                                    idempotency_key=idempotency_key, answer_given=answer_given,
                                    is_correct=answer_given == question["answer_key"], elapsed_ms=elapsed_ms,
-                                   confidence=None)
+                                   confidence=None, session_id=session_id)
     return {"id": record["id"], "question_id": question_id, "is_correct": record["is_correct"]}
 
