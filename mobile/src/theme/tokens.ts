@@ -5,18 +5,18 @@
  * Existing semantic color aliases are retained for a behavior-preserving migration.
  */
 export const colors = {
-  background: "#0A1020",
-  surface: "#121C30",
-  surfaceRaised: "#17243B",
-  textPrimary: "#F4F7FC",
-  textSecondary: "#9AAAC3",
-  accentPrimary: "#53E0C1",
-  accentSecondary: "#85A9FF",
-  accentWarm: "#FFC76A",
-  border: "#263650",
-  danger: "#FF7D86",
-  success: "#53E0C1",
-  overlay: "rgba(4, 9, 18, 0.72)",
+  background: "#F5F7FA",
+  surface: "#FFFFFF",
+  surfaceRaised: "#EEF3FB",
+  textPrimary: "#182230",
+  textSecondary: "#667085",
+  accentPrimary: "#2F6FED",
+  accentSecondary: "#3867D6",
+  accentWarm: "#B7791F",
+  border: "#E2E8F0",
+  danger: "#D14343",
+  success: "#16875A",
+  overlay: "rgba(24, 34, 48, 0.42)",
 } as const;
 
 /** Backwards-compatible semantic aliases used by the existing screens. */
