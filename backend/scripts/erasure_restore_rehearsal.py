@@ -10,6 +10,7 @@ import psycopg
 
 from app import ledger_storage
 from app.restore_ledger import backup_digest, seal
+from app.restore_gate import load_for_restore
 
 DSN = "postgresql://postgres:ci-only@127.0.0.1:55433/"
 CONTAINER = "tayar-auth-test"
@@ -57,7 +58,9 @@ def run():
             # bypass conflict and durability checks.
             path = ledger_storage.persist(ledger_dir, blob, key, 1, digest)
             assert path.read_bytes() == blob
-            entries = ledger_storage.load(ledger_dir, key, 1, digest)
+            entries = load_for_restore(
+                ledger_dir, key, 1, backup, required_user_ids={str(a)}
+            )
         ledger = [(entry["request_id"], entry["user_id"]) for entry in entries]
         subject = source.execute("select provider_subject from public.user_identities where app_user_id=%s and provider='firebase'", (a,)).fetchone()[0]
         docker("createdb", "-U", "postgres", "erasure_restore_test")
