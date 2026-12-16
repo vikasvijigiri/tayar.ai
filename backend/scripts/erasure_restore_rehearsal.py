@@ -7,7 +7,8 @@ from uuid import uuid4
 
 import psycopg
 
-from app.restore_ledger import backup_digest, seal, verify
+from app import ledger_storage
+from app.restore_ledger import backup_digest, seal
 
 DSN = "postgresql://postgres:ci-only@127.0.0.1:55433/"
 CONTAINER = "tayar-auth-test"
@@ -40,9 +41,19 @@ def run():
         key = secrets.token_bytes(32)
         digest = backup_digest(backup)
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "ledger.signed"
-            path.write_bytes(seal([{"request_id": str(rid), "user_id": str(uid), "state": "erased"} for rid, uid in ledger], key, 1, digest))
-            entries = verify(path.read_bytes(), key, 1, digest)
+            ledger_dir = Path(directory)
+            blob = seal(
+                [{"request_id": str(rid), "user_id": str(uid), "state": "erased"} for rid, uid in ledger],
+                key,
+                1,
+                digest,
+            )
+            # Exercise the same immutable, fsync + hard-link storage boundary
+            # used by production callers; direct temporary-file writes would
+            # bypass conflict and durability checks.
+            path = ledger_storage.persist(ledger_dir, blob, key, 1, digest)
+            assert path.read_bytes() == blob
+            entries = ledger_storage.load(ledger_dir, key, 1, digest)
         ledger = [(entry["request_id"], entry["user_id"]) for entry in entries]
         subject = source.execute("select provider_subject from public.user_identities where app_user_id=%s and provider='firebase'", (a,)).fetchone()[0]
         docker("createdb", "-U", "postgres", "erasure_restore_test")
