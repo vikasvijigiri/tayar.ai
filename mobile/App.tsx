@@ -49,6 +49,7 @@ import {
   isQuestion,
   isQuestionPage,
   isTodayHome,
+  isCourseCatalog,
   isRecord,
   type AnswerFeedback,
   type AttemptHistoryItem,
@@ -57,6 +58,7 @@ import {
   type QuestionPage,
   type TopicPerformance,
   type TodayHome,
+  type Course,
 } from "./src/domain/contracts";
 
 function AppContent() {
@@ -107,6 +109,7 @@ function AppContent() {
   const [todayHome, setTodayHome] = useState<TodayHome | null>(null);
   const [todayLoading, setTodayLoading] = useState(false);
   const [todayError, setTodayError] = useState("");
+  const [courses, setCourses] = useState<Course[]>([]);
   const [attemptHistory, setAttemptHistory] = useState<AttemptHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(480);
@@ -123,6 +126,15 @@ function AppContent() {
 
   // Firebase persists its native session independently of SecureStore. On
   // relaunch, reconnect it to the stable learner identity before showing data.
+  useEffect(() => {
+    let active = true;
+    apiFetch(API_BASE_URL + "/v1/courses").then(async response => {
+      const data: unknown = await response.json().catch(() => null);
+      if (response.ok && isCourseCatalog(data) && active) setCourses(data.courses);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+
   useEffect(() => {
     let active = true;
     const sync = async (user: FirebaseAuthTypes.User | null) => {
@@ -818,7 +830,7 @@ function AppContent() {
           <View style={s.grid}><Metric label="ACCURACY" value={todayHome?.metrics.overall_accuracy_pct == null ? overallAccuracy : `${todayHome.metrics.overall_accuracy_pct}%`} color={C.teal}/><Metric label="LAST 5" value={todayHome?.metrics.last_5_accuracy_pct == null ? lastFiveAccuracy : `${todayHome.metrics.last_5_accuracy_pct}%`} color={C.blue}/><Metric label="QUESTIONS" value={todayHome ? String(todayHome.metrics.total_attempts) : "—"} color={C.amber}/></View>
           <Text style={s.section}>Quick actions</Text>
           <View style={s.sectionHeader}><Text style={s.section}>Explore courses</Text><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Learn")}><Text style={s.seeAll}>See all</Text></TouchableOpacity></View>
-          <HomeCourseRail onPractice={() => setScreen("Practice")} onLearn={() => setScreen("Learn")} />
+          <HomeCourseRail courses={courses} onPractice={() => setScreen("Practice")} onLearn={() => setScreen("Learn")} />
           <Text style={s.section}>Quick actions</Text>
           <View style={s.shortcutGrid}><Shortcut title="Practice" detail="Fresh timed set" onPress={startNewTest}/><Shortcut title="Progress" detail="Accuracy and trends" onPress={() => setScreen("Progress")}/><Shortcut title="Revision" detail="Review weak topics" onPress={() => setScreen("Revision")}/><Shortcut title="Learn" detail="Topics and exam paths" onPress={() => setScreen("Learn")}/></View>
         </>}
@@ -951,15 +963,13 @@ function percentWidth(value:number): `${number}%` {
   return `${Math.max(0, Math.min(100, value))}%`;
 }
 
-function HomeCourseRail({onPractice,onLearn}:{onPractice:()=>void,onLearn:()=>void}) {
-  const courses = [
-    {title:"RRB NTPC",detail:"Quantitative aptitude",meta:"50 verified questions",image:"https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=640&q=80",available:true,onPress:onPractice},
-    {title:"Daily current affairs",detail:"Build exam awareness",meta:"New every morning",image:"https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=640&q=80",available:false,onPress:onLearn},
-    {title:"Reasoning basics",detail:"Patterns made simple",meta:"Beginner friendly",image:"https://images.unsplash.com/photo-1509228468518-180dd4864904?w=640&q=80",available:false,onPress:onLearn},
-  ];
-  return <FlatList horizontal data={courses} keyExtractor={course=>course.title} showsHorizontalScrollIndicator={false} contentContainerStyle={s.courseRail} accessibilityLabel="Available courses" renderItem={({item:course})=><TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open ${course.title} course`} onPress={course.onPress} activeOpacity={0.88} style={s.courseTile}>
-      <Image source={{uri:course.image}} style={s.courseImage}/><View style={s.courseImageShade}/><View style={s.courseBadge}><Text style={s.courseBadgeText}>{course.available?"AVAILABLE":"COMING SOON"}</Text></View>
-      <View style={s.courseTileBody}><Text style={s.courseTileTitle}>{course.title}</Text><Text style={s.courseTileDetail}>{course.detail}</Text><View style={s.courseTileMeta}><Text style={s.courseTileMetaIcon}>◉</Text><Text style={s.courseTileMetaText}>{course.meta}</Text><Text style={s.courseTileArrow}>›</Text></View></View>
+function HomeCourseRail({courses,onPractice,onLearn}:{courses:Course[],onPractice:()=>void,onLearn:()=>void}) {
+  const fallback = [{id:"rrb_ntpc",title:"RRB NTPC",subtitle:"Quantitative aptitude",description:"Source-verified practice",status:"published" as const,question_count:50,image_key:"study-notes"},{id:"ssc_cgl",title:"SSC CGL",subtitle:"Build your foundation",description:"Verified learning path coming soon",status:"catalogue" as const,question_count:0,image_key:"newspaper"},{id:"ssc_chsl",title:"SSC CHSL",subtitle:"Beginner-friendly path",description:"Verified question bank coming soon",status:"catalogue" as const,question_count:0,image_key:"reasoning"}];
+  const visibleCourses = courses.length ? courses : fallback;
+  const imageFor = (key:string) => key === "newspaper" ? "https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=640&q=80" : key === "reasoning" ? "https://images.unsplash.com/photo-1509228468518-180dd4864904?w=640&q=80" : "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=640&q=80";
+  return <FlatList horizontal data={visibleCourses} keyExtractor={course=>course.id} showsHorizontalScrollIndicator={false} contentContainerStyle={s.courseRail} accessibilityLabel="Available courses" renderItem={({item:course})=><TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open ${course.title} course`} onPress={course.status === "published" ? onPractice : onLearn} activeOpacity={0.88} style={s.courseTile}>
+      <Image source={{uri:imageFor(course.image_key)}} style={s.courseImage}/><View style={s.courseImageShade}/><View style={s.courseBadge}><Text style={s.courseBadgeText}>{course.status === "published"?"AVAILABLE":"CATALOGUE"}</Text></View>
+      <View style={s.courseTileBody}><Text style={s.courseTileTitle}>{course.title}</Text><Text style={s.courseTileDetail}>{course.subtitle}</Text><View style={s.courseTileMeta}><Text style={s.courseTileMetaIcon}>◉</Text><Text style={s.courseTileMetaText}>{course.question_count ? `${course.question_count} verified questions` : "Details available"}</Text><Text style={s.courseTileArrow}>›</Text></View></View>
     </TouchableOpacity>} />;
 }
 

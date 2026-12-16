@@ -66,9 +66,21 @@ export type TodayHome = {
   content: { verified_question_count: number; bank_version: string; updated_at: string | null };
   generated_at: string;
 };
+export type Course = { id: string; title: string; subtitle: string; description: string; status: "published" | "catalogue"; question_count: number; image_key: string };
+export type CourseCatalog = { schema_version: "courses.v1"; courses: Course[] };
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isCourseCatalog(value: unknown): value is CourseCatalog {
+  return isRecord(value) && value.schema_version === "courses.v1" && Array.isArray(value.courses)
+    && value.courses.every((course) => isRecord(course)
+      && typeof course.id === "string" && typeof course.title === "string"
+      && typeof course.subtitle === "string" && typeof course.description === "string"
+      && (course.status === "published" || course.status === "catalogue")
+      && Number.isInteger(course.question_count) && Number(course.question_count) >= 0
+      && typeof course.image_key === "string");
 }
 
 const isFiniteNonNegative = (value: unknown): value is number =>
