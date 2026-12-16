@@ -5,16 +5,7 @@ on:
   push:
     branches: [main, master]
     tags: ["v*"]
-    paths:
-      - "mobile/**"
-      - ".github/workflows/android-apk.yml"
-      - ".github/workflows/mobile-cd.yml"
   pull_request:
-    paths:
-      - "mobile/**"
-      - ".github/workflows/android-apk.yml"
-      - ".github/workflows/quality-gates.yml"
-      - ".github/workflows/mobile-cd.yml"
   workflow_dispatch:
 
 permissions:
@@ -25,8 +16,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect Android build changes
+    runs-on: ubuntu-latest
+    outputs:
+      required: ${{ steps.filter.outputs.required }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          if printf '%s\n' "$files" | grep -Eq '^(mobile/|\.github/workflows/(android-apk|mobile-cd)\.yml$)'; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
   build:
     name: Build optimized signed Android APK
+    needs: changes
+    if: needs.changes.outputs.required == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
