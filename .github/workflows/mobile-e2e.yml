@@ -1,20 +1,18 @@
 name: Mobile E2E
 # Includes native Firebase configuration restoration for cloud Android builds.
 
+# Full hosted-emulator E2E is intentionally scoped to mobile/native changes.
+# Backend-only changes use Backend CI and can request this workflow manually
+# when an authentication contract or deployed API change genuinely warrants it.
 on:
   pull_request:
     branches: [main]
     paths:
       - "mobile/**"
-      - "backend/app/**"
-      - "backend/scripts/auth_staging_e2e.py"
       - ".maestro/**"
       - ".github/workflows/mobile-e2e.yml"
       - ".github/workflows/mobile-cd.yml"
       - ".github/scripts/run-mobile-e2e.sh"
-      - ".devcontainer/**"
-      - "mobile/QA.md"
-      - "README.md"
   workflow_dispatch:
 
 permissions:
