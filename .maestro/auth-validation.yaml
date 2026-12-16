@@ -9,5 +9,5 @@ tags:
 - inputText: "12345"
 - tapOn: "^Continue$"
 - hideKeyboard
-- assertVisible: "Enter phone with country code, e.g. +91…"
+- assertVisible: "Enter your 10-digit Indian mobile number."
 - takeScreenshot: 01-auth-phone-invalid
