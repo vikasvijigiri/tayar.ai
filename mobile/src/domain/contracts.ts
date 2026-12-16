@@ -55,6 +55,18 @@ export type AttemptHistoryItem = {
   source_page: string | number | null;
 };
 
+export type TodayHome = {
+  schema_version: "today.v1";
+  exam: { id: "rrb_ntpc"; name: string };
+  goal: { target_questions: number; completed_questions: number; progress_pct: number; streak_days: number; timezone: string };
+  primary_action: { type: string; label: string; reason: string; session_id: string | null };
+  recommendation: { type: string; topic_id: string | null; title: string; detail: string; action: string };
+  revision: { due_count: number; oldest_due_at: string | null; available: boolean };
+  metrics: { overall_accuracy_pct: number | null; last_5_accuracy_pct: number | null; total_attempts: number };
+  content: { verified_question_count: number; bank_version: string; updated_at: string | null };
+  generated_at: string;
+};
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -137,6 +149,32 @@ export function isAttemptHistory(value: unknown): value is { attempts: AttemptHi
       && (item.source_document === null || typeof item.source_document === "string")
       && (item.source_page === null || typeof item.source_page === "string" || typeof item.source_page === "number" && Number.isSafeInteger(item.source_page) && item.source_page >= 0)
       && !( "answer_key" in item ));
+}
+
+export function isTodayHome(value: unknown): value is TodayHome {
+  if (!isRecord(value) || value.schema_version !== "today.v1" || !isRecord(value.exam)
+    || value.exam.id !== "rrb_ntpc" || typeof value.exam.name !== "string"
+    || !isRecord(value.goal) || !isRecord(value.primary_action)
+    || !isRecord(value.recommendation) || !isRecord(value.revision)
+    || !isRecord(value.metrics) || !isRecord(value.content)
+    || typeof value.generated_at !== "string") return false;
+  const goal = value.goal;
+  const metrics = value.metrics;
+  const content = value.content;
+  return typeof goal.target_questions === "number" && Number.isInteger(goal.target_questions) && goal.target_questions > 0
+    && typeof goal.completed_questions === "number" && Number.isInteger(goal.completed_questions) && goal.completed_questions >= 0
+    && typeof goal.progress_pct === "number" && goal.progress_pct >= 0 && goal.progress_pct <= 100
+    && typeof goal.streak_days === "number" && Number.isInteger(goal.streak_days) && goal.streak_days >= 0
+    && typeof goal.timezone === "string" && goal.timezone.length > 0
+    && typeof value.primary_action.label === "string" && typeof value.primary_action.reason === "string"
+    && typeof value.recommendation.title === "string" && typeof value.recommendation.detail === "string"
+    && typeof value.revision.due_count === "number" && Number.isInteger(value.revision.due_count) && value.revision.due_count >= 0
+    && typeof value.revision.available === "boolean"
+    && isPercentageOrNull(metrics.overall_accuracy_pct) && isPercentageOrNull(metrics.last_5_accuracy_pct)
+    && typeof metrics.total_attempts === "number" && Number.isInteger(metrics.total_attempts) && metrics.total_attempts >= 0
+    && typeof content.verified_question_count === "number" && Number.isInteger(content.verified_question_count) && content.verified_question_count >= 0
+    && typeof content.bank_version === "string" && content.bank_version.length > 0
+    && (content.updated_at === null || typeof content.updated_at === "string");
 }
 
 export function isAnswerFeedback(value: unknown): value is AnswerFeedback {

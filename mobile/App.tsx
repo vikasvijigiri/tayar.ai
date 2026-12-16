@@ -18,7 +18,7 @@ import * as WebBrowser from "expo-web-browser";
 import * as Crypto from "expo-crypto";
 import type { FirebaseAuthTypes } from "@react-native-firebase/auth";
 import { SessionVault, oauthCode } from "./src/auth/session";
-import { getFirebaseSessionToken, getFirebaseUser, sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase, subscribeToFirebaseUser } from "./src/auth/firebase";
+import { firebaseAuthErrorMessage, getFirebaseSessionToken, getFirebaseUser, sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase, subscribeToFirebaseUser } from "./src/auth/firebase";
 import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS } from "./src/api/client";
 import { C, layout } from "./src/theme/tokens";
 import { PageHeader } from "./src/components/PageHeader";
@@ -45,6 +45,7 @@ import {
   isAttemptSummary,
   isQuestion,
   isQuestionPage,
+  isTodayHome,
   isRecord,
   type AnswerFeedback,
   type AttemptHistoryItem,
@@ -52,6 +53,7 @@ import {
   type Question,
   type QuestionPage,
   type TopicPerformance,
+  type TodayHome,
 } from "./src/domain/contracts";
 
 function AppContent() {
@@ -99,6 +101,9 @@ function AppContent() {
   const [hint, setHint] = useState("");
   const [hintLoading, setHintLoading] = useState(false);
   const [summary, setSummary] = useState<AttemptSummary | null>(null);
+  const [todayHome, setTodayHome] = useState<TodayHome | null>(null);
+  const [todayLoading, setTodayLoading] = useState(false);
+  const [todayError, setTodayError] = useState("");
   const [attemptHistory, setAttemptHistory] = useState<AttemptHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(480);
@@ -113,21 +118,37 @@ function AppContent() {
   const activeQuestionIdRef = useRef<string | null>(null);
   activeQuestionIdRef.current = questions[questionIndex]?.id ?? null;
 
-  useEffect(() => { setSessionLoading(false); }, []);
-
   // Firebase persists its native session independently of SecureStore. On
   // relaunch, reconnect it to the stable learner identity before showing data.
   useEffect(() => {
     let active = true;
     const sync = async (user: FirebaseAuthTypes.User | null) => {
-      if (!user) return;
+      if (!user) {
+        // A provider sign-out can happen outside this component (for example
+        // after account disablement). Never leave the previous learner bearer
+        // active while the native Firebase session is empty.
+        if (active && getFirebaseUser() === null) {
+          sessionEpoch.current += 1;
+          refreshInFlight.current = null;
+          firebaseOnboardedUid.current = null;
+          tokenRef.current = null;
+          setToken(null);
+          setSessionLoading(false);
+        }
+        return;
+      }
+      const uid = user.uid;
       try {
         const idToken = await user.getIdToken(false);
-        if (!idToken || !active) return;
-        if (firebaseOnboardedUid.current !== user.uid) await onboardFirebase(idToken);
-        if (active) { tokenRef.current = idToken; setToken(idToken); setSessionLoading(false); }
+        if (!idToken || !active || getFirebaseUser()?.uid !== uid) return;
+        if (firebaseOnboardedUid.current !== uid) await onboardFirebase(idToken);
+        // Do not let a slow onboarding request for an old account install its
+        // token after the user has switched accounts.
+        if (active && getFirebaseUser()?.uid === uid) {
+          tokenRef.current = idToken; setToken(idToken); setSessionLoading(false);
+        }
       } catch {
-        if (active) { setToken(null); setSessionLoading(false); setAuthError(true); setAuthMessage("Sign-in could not be connected to your learner profile."); }
+        if (active && getFirebaseUser()?.uid === uid) { setToken(null); setSessionLoading(false); setAuthError(true); setAuthMessage("Sign-in could not be connected to your learner profile."); }
       }
     };
     const unsubscribe = subscribeToFirebaseUser(user => { void sync(user); });
@@ -182,7 +203,7 @@ function AppContent() {
     if (waitMs > 0) { setAuthError(true); setAuthMessage("Wait " + Math.ceil(waitMs / 1000) + "s before requesting another code."); return; }
     setAuthLoading(true);
     try { firebaseConfirmation.current = await sendFirebasePhoneCode(normalizedPhone); otpLastSentAt.current = { phone: normalizedPhone, at: Date.now() }; setPhone(normalizedPhone); setOtpSent(true); setAuthMessage("Code sent by Firebase."); }
-    catch (error) { setAuthError(true); setAuthMessage(error instanceof Error ? error.message : "Could not send code."); }
+    catch (error) { setAuthError(true); setAuthMessage(firebaseAuthErrorMessage(error, "Could not send code.")); }
     finally { setAuthLoading(false); }
   };
 
@@ -194,8 +215,8 @@ function AppContent() {
     const normalizedOtp = otp.trim();
     if (!/^\d{4,10}$/.test(normalizedOtp)) { setAuthError(true); setAuthMessage("Enter the SMS code."); return; }
     setAuthLoading(true);
-    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); await onboardFirebase(idToken); setToken(idToken); tokenRef.current = idToken; setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
-    catch (error) { setAuthError(true); setAuthMessage(error instanceof Error ? error.message : "Code verification failed."); }
+    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); await onboardFirebase(idToken); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== result.user.uid) return; setToken(idToken); tokenRef.current = idToken; setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
+    catch (error) { setAuthError(true); setAuthMessage(firebaseAuthErrorMessage(error, "Code verification failed.")); }
     finally { setAuthLoading(false); }
   };
 
@@ -207,7 +228,7 @@ function AppContent() {
     try {
       const firebaseUser = await firebaseGoogleSignIn();
       const firebaseToken = await firebaseUser.user.getIdToken(true);
-      await onboardFirebase(firebaseToken); setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
+      await onboardFirebase(firebaseToken); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== firebaseUser.user.uid) return; setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
       /* Legacy Supabase OAuth fallback retained below until Firebase rollout is enabled. */
       /*
       const cfg = await authConfig();
@@ -228,7 +249,7 @@ function AppContent() {
       if (!savedVerifier) throw new Error("Sign-in expired. Try again.");
       await persistSession(await authRequest("token?grant_type=pkce", { auth_code: code, code_verifier: savedVerifier }), epoch);
       */
-    } catch (error) { await SecureStore.deleteItemAsync("tayar_oauth_verifier"); setAuthError(true); setAuthMessage(error instanceof Error ? error.message : "Google sign-in failed."); }
+    } catch (error) { await SecureStore.deleteItemAsync("tayar_oauth_verifier"); setAuthError(true); setAuthMessage(firebaseAuthErrorMessage(error, "Google sign-in failed.")); }
     finally { setAuthLoading(false); }
   };
 
@@ -280,7 +301,12 @@ function AppContent() {
     const epoch = sessionEpoch.current;
     const pending = (async () => {
       const firebaseToken = await getFirebaseSessionToken(true).catch(() => null);
-      if (firebaseToken) return { accessToken: firebaseToken, permanent: false };
+      if (firebaseToken) {
+        // Keep the in-memory bearer synchronized with Firebase's rotated token;
+        // otherwise every request would retry with an already-expired token.
+        if (epoch === sessionEpoch.current) { tokenRef.current = firebaseToken; setToken(firebaseToken); }
+        return { accessToken: firebaseToken, permanent: false };
+      }
       return { accessToken: null, permanent: true };
     })();
     refreshInFlight.current = pending;
@@ -350,6 +376,30 @@ function AppContent() {
       }
     };
     loadQuestions();
+    return () => { active = false; };
+  }, [Boolean(token)]);
+
+  useEffect(() => {
+    if (!token) { setTodayHome(null); setTodayError(""); return; }
+    let active = true;
+    const loadToday = async () => {
+      setTodayLoading(true);
+      setTodayError("");
+      try {
+        const response = await authenticatedFetch(API_BASE_URL + "/v1/today?exam_id=rrb_ntpc", {
+          headers: { Authorization: "Bearer " + token },
+        });
+        const data: unknown = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(isRecord(data) && typeof data.detail === "string" ? data.detail : "Today’s plan is temporarily unavailable.");
+        if (!isTodayHome(data)) throw new Error("Today API returned an invalid plan.");
+        if (active) setTodayHome(data);
+      } catch (error) {
+        if (active) setTodayError(error instanceof Error ? error.message : "Today’s plan is temporarily unavailable.");
+      } finally {
+        if (active) setTodayLoading(false);
+      }
+    };
+    loadToday();
     return () => { active = false; };
   }, [Boolean(token)]);
 
@@ -748,12 +798,24 @@ function AppContent() {
         <PageHeader eyebrow="YOUR STUDY SPACE" leadingContent={<Text style={s.greeting}>{new Date().getHours()<12?"Good morning":new Date().getHours()<17?"Good afternoon":"Good evening"} 👋</Text>} title="What will you practise today?" description="One focused set is enough to keep moving." compact={compactWidth} />
         <View style={s.examHero}>
           <View style={s.examHeroTop}><View style={s.examLogo}><Text style={s.examLogoText}>RRB</Text></View><View style={s.examHeroCopy}><Text style={s.examEyebrow}>PREPARING FOR</Text><Text style={s.examName}>RRB NTPC</Text></View><Text style={s.chevron}>⌄</Text></View>
-          <View style={s.examHeroRule}/><View style={s.examHeroBottom}><View style={{flex:1}}><Text style={s.heroTitle}>{summary?.weakest_topic ? `Strengthen ${summary.weakest_topic.topic}` : "Build your RRB NTPC baseline"}</Text><Text style={s.body}>{summary?.weakest_topic ? `${summary.weakest_topic.accuracy_pct}% accuracy so far.` : "Source-verified practice is ready."}</Text></View><View style={{width:92}}><ActionButton label="Start" onPress={startNewTest} variant="primary" /></View></View>
         </View>
-        <View style={s.sectionHeader}><Text style={s.section}>Start learning</Text><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Learn")}><Text style={s.seeAll}>See all ›</Text></TouchableOpacity></View>
-        <View style={s.grid}><Metric label="ACCURACY" value={overallAccuracy} color={C.teal}/><Metric label="LAST 5" value={lastFiveAccuracy} color={C.blue}/><Metric label="QUESTIONS" value={summary ? String(summary.total_attempts) : "—"} color={C.amber}/></View>
-        <Text style={s.section}>Keep learning</Text>
-        <View style={s.shortcutGrid}><Shortcut title="Continue practice" detail="Fresh timed set" onPress={startNewTest}/><Shortcut title="Review progress" detail="Accuracy and trends" onPress={() => setScreen("Progress")}/><Shortcut title="Revise mistakes" detail={summary?.weakest_topic?.topic || "After your first set"} onPress={() => setScreen("Revision")}/><Shortcut title="Browse lessons" detail="Topics and exam paths" onPress={() => setScreen("Learn")}/></View>
+        {todayLoading ? <View style={s.todayStateCard}><View style={s.todaySkeleton}><View style={s.skeletonLineWide}/><View style={s.skeletonLine}/><View style={s.skeletonBlock}/></View></View> : todayError ? <View style={s.todayStateCard}><Text style={s.tag}>TODAY’S PLAN</Text><Text style={s.cardTitle}>Your plan is temporarily unavailable</Text><Text style={s.body}>{todayError}</Text><ActionButton label="Try practice anyway" onPress={startNewTest} variant="secondary" /></View> : <>
+          <View style={s.todayGoalCard}>
+            <View style={s.todayCardHeader}><View><Text style={s.todayEyebrow}>TODAY’S GOAL</Text><Text style={s.todayGoalTitle}>{todayHome?.goal.completed_questions ?? 0} of {todayHome?.goal.target_questions ?? 10} questions</Text></View><View style={s.streakPill}><Text style={s.streakGlyph}>✦</Text><Text style={s.streakText}>{todayHome?.goal.streak_days ?? 0} day streak</Text></View></View>
+            <View style={s.goalTrack}><View style={[s.goalFill,{width:`${todayHome?.goal.progress_pct ?? 0}%`}]}/></View>
+            <Text style={s.todayGoalDetail}>{todayHome?.goal.progress_pct ? `${todayHome.goal.progress_pct}% complete · keep your momentum.` : "A short verified set is ready when you are."}</Text>
+            <Text style={s.todayContentMeta}>{todayHome ? `${todayHome.content.verified_question_count} verified questions · ${todayHome.content.bank_version}` : "Source-verified practice content"}</Text>
+          </View>
+          <Text style={s.section}>Your next best step</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={todayHome?.primary_action.label || "Start practice"} onPress={startNewTest} activeOpacity={0.86} style={s.continueCard}>
+            <View style={s.continueIcon}><Text style={s.continueGlyph}>▶</Text></View><View style={s.continueCopy}><Text style={s.continueEyebrow}>RECOMMENDED FOR YOU</Text><Text style={s.continueTitle}>{todayHome?.primary_action.label || "Start 10 questions"}</Text><Text style={s.continueDetail}>{todayHome?.primary_action.reason || "Practice with source-verified questions."}</Text></View><Text style={s.continueArrow}>›</Text>
+          </TouchableOpacity>
+          <View style={s.recommendationCard}><View style={s.recommendationIcon}><Text style={s.recommendationGlyph}>↗</Text></View><View style={{flex:1}}><Text style={s.todayEyebrow}>SMART FOCUS</Text><Text style={s.recommendationTitle}>{todayHome?.recommendation.title || "Build your baseline"}</Text><Text style={s.recommendationDetail}>{todayHome?.recommendation.detail || "Your next recommendation will appear after a few answers."}</Text></View><TouchableOpacity accessibilityRole="button" onPress={() => todayHome?.recommendation.action === "start_practice" ? startNewTest() : setScreen("Revision")} style={s.recommendationButton}><Text style={s.recommendationButtonText}>Open</Text></TouchableOpacity></View>
+          <View style={s.sectionHeader}><Text style={s.section}>Your progress</Text><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Progress")}><Text style={s.seeAll}>View all ›</Text></TouchableOpacity></View>
+          <View style={s.grid}><Metric label="ACCURACY" value={todayHome?.metrics.overall_accuracy_pct == null ? overallAccuracy : `${todayHome.metrics.overall_accuracy_pct}%`} color={C.teal}/><Metric label="LAST 5" value={todayHome?.metrics.last_5_accuracy_pct == null ? lastFiveAccuracy : `${todayHome.metrics.last_5_accuracy_pct}%`} color={C.blue}/><Metric label="QUESTIONS" value={todayHome ? String(todayHome.metrics.total_attempts) : "—"} color={C.amber}/></View>
+          <Text style={s.section}>Quick actions</Text>
+          <View style={s.shortcutGrid}><Shortcut title="Practice" detail="Fresh timed set" onPress={startNewTest}/><Shortcut title="Progress" detail="Accuracy and trends" onPress={() => setScreen("Progress")}/><Shortcut title="Revision" detail="Review weak topics" onPress={() => setScreen("Revision")}/><Shortcut title="Learn" detail="Topics and exam paths" onPress={() => setScreen("Learn")}/></View>
+        </>}
         </>}
         {screen === "Learn" && <>
           <PageHeader eyebrow="EXAM LIBRARY" title="Choose your exam" description="Pick an exam goal and make every study session count." compact={compactWidth} />
@@ -927,6 +989,7 @@ const s=StyleSheet.create({
   avatar:{width:42,height:42,borderRadius:15,backgroundColor:C.panel2,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:C.border},
   heading:{color:C.text,fontSize:35,lineHeight:40,fontWeight:"800",letterSpacing:-1},sub:{color:C.muted,fontSize:14,marginTop:10,marginBottom:22},
   hero:{backgroundColor:C.panel,borderRadius:22,padding:18,borderWidth:1,borderColor:C.border,marginBottom:26},label:{color:C.muted,fontSize:10,letterSpacing:1.2,fontWeight:"800"},heroTitle:{color:C.text,fontSize:18,fontWeight:"700",marginTop:8},examHero:{backgroundColor:C.panel,borderRadius:22,padding:18,borderWidth:1,borderColor:C.border,marginBottom:24,shadowColor:"#182230",shadowOpacity:.06,shadowRadius:12,shadowOffset:{width:0,height:5},elevation:2},examHeroTop:{flexDirection:"row",alignItems:"center"},examLogo:{width:52,height:52,borderRadius:16,backgroundColor:"#EAF0FF",alignItems:"center",justifyContent:"center"},examLogoText:{color:C.blue,fontSize:12,fontWeight:"900"},examHeroCopy:{flex:1,marginLeft:13},examEyebrow:{color:C.muted,fontSize:10,fontWeight:"800",letterSpacing:1.1},examName:{color:C.text,fontSize:22,fontWeight:"900",marginTop:3},chevron:{color:C.blue,fontSize:24,fontWeight:"700"},examHeroRule:{height:1,backgroundColor:C.border,marginVertical:16},examHeroBottom:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},heroCta:{backgroundColor:C.teal,borderRadius:14,paddingHorizontal:17,paddingVertical:12},heroCtaText:{color:"#FFFFFF",fontSize:11,fontWeight:"900",letterSpacing:.6},sectionHeader:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1},seeAll:{color:C.blue,fontSize:12,fontWeight:"800"},
+  todayStateCard:{padding:18,borderRadius:20,backgroundColor:C.panel,borderWidth:1,borderColor:C.border,marginBottom:20},todayGoalCard:{padding:18,borderRadius:22,backgroundColor:"#EEF5FF",borderWidth:1,borderColor:"#D7E5FF",marginBottom:20},todayCardHeader:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},todayEyebrow:{color:C.blue,fontSize:9,fontWeight:"900",letterSpacing:1.1},todayGoalTitle:{color:C.text,fontSize:21,fontWeight:"900",marginTop:7},streakPill:{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:10,paddingVertical:7,borderRadius:999,backgroundColor:C.panel},streakGlyph:{color:C.amber,fontSize:14},streakText:{color:C.text,fontSize:10,fontWeight:"800"},goalTrack:{height:9,borderRadius:99,backgroundColor:"#D7E5F5",marginTop:18,overflow:"hidden"},goalFill:{height:9,borderRadius:99,backgroundColor:C.teal},todayGoalDetail:{color:C.muted,fontSize:11,lineHeight:17,marginTop:10},todayContentMeta:{color:C.blue,fontSize:10,fontWeight:"800",marginTop:7},continueCard:{flexDirection:"row",alignItems:"center",gap:12,padding:16,borderRadius:20,backgroundColor:"#EAF0FF",borderWidth:1,borderColor:"#C9DBFF",marginBottom:14},continueIcon:{width:45,height:45,borderRadius:15,backgroundColor:C.teal,alignItems:"center",justifyContent:"center"},continueGlyph:{color:"#FFFFFF",fontSize:15,marginLeft:2},continueCopy:{flex:1},continueEyebrow:{color:C.blue,fontSize:9,fontWeight:"900",letterSpacing:1},continueTitle:{color:C.text,fontSize:16,fontWeight:"900",marginTop:5},continueDetail:{color:C.muted,fontSize:11,lineHeight:16,marginTop:4},continueArrow:{color:C.blue,fontSize:28,fontWeight:"700"},recommendationCard:{flexDirection:"row",alignItems:"center",gap:11,padding:14,borderRadius:18,backgroundColor:C.panel,borderWidth:1,borderColor:C.border,marginBottom:22},recommendationIcon:{width:38,height:38,borderRadius:13,backgroundColor:"#FFF3D6",alignItems:"center",justifyContent:"center"},recommendationGlyph:{color:C.amber,fontSize:20,fontWeight:"900"},recommendationTitle:{color:C.text,fontSize:13,fontWeight:"900",marginTop:5},recommendationDetail:{color:C.muted,fontSize:10,lineHeight:15,marginTop:3},recommendationButton:{paddingHorizontal:11,paddingVertical:9,borderRadius:10,backgroundColor:C.panel2},recommendationButtonText:{color:C.blue,fontSize:11,fontWeight:"900"},todaySkeleton:{gap:12},skeletonLineWide:{width:"62%",height:18,borderRadius:6,backgroundColor:C.panel2},skeletonLine:{width:"42%",height:12,borderRadius:6,backgroundColor:C.panel2},skeletonBlock:{height:48,borderRadius:14,backgroundColor:C.panel2},
   track:{height:6,borderRadius:8,backgroundColor:"#263650",marginTop:20,marginBottom:12,overflow:"hidden"},fill:{height:6,width:"8%",backgroundColor:C.teal},small:{color:C.muted,fontSize:11,lineHeight:16},
   grid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",marginBottom:22},metric:{width:"48.2%",minHeight:122,padding:13,borderRadius:17,backgroundColor:C.panel,borderWidth:1,borderColor:C.border,marginBottom:10},
   metricLabel:{color:C.muted,fontSize:9,fontWeight:"800",letterSpacing:.5},metricValue:{color:C.text,fontSize:16,fontWeight:"800",marginTop:9,marginBottom:5},

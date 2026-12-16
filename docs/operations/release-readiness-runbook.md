@@ -62,3 +62,13 @@ Do not scale the API beyond one instance until the Redis ADR has been implemente
 - [ ] Staging deployment and STAGING_API_BASE_URL configured.
 - [ ] Ramp/spike/soak staging reports reviewed and attached to release evidence.
 - [ ] Managed Redis provider/cost approved, provisioned in staging and integration rollout completed.
+
+## Firebase release clarification — 2026-12-16
+
+Firebase is the active authentication provider. The historical Supabase OTP
+paragraph above is retained only for audit history and must not be used as
+release evidence. Use dedicated non-production Firebase test accounts/project.
+Verify Google sign-in, Indian phone sign-in with `+91`, invalid/expired OTP,
+resend cooldown, refresh, sign-out, relaunch, account switching, authenticated
+navigation, practice, history, and restriction denial on the exact release SHA.
+Never commit OTPs, bearer tokens, or Firebase service-account JSON.

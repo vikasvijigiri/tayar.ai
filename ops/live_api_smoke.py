@@ -2,8 +2,8 @@
 """Public synthetic checks for the deployed Tayar.ai API.
 
 This intentionally avoids creating users or writing attempts. Successful
-authenticated flows are covered by backend/scripts/live_auth_smoke.py, which
-requires a human-entered Supabase OTP and is not suitable for scheduled CI.
+authenticated flows require real Firebase credentials and are covered by the
+release-candidate device suite, not by this scheduled public monitor.
 """
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def main() -> int:
     readiness, _ = check("GET", "/health/ready", 200)
     deps = readiness.get("dependencies", {}) if isinstance(readiness, dict) else {}
     expect(readiness.get("status") == "ready", "/health/ready did not report ready")
-    expect(deps.get("supabase") == "connected", "Supabase is not connected")
+    expect(deps.get("firestore") == "connected", "Firestore is not connected")
     expect(deps.get("question_bank") == "available", "Verified question bank is unavailable")
     expect(deps.get("ai_provider_configured") is True, "No AI provider is configured")
 
@@ -87,10 +87,9 @@ def main() -> int:
     expect(any(x.get("id") == "rrb_ntpc" for x in config.get("supported_exams", []) if isinstance(x, dict)),
            "RRB NTPC is missing from supported exams")
     expect(config.get("ai_enabled") is True, "API config reports AI disabled")
-    expect(isinstance(config.get("supabase_url"), str) and config["supabase_url"].startswith("https://"),
-           "Supabase URL is missing from public config")
-    expect(isinstance(config.get("supabase_anon_key"), str) and bool(config["supabase_anon_key"]),
-           "Supabase publishable/anon key is missing from public config")
+    expect(config.get("data_backend") == "firestore", "API is not using the Firestore backend")
+    expect(isinstance(config.get("firebase_project_id"), str) and bool(config["firebase_project_id"]),
+           "Firebase project configuration is missing from public config")
 
     questions, _ = check("GET", "/v1/questions?exam_id=rrb_ntpc&limit=5", 200)
     rows = questions.get("questions") if isinstance(questions, dict) else None
