@@ -2,9 +2,12 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  FlatList,
+  Image,
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -814,6 +817,9 @@ function AppContent() {
           <View style={s.sectionHeader}><Text style={s.section}>Your progress</Text><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Progress")}><Text style={s.seeAll}>View all ›</Text></TouchableOpacity></View>
           <View style={s.grid}><Metric label="ACCURACY" value={todayHome?.metrics.overall_accuracy_pct == null ? overallAccuracy : `${todayHome.metrics.overall_accuracy_pct}%`} color={C.teal}/><Metric label="LAST 5" value={todayHome?.metrics.last_5_accuracy_pct == null ? lastFiveAccuracy : `${todayHome.metrics.last_5_accuracy_pct}%`} color={C.blue}/><Metric label="QUESTIONS" value={todayHome ? String(todayHome.metrics.total_attempts) : "—"} color={C.amber}/></View>
           <Text style={s.section}>Quick actions</Text>
+          <View style={s.sectionHeader}><Text style={s.section}>Explore courses</Text><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Learn")}><Text style={s.seeAll}>See all</Text></TouchableOpacity></View>
+          <HomeCourseRail onPractice={() => setScreen("Practice")} onLearn={() => setScreen("Learn")} />
+          <Text style={s.section}>Quick actions</Text>
           <View style={s.shortcutGrid}><Shortcut title="Practice" detail="Fresh timed set" onPress={startNewTest}/><Shortcut title="Progress" detail="Accuracy and trends" onPress={() => setScreen("Progress")}/><Shortcut title="Revision" detail="Review weak topics" onPress={() => setScreen("Revision")}/><Shortcut title="Learn" detail="Topics and exam paths" onPress={() => setScreen("Learn")}/></View>
         </>}
         </>}
@@ -945,8 +951,21 @@ function percentWidth(value:number): `${number}%` {
   return `${Math.max(0, Math.min(100, value))}%`;
 }
 
+function HomeCourseRail({onPractice,onLearn}:{onPractice:()=>void,onLearn:()=>void}) {
+  const courses = [
+    {title:"RRB NTPC",detail:"Quantitative aptitude",meta:"50 verified questions",image:"https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=640&q=80",available:true,onPress:onPractice},
+    {title:"Daily current affairs",detail:"Build exam awareness",meta:"New every morning",image:"https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=640&q=80",available:false,onPress:onLearn},
+    {title:"Reasoning basics",detail:"Patterns made simple",meta:"Beginner friendly",image:"https://images.unsplash.com/photo-1509228468518-180dd4864904?w=640&q=80",available:false,onPress:onLearn},
+  ];
+  return <FlatList horizontal data={courses} keyExtractor={course=>course.title} showsHorizontalScrollIndicator={false} contentContainerStyle={s.courseRail} accessibilityLabel="Available courses" renderItem={({item:course})=><TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open ${course.title} course`} onPress={course.onPress} activeOpacity={0.88} style={s.courseTile}>
+      <Image source={{uri:course.image}} style={s.courseImage}/><View style={s.courseImageShade}/><View style={s.courseBadge}><Text style={s.courseBadgeText}>{course.available?"AVAILABLE":"COMING SOON"}</Text></View>
+      <View style={s.courseTileBody}><Text style={s.courseTileTitle}>{course.title}</Text><Text style={s.courseTileDetail}>{course.detail}</Text><View style={s.courseTileMeta}><Text style={s.courseTileMetaIcon}>◉</Text><Text style={s.courseTileMetaText}>{course.meta}</Text><Text style={s.courseTileArrow}>›</Text></View></View>
+    </TouchableOpacity>} />;
+}
+
 function Shortcut({title,detail,onPress}:{title:string,detail:string,onPress:()=>void}) {
-  return <TouchableOpacity accessibilityRole="button" onPress={onPress} style={s.shortcut}><Text style={s.shortcutTitle}>{title}</Text><Text style={s.shortcutDetail}>{detail}</Text></TouchableOpacity>;
+  const icon = title === "Practice" ? "▶" : title === "Progress" ? "↗" : title === "Revision" ? "↺" : "▦";
+  return <TouchableOpacity accessibilityRole="button" onPress={onPress} style={s.shortcut}><View style={s.shortcutTop}><View style={s.shortcutIcon}><Text style={s.shortcutGlyph}>{icon}</Text></View><Text style={s.shortcutArrow}>›</Text></View><Text style={s.shortcutTitle}>{title}</Text><Text style={s.shortcutDetail}>{detail}</Text></TouchableOpacity>;
 }
 function ServiceStatus({status}:{status:ApiStatus}) {
   return <View style={s.statusRow}><View style={[s.statusDot,{backgroundColor:status==="online"?C.teal:status==="offline"?C.red:C.amber}]}/><Text style={s.statusText}>{status==="online"?"Learning services connected":status==="offline"?"Service unavailable · retry later":"Connecting to learning services…"}</Text></View>;
@@ -998,7 +1017,7 @@ const s=StyleSheet.create({
   navigation:{flexDirection:"row",flexWrap:"wrap",gap:6,backgroundColor:C.panel,borderRadius:16,borderWidth:1,borderColor:C.border,padding:6,marginBottom:22},navigationItem:{flexGrow:1,paddingVertical:10,paddingHorizontal:9,alignItems:"center",borderRadius:11},navigationActive:{backgroundColor:"#173C3D"},navigationText:{color:C.muted,fontSize:10,fontWeight:"800"},navigationTextActive:{color:C.teal},
   nav:{flexDirection:"row",flexWrap:"wrap",gap:4,backgroundColor:C.panel,borderRadius:16,borderWidth:1,borderColor:C.border,padding:5,marginTop:8,marginBottom:14},navItem:{flexGrow:1,paddingVertical:12,paddingHorizontal:7,alignItems:"center",borderRadius:12},active:{backgroundColor:"#173C3D"},footer:{color:"#61728C",fontSize:10,lineHeight:16,textAlign:"center",marginTop:8},
   historyRow:{paddingVertical:12,borderBottomWidth:1,borderBottomColor:C.border,gap:5},historyResult:{fontSize:9,fontWeight:"900",letterSpacing:1},
-  shortcutGrid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",marginBottom:22},shortcut:{width:"48.2%",minHeight:98,padding:13,borderRadius:15,backgroundColor:C.panel,borderWidth:1,borderColor:C.border,marginBottom:10,justifyContent:"space-between"},shortcutTitle:{color:C.text,fontSize:12,fontWeight:"800"},shortcutDetail:{color:C.muted,fontSize:10,lineHeight:15,marginTop:8},secondaryButton:{borderRadius:12,borderWidth:1,borderColor:C.border,paddingVertical:12,paddingHorizontal:14,alignItems:"center",marginTop:12},secondaryButtonText:{color:C.teal,fontSize:12,fontWeight:"800"},crossLinks:{flexDirection:"row",flexWrap:"wrap",gap:10,marginBottom:18},crossLink:{paddingVertical:9,paddingHorizontal:12,borderRadius:10,backgroundColor:C.panel2},crossLinkText:{color:C.blue,fontSize:11,fontWeight:"800"},serviceHeading:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},serviceBadge:{fontSize:9,fontWeight:"900",letterSpacing:1},endpoint:{color:C.teal,fontSize:12,fontWeight:"800",marginTop:8}
+  shortcutGrid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",marginBottom:22},shortcut:{width:"48.2%",minHeight:116,padding:14,borderRadius:18,backgroundColor:C.panel,borderWidth:1,borderColor:"#D9E1EC",marginBottom:10,justifyContent:"space-between",shadowColor:"#182230",shadowOpacity:.04,shadowRadius:8,shadowOffset:{width:0,height:3},elevation:1},shortcutTop:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},shortcutIcon:{width:32,height:32,borderRadius:11,backgroundColor:"#EEF3FB",alignItems:"center",justifyContent:"center"},shortcutGlyph:{color:C.blue,fontSize:15,fontWeight:"900"},shortcutArrow:{color:C.blue,fontSize:22,fontWeight:"600"},shortcutTitle:{color:C.text,fontSize:12,fontWeight:"900",marginTop:10},shortcutDetail:{color:C.muted,fontSize:10,lineHeight:15,marginTop:5},courseRail:{paddingRight:8,paddingBottom:8,gap:12},courseTile:{width:228,height:216,borderRadius:20,overflow:"hidden",backgroundColor:C.panel,borderWidth:1,borderColor:"#D9E1EC",shadowColor:"#182230",shadowOpacity:.06,shadowRadius:10,shadowOffset:{width:0,height:4},elevation:2,marginBottom:16},courseImage:{height:106,width:"100%",backgroundColor:"#DDE6F2"},courseImageShade:{position:"absolute",top:0,left:0,right:0,height:106,backgroundColor:"rgba(20,32,48,.16)"},courseBadge:{position:"absolute",top:12,left:12,paddingHorizontal:9,paddingVertical:5,borderRadius:8,backgroundColor:"rgba(255,255,255,.9)"},courseBadgeText:{color:C.blue,fontSize:8,fontWeight:"900",letterSpacing:.7},courseTileBody:{padding:13},courseTileTitle:{color:C.text,fontSize:15,fontWeight:"900"},courseTileDetail:{color:C.muted,fontSize:11,marginTop:4},courseTileMeta:{flexDirection:"row",alignItems:"center",marginTop:12},courseTileMetaIcon:{color:C.teal,fontSize:11,marginRight:5},courseTileMetaText:{color:C.muted,fontSize:10,fontWeight:"700",flex:1},courseTileArrow:{color:C.blue,fontSize:21,fontWeight:"600"},secondaryButton:{borderRadius:12,borderWidth:1,borderColor:C.border,paddingVertical:12,paddingHorizontal:14,alignItems:"center",marginTop:12},secondaryButtonText:{color:C.teal,fontSize:12,fontWeight:"800"},crossLinks:{flexDirection:"row",flexWrap:"wrap",gap:10,marginBottom:18},crossLink:{paddingVertical:9,paddingHorizontal:12,borderRadius:10,backgroundColor:C.panel2},crossLinkText:{color:C.blue,fontSize:11,fontWeight:"800"},serviceHeading:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},serviceBadge:{fontSize:9,fontWeight:"900",letterSpacing:1},endpoint:{color:C.teal,fontSize:12,fontWeight:"800",marginTop:8}
 ,
   contentArea:{flex:1},contentScroll:{flex:1},
   bottomBar:{flexDirection:"row",alignItems:"center",justifyContent:"space-around",paddingTop:8,paddingBottom:8,paddingHorizontal:10,backgroundColor:C.panel,borderTopWidth:1,borderTopColor:C.border},tabButton:{flex:1,alignItems:"center",justifyContent:"center",minHeight:54,gap:3},tabIconWrap:{width:40,height:30,borderRadius:12,alignItems:"center",justifyContent:"center"},tabIconActive:{backgroundColor:"#EAF0FF"},tabGlyph:{fontSize:20,color:"#98A2B3",fontWeight:"700"},tabGlyphActive:{color:C.teal},tabLabel:{fontSize:10,color:"#667085",fontWeight:"700"},tabLabelActive:{color:C.teal,fontWeight:"900"},
