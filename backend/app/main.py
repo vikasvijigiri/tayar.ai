@@ -19,6 +19,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Match
 
 from app.account_lifecycle import router as account_lifecycle_router
+from app.ai_cache import validate_generated_result
 from app.circuit_breaker import CircuitBreaker
 from app.firestore_backend import (
     count_published_questions,
@@ -949,7 +950,10 @@ async def get_hint(payload: HintIn, request: Request):
                         continue
                     breaker.record_success(provider)
                     probe_completed = True
-                    result = {"provider": provider, "hint": hint_text}
+                    # Validate before caching or returning provider output. This
+                    # keeps a malformed/provider-leaked grading field out of the
+                    # learner-facing cache boundary.
+                    result = validate_generated_result({"provider": provider, "hint": hint_text})
                     _store_cached_hint(cache_key, result)
                     return result
                 finally:
