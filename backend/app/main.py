@@ -634,7 +634,9 @@ async def onboard_firebase_account(request: Request):
             raise HTTPException(403, "Account access restricted.") from exc
         except Exception as exc:
             raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
-        return JSONResponse({"learner_id": str(learner["id"])}, headers={"Cache-Control": "no-store"})
+        if not isinstance(learner, dict) or learner.get("id") != claims["uid"]:
+            raise HTTPException(502, "Firebase learner identity is invalid.")
+        return JSONResponse({"learner_id": claims["uid"]}, headers={"Cache-Control": "no-store"})
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     if not base_url or not service_key:

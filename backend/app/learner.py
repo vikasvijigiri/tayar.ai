@@ -104,9 +104,11 @@ async def create_session(payload: NewSession, idempotency_key: UUID = Header(ali
             return await create_practice_session(user_id=ctx.user_id, session_id=str(idempotency_key),
                                                  exam_id=payload.exam_id, count=payload.count, mode=payload.mode)
         except LookupError as exc:
-            raise HTTPException(404, str(exc)) from exc
+            raise HTTPException(404, "Session or eligible verified questions not found.") from exc
+        except PermissionError as exc:
+            raise HTTPException(403, "Account access restricted.") from exc
         except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
+            raise HTTPException(422, "Invalid learner request.") from exc
     return await rpc(ctx, "create_practice_session", {
         "p_session_id": str(idempotency_key), "p_exam_id": payload.exam_id,
         "p_count": payload.count, "p_mode": payload.mode,
@@ -132,7 +134,12 @@ async def get_session(session_id: UUID, ctx: Learner = Depends(authenticated_lea
         session = await get_practice_session(user_id=ctx.user_id, session_id=str(session_id))
         if not session:
             raise HTTPException(404, "Session not found.")
-        return session
+        fields = ("id", "exam_id", "mode", "question_ids", "created_at", "expires_at", "completed_at", "unavailable_question_count")
+        from app.firestore_backend import public_session_question
+        return {**{k: session[k] for k in fields if k in session},
+                "questions": [public_session_question(q) for q in session.get("questions", [])],
+                "answers": [{k: a[k] for k in ("id", "question_id", "answer_given", "is_correct", "elapsed_ms") if k in a}
+                            for a in session.get("answers", [])]}
     sessions = await rows(ctx, "practice_sessions", {
         "select": "id,exam_id,mode,created_at,expires_at,completed_at,question_ids",
         "id": f"eq.{session_id}", "user_id": f"eq.{ctx.user_id}", "limit": "1",
@@ -178,9 +185,11 @@ async def submit_answer(session_id: UUID, payload: SessionAnswer,
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
         except ValueError as exc:
-            raise HTTPException(409, str(exc)) from exc
+            raise HTTPException(409, "Session ended or answer already submitted.") from exc
         except PermissionError as exc:
             raise HTTPException(403, "Account access restricted.") from exc
+        except Exception as exc:
+            raise HTTPException(503, "Learner data service is unavailable.") from exc
     return await rpc(ctx, "submit_practice_answer", {
         "p_session_id": str(session_id), "p_question_id": str(payload.question_id),
         "p_key": str(idempotency_key), "p_answer": payload.answer_given, "p_elapsed": payload.elapsed_ms,
@@ -217,7 +226,8 @@ async def export_data(dataset: Literal["attempts", "practice_sessions"] = "attem
         from app.firestore_backend import list_attempts, list_practice_sessions
         data = (await list_attempts(user_id=ctx.user_id, limit=limit, offset=offset)
                 if dataset == "attempts" else await list_practice_sessions(user_id=ctx.user_id, limit=limit, offset=offset))
-        return {"learner_id": ctx.user_id, "dataset": dataset, "records": data,
+        fields = ("id", "question_id", "answer_given", "is_correct", "elapsed_ms", "confidence", "created_at", "session_id") if dataset == "attempts" else ("id", "exam_id", "mode", "question_ids", "created_at", "expires_at", "completed_at")
+        return {"learner_id": ctx.user_id, "dataset": dataset, "records": [{key: row.get(key) for key in fields} for row in data],
                 "next_offset": offset + limit if len(data) == limit else None}
     fields = ("id,question_id,answer_given,is_correct,elapsed_ms,confidence,created_at" if dataset == "attempts"
               else "id,exam_id,mode,question_ids,created_at,expires_at,completed_at")

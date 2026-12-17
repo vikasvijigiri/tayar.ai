@@ -1,6 +1,3 @@
-from contextlib import asynccontextmanager
-
-import httpx
 from fastapi.testclient import TestClient
 
 from app import main
@@ -20,19 +17,11 @@ def test_two_learner_summary_isolation(monkeypatch):
     monkeypatch.setattr(main, "resolve_app_user_id", resolve)
     seen = []
 
-    def handler(request):
-        assert request.url.path == "/rest/v1/attempts"
-        owner = request.url.params["user_id"]
-        seen.append(owner)
-        assert owner in ("eq." + A, "eq." + B)
-        return httpx.Response(200, json=[])
-
-    @asynccontextmanager
-    async def pool(timeout):
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            yield client
-
-    monkeypatch.setattr(main, "pooled_http_client", pool)
+    async def list_attempts(*, user_id, limit):
+        seen.append(user_id)
+        assert user_id in (A, B)
+        return []
+    monkeypatch.setattr(main, "list_attempts", list_attempts)
     with TestClient(main.app) as client:
         for token, other in [("token-a", B), ("token-b", A)]:
             response = client.get("/v1/attempts/summary", params={"user_id": other},
@@ -43,4 +32,4 @@ def test_two_learner_summary_isolation(monkeypatch):
             assert body["overall_accuracy_pct"] is None
             assert body["exam_id"] == "rrb_ntpc"
             assert other not in response.text
-    assert seen == ["eq." + A, "eq." + B]
+    assert seen == [A, B]
