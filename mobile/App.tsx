@@ -62,6 +62,7 @@ import {
   type TopicPerformance,
   type TodayHome,
   type Course,
+  isFirestoreReadiness,
 } from "./src/domain/contracts";
 
 function AppContent() {
@@ -173,6 +174,22 @@ function AppContent() {
 
   }, []);
 
+  const onboardFirebase = useCallback(async (idToken: string) => {
+    const uid = getFirebaseUser()?.uid;
+    const epoch = sessionEpoch.current;
+    if (!uid) throw new Error("No active Firebase user.");
+    const response = await apiFetch(API_BASE_URL + "/v1/auth/onboard", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + idToken, "Content-Type": "application/json" },
+      body: "{}",
+    }, 15000);
+    if (!response.ok) throw new Error("Could not create your learner profile.");
+    const data = await response.json().catch(() => ({}));
+    if (typeof data.learner_id !== "string") throw new Error("Learner profile response was invalid.");
+    if (getFirebaseUser()?.uid !== uid || sessionEpoch.current !== epoch) throw new Error("Sign-in session changed.");
+    firebaseOnboardedUid.current = uid;
+  }, []);
+
   // Firebase persists its native session independently of SecureStore. On
   // relaunch, reconnect it to the stable learner identity before showing data.
   useEffect(() => {
@@ -230,7 +247,7 @@ function AppContent() {
     const existing = getFirebaseUser();
     if (existing) void sync(existing);
     return () => { active = false; unsubscribe(); };
-  }, []);
+  }, [clearLearnerState, onboardFirebase]);
 
   useEffect(() => {
     let active = true;
@@ -255,17 +272,7 @@ function AppContent() {
   }, []);
 
 
-  const onboardFirebase = async (idToken: string) => {
-    const response = await apiFetch(API_BASE_URL + "/v1/auth/onboard", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + idToken, "Content-Type": "application/json" },
-      body: "{}",
-    }, 15000);
-    if (!response.ok) throw new Error("Could not create your learner profile.");
-    const data = await response.json().catch(() => ({}));
-    if (typeof data.learner_id !== "string") throw new Error("Learner profile response was invalid.");
-    firebaseOnboardedUid.current = getFirebaseUser()?.uid ?? null;
-  };
+
 
   const sendOtp = async () => {
     setAuthMessage(""); setAuthError(false);
@@ -787,8 +794,7 @@ function AppContent() {
           healthy = body?.status === "ok" && body?.service === "tayar-ai-api";
           detail = healthy ? "HTTP 200 · liveness payload validated" : "HTTP 200 · unexpected liveness payload";
         } else if (key === "ready") {
-          const databaseReady = dependencies.supabase === "connected" || dependencies.firestore === "connected";
-          healthy = body?.status === "ready" && databaseReady && dependencies.question_bank === "available";
+          healthy = isFirestoreReadiness(body);
           detail = healthy
             ? dependencies.ai_provider_configured === false
               ? "HTTP 200 · database ready; no AI provider configured"

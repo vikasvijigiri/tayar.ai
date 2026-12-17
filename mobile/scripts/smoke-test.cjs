@@ -64,7 +64,7 @@ if (!app.includes("Retry same answer") || !app.includes("submission.idempotencyK
 if (!app.includes("Question API returned an invalid payload") || !app.includes("Answer API returned an invalid grading or persistence confirmation")) throw new Error("Practice flow must validate semantic API payloads");
 if (app.includes('checkService("metrics"') || app.includes('checkService("metrics",')) throw new Error("Mobile diagnostics must not call the private Prometheus metrics endpoint");
 if (!app.includes("Prometheus metrics are restricted to authorized monitoring scrapers")) throw new Error("Service centre must explain that Prometheus metrics are server-only");
-if (!app.includes('body?.dependencies?.firestore === "connected"') || !app.includes('body?.dependencies?.question_bank')) throw new Error("Readiness checker must validate Firestore dependency state");
+if (!app.includes("healthy = isFirestoreReadiness(body)") || !contracts.includes('value.dependencies.firestore === "connected"') || !contracts.includes('value.dependencies.question_bank === "available"')) throw new Error("Readiness checker must validate Firestore dependency state");
 if (!app.includes("Clear account-scoped state before returning to the sign-in screen")) throw new Error("Sign-out must clear account-scoped state");
 console.log("Phone OTP, Google PKCE and minimal login source checks passed");
 
