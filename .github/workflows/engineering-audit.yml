@@ -172,7 +172,14 @@ jobs:
         if: matrix.tool == 'scorecard'
         env:
           GITHUB_AUTH_TOKEN: ${{ github.token }}
-        run: docker run --rm -e GITHUB_AUTH_TOKEN ghcr.io/ossf/scorecard:v5.3.0 --repo=https://github.com/${{ github.repository }} --format=json
+        run: |
+          mkdir -p audit-reports/engineering
+          docker run --rm -e GITHUB_AUTH_TOKEN ghcr.io/ossf/scorecard:v5.3.0 --repo=https://github.com/${{ github.repository }} --format=json --show-details | tee audit-reports/engineering/scorecard.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.tool == 'scorecard' && always()
+        with:
+          name: scorecard-repository-evidence
+          path: audit-reports/engineering/scorecard.json
       - name: OPA release policy tests
         if: matrix.tool == 'opa'
         run: docker run --rm -v "$PWD/audits/engineering:/policy:ro" openpolicyagent/opa:1.10.1 test /policy/policy.rego /policy/policy_test.rego -v

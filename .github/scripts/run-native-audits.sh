@@ -25,3 +25,6 @@ for i in $(seq 1 60); do
   sleep 1
 done
 python3 audits/native/appium-login.py
+cat qa-artifacts/native/appium-summary.json
+# Emit actual trace and screenshot evidence paths without claiming visual approval.
+ls -l qa-artifacts/native/login.png qa-artifacts/native/login.perfetto-trace

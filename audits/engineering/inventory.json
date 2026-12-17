@@ -47,27 +47,27 @@
   {
     "id": 10,
     "tool": "Jest",
-    "status": "configured; execution pending"
+    "status": "verified rendered component tests on c1825bf"
   },
   {
     "id": 11,
     "tool": "React Native Testing Library",
-    "status": "configured; execution pending"
+    "status": "verified rendered component tests on c1825bf"
   },
   {
     "id": 12,
     "tool": "Maestro",
-    "status": "verified prior emulator; authenticated acceptance pending"
+    "status": "verified smoke and auth validation on c1825bf; authenticated navigation not run"
   },
   {
     "id": 13,
     "tool": "Appium",
-    "status": "device prerequisite"
+    "status": "verified native login assertions on c1825bf"
   },
   {
     "id": 14,
     "tool": "Pixelmatch",
-    "status": "verified comparator; native baselines pending"
+    "status": "verified comparator; candidate screenshot captured; approved baseline pending"
   },
   {
     "id": 15,
@@ -82,12 +82,12 @@
   {
     "id": 17,
     "tool": "MobSF",
-    "status": "APK prerequisite"
+    "status": "scanner client configured; actual APK scan pending"
   },
   {
     "id": 18,
     "tool": "OWASP ZAP",
-    "status": "verified scanner; scoped exception pending verification"
+    "status": "verified local passive baseline with documented exception; authenticated scan pending"
   },
   {
     "id": 19,
@@ -122,7 +122,7 @@
   {
     "id": 25,
     "tool": "Perfetto",
-    "status": "device prerequisite"
+    "status": "verified trace collection on c1825bf; performance analysis pending"
   },
   {
     "id": 26,

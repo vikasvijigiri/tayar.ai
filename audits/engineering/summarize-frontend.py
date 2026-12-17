@@ -11,6 +11,9 @@ for name in ("eslint", "dependencies"):
         report = json.loads(path.read_text())
         if name == "eslint":
             summary[name] = {"errors": sum(x["errorCount"] for x in report), "warnings": sum(x["warningCount"] for x in report), "files": len(report)}
+            for item in report:
+                for message in item.get("messages", []):
+                    print(json.dumps({"file": item["filePath"].split("/mobile/")[-1], "line": message.get("line"), "rule": message.get("ruleId"), "severity": message.get("severity"), "message": message.get("message")}))
         else:
             summary[name] = report.get("summary", {})
     except (ValueError, KeyError, TypeError):
