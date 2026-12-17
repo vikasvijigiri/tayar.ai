@@ -37,6 +37,10 @@ jobs:
       - name: Import Linter
         if: always()
         run: PYTHONPATH=backend lint-imports --config audits/engineering/importlinter.ini
+      - name: Current Firebase security contract tests
+        if: always()
+        working-directory: backend
+        run: PYTHONPATH=. pytest tests/test_firebase_current_contracts.py tests/test_audit_security_headers.py -q
       - name: Full backend tests and coverage
         if: always()
         working-directory: backend
@@ -90,6 +94,14 @@ jobs:
         run: |
           node --input-type=module -e 'import {PNG} from "pngjs"; import fs from "node:fs"; const p=new PNG({width:2,height:2}); fs.writeFileSync("/tmp/a.png",PNG.sync.write(p));'
           node compare-images.mjs /tmp/a.png /tmp/a.png /tmp/diff.png
+          node --input-type=module -e 'import {PNG} from "pngjs"; import fs from "node:fs"; const p=new PNG({width:2,height:2}); p.data.fill(255); fs.writeFileSync("/tmp/b.png",PNG.sync.write(p));'
+          # Transparent vs white may composite identically; compare opaque black and white.
+          node --input-type=module -e 'import {PNG} from "pngjs"; import fs from "node:fs"; const p=new PNG({width:2,height:2}); for(let i=3;i<p.data.length;i+=4)p.data[i]=255; fs.writeFileSync("/tmp/a.png",PNG.sync.write(p));'
+          set +e
+          node compare-images.mjs /tmp/a.png /tmp/b.png /tmp/diff.png
+          status=$?
+          set -e
+          test "$status" -eq 1
       - name: Frontend audit summary
         if: always()
         run: python3 audits/engineering/summarize-frontend.py

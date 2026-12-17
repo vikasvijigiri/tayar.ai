@@ -634,7 +634,8 @@ function AppContent() {
           if (requestEpoch === sessionEpoch.current && isAttemptHistory(historyData)) setAttemptHistory(historyData.attempts);
         }
       } catch {
-        // Keep the last known summary if analytics are temporarily unavailable.
+        // Keep saved answer feedback; surface a safe retry hint without exposing errors.
+        if (requestEpoch === sessionEpoch.current) setTodayRetry(v => v + 1);
       }
     } catch (error) {
       if (requestEpoch === sessionEpoch.current && activeQuestionIdRef.current === question.id) {

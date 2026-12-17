@@ -340,6 +340,7 @@ async def observe_requests(request: Request, call_next):
     else:
         # Never let shared caches retain health, metrics or other non-public API responses.
         response.headers["Cache-Control"] = "no-store"
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("X-Frame-Options", "DENY")
@@ -1209,7 +1210,7 @@ async def list_verified_questions(
         raise HTTPException(status_code=503, detail="Verified question service is not configured.")
 
     authorization = request.headers.get("authorization", "").strip()
-    token = ""
+    token = ""  # nosec B105 - empty optional authorization sentinel, not a credential
     if authorization:
         scheme, _, supplied_token = authorization.partition(" ")
         if scheme.lower() != "bearer" or not supplied_token.strip():
