@@ -131,6 +131,45 @@ function AppContent() {
   const activeQuestionIdRef = useRef<string | null>(null);
   activeQuestionIdRef.current = questions[questionIndex]?.id ?? null;
 
+  const observedUid = useRef<string | null>(null);
+  const clearLearnerState = () => {
+    // Clear account-scoped state before returning to the sign-in screen.
+    setQuestions([]);
+    setQuestionIndex(0);
+    setTotalQuestionCount(0);
+    setTestOffset(0);
+    setCurrentTestSize(0);
+    setSelectedAnswer("");
+    setFeedback(null);
+    setHint("");
+    setSummary(null);
+    setTodayHome(null);
+    setResumeSessionId(null);
+    setTodayError("");
+    setScreen("Today");
+    setAttemptHistory([]);
+    setFocusTopic(null);
+    setQuestionStrategy("baseline");
+    setQuestionError("");
+    setServiceChecks({});
+    answerRequestKeys.current.clear();
+    hintCache.current.clear();
+    sessionDeadline.current = null;
+    setRemainingSeconds(480);
+    hintRequestId.current += 1;
+    setAnswerLoading(false);
+    setHintLoading(false);
+    setQuestionLoading(false);
+    setToken(null);
+    setCourseFilter("All");
+    setTodayLoading(false);
+    setHistoryLoading(false);
+    answerBusy.current = false;
+    questionBusy.current = false;
+    activeQuestionIdRef.current = null;
+
+  };
+
   // Firebase persists its native session independently of SecureStore. On
   // relaunch, reconnect it to the stable learner identity before showing data.
   useEffect(() => {
@@ -154,23 +193,34 @@ function AppContent() {
           refreshInFlight.current = null;
           firebaseOnboardedUid.current = null;
           tokenRef.current = null;
-          setToken(null);
+          observedUid.current = null;
+          clearLearnerState();
           setSessionLoading(false);
         }
         return;
       }
       const uid = user.uid;
+      if (observedUid.current !== uid) {
+        observedUid.current = uid;
+        if (tokenRef.current !== null) sessionEpoch.current += 1;
+        refreshInFlight.current = null;
+        firebaseOnboardedUid.current = null;
+        tokenRef.current = null;
+        clearLearnerState();
+        setSessionLoading(true);
+      }
+      const epoch = sessionEpoch.current;
       try {
         const idToken = await user.getIdToken(false);
-        if (!idToken || !active || getFirebaseUser()?.uid !== uid) return;
+        if (!idToken || !active || getFirebaseUser()?.uid !== uid || epoch !== sessionEpoch.current) return;
         if (firebaseOnboardedUid.current !== uid) await onboardFirebase(idToken);
         // Do not let a slow onboarding request for an old account install its
         // token after the user has switched accounts.
-        if (active && getFirebaseUser()?.uid === uid) {
+        if (active && getFirebaseUser()?.uid === uid && epoch === sessionEpoch.current) {
           tokenRef.current = idToken; setToken(idToken); setSessionLoading(false);
         }
       } catch {
-        if (active && getFirebaseUser()?.uid === uid) { setToken(null); setSessionLoading(false); setAuthError(true); setAuthMessage("Sign-in could not be connected to your learner profile."); }
+        if (active && getFirebaseUser()?.uid === uid && epoch === sessionEpoch.current) { setToken(null); setSessionLoading(false); setAuthError(true); setAuthMessage("Sign-in could not be connected to your learner profile."); }
       }
     };
     const unsubscribe = subscribeToFirebaseUser(user => { void sync(user); });
@@ -286,34 +336,7 @@ function AppContent() {
       sessionVault.current.clear(),
       SecureStore.deleteItemAsync("tayar_oauth_verifier"),
     ]);
-    // Clear account-scoped state before returning to the sign-in screen.
-    setQuestions([]);
-    setQuestionIndex(0);
-    setTotalQuestionCount(0);
-    setTestOffset(0);
-    setCurrentTestSize(0);
-    setSelectedAnswer("");
-    setFeedback(null);
-    setHint("");
-    setSummary(null);
-    setTodayHome(null);
-    setResumeSessionId(null);
-    setTodayError("");
-    setScreen("Today");
-    setAttemptHistory([]);
-    setFocusTopic(null);
-    setQuestionStrategy("baseline");
-    setQuestionError("");
-    setServiceChecks({});
-    answerRequestKeys.current.clear();
-    hintCache.current.clear();
-    sessionDeadline.current = null;
-    setRemainingSeconds(480);
-    hintRequestId.current += 1;
-    setAnswerLoading(false);
-    setHintLoading(false);
-    setQuestionLoading(false);
-    setToken(null);
+    clearLearnerState();
     const cleanup = await cleanupPending;
     if (epoch !== sessionEpoch.current) return;
     setAuthError(cleanup.some((result) => result.status === "rejected"));
@@ -587,8 +610,8 @@ function AppContent() {
         throw new Error(isRecord(data) && typeof data.detail === "string" ? data.detail : "Unable to submit this answer.");
       }
       if (!isAnswerFeedback(data)) throw new Error("Answer API returned an invalid grading or persistence confirmation.");
-      answerRequestKeys.current.delete(question.id);
       if (requestEpoch !== sessionEpoch.current || activeQuestionIdRef.current !== question.id) return;
+      answerRequestKeys.current.delete(question.id);
       setFeedback(data);
       setTodayRetry(v => v + 1);
       try {
@@ -618,8 +641,7 @@ function AppContent() {
         setQuestionError(error instanceof Error ? error.message : "Unable to submit this answer.");
       }
     } finally {
-      answerBusy.current = false;
-      if (requestEpoch === sessionEpoch.current) setAnswerLoading(false);
+      if (requestEpoch === sessionEpoch.current) { answerBusy.current = false; setAnswerLoading(false); }
     }
   };
 
@@ -699,8 +721,7 @@ function AppContent() {
     } catch (error) {
       if (requestEpoch === sessionEpoch.current) setQuestionError(error instanceof Error ? error.message : "Unable to load more questions.");
     } finally {
-      questionBusy.current = false;
-      if (requestEpoch === sessionEpoch.current) setQuestionLoading(false);
+      if (requestEpoch === sessionEpoch.current) { questionBusy.current = false; setQuestionLoading(false); }
     }
   };
 
@@ -735,7 +756,7 @@ function AppContent() {
       setSelectedAnswer(""); setFeedback(null); setHint(""); sessionDeadline.current = Date.now() + 480000;
       setRemainingSeconds(480); questionStartedAt.current = Date.now();
     } catch (error) { if (requestEpoch === sessionEpoch.current) setQuestionError(error instanceof Error ? error.message : "Unable to start a new test."); }
-    finally { questionBusy.current = false; if (requestEpoch === sessionEpoch.current) setQuestionLoading(false); }
+    finally { if (requestEpoch === sessionEpoch.current) { questionBusy.current = false; setQuestionLoading(false); } }
   };
 
   const checkService = async (key: string, path: string) => {
@@ -816,7 +837,7 @@ function AppContent() {
     <SafeAreaView style={s.safe}>
       <StatusBar barStyle="dark-content" backgroundColor={C.bg}/>
       <View style={{flex:1}}>
-      <ScreenContainer style={s.contentScroll} contentContainerStyle={[s.page,{paddingHorizontal:pageGutter,paddingTop:pageTopInset,width:"100%",maxWidth:contentMaxWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
+      <ScreenContainer key={screen} style={s.contentScroll} contentContainerStyle={[s.page,{paddingHorizontal:pageGutter,paddingTop:pageTopInset,width:"100%",maxWidth:contentMaxWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
         <View style={s.top} accessibilityRole="header">
           <View style={s.brandCopy}>
             <Text style={s.brand}>TAYAR<Text style={{color:C.teal}}>.AI</Text></Text>
