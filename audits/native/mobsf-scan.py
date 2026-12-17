@@ -30,4 +30,4 @@ if not report or report.get("error") or not report.get("appsec"):
     raise SystemExit("Missing MobSF report")
 args.output.parent.mkdir(parents=True, exist_ok=True)
 args.output.write_text(json.dumps(report["appsec"], indent=2))
-print(json.dumps({"status": "report_received", "appsec": report["appsec"]}))
+print(json.dumps({"status": "report_received", "security_score": report["appsec"].get("security_score"), "package": report.get("package_name")}))

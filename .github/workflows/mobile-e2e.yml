@@ -184,3 +184,27 @@ jobs:
           path: qa-artifacts/
           if-no-files-found: warn
           retention-days: 14
+
+  apk-static-security:
+    name: MobSF local APK static analysis
+    needs: android-emulator
+    if: needs.android-emulator.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tayar-android-release-apk
+          path: scan-input
+      - name: Scan APK using ephemeral local MobSF
+        shell: bash
+        run: bash audits/native/run-mobsf-local.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: mobsf-sanitized-scan-evidence
+          path: qa-artifacts/mobsf-summary.json
+          if-no-files-found: error
