@@ -20,6 +20,7 @@ export function SavedPractice({ baseUrl, fetcher, initialSessionId }: { baseUrl:
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [message, setMessage] = useState("");
+  const [selected, setSelected] = useState("");
   const [now, setNow] = useState(Date.now());
   const active = useRef(true);
   const pendingCreate = useRef<{ id: string; mode: string } | null>(null);
@@ -45,7 +46,7 @@ export function SavedPractice({ baseUrl, fetcher, initialSessionId }: { baseUrl:
       if (body.answers.some((a: { question_id: string }) => a.question_id === pendingAnswer.current?.question_id)) {
         pendingAnswer.current = null;
       }
-      setSession(body); started.current = Date.now();
+      setSession(body); setSelected(""); started.current = Date.now();
     }
   };
   const perform = async (work: () => Promise<void>) => {
@@ -140,7 +141,8 @@ export function SavedPractice({ baseUrl, fetcher, initialSessionId }: { baseUrl:
       {question && !session.completed_at && (seconds > 0 || pendingAnswer.current) ? <>
         <Text style={textStyle}>{question.question_text}</Text>
         {question.options.map((option, i) => <ActionButton key={i} label={option}
-          onPress={() => answer("ABCD"[i])} disabled={busy} variant="secondary" />)}
+          onPress={() => setSelected("ABCD"[i])} disabled={busy || !!pendingAnswer.current} variant={selected === "ABCD"[i] ? "primary" : "secondary"} />)}
+        <ActionButton label={pendingAnswer.current ? "Retry same answer" : "Submit selected answer"} onPress={() => answer(pendingAnswer.current?.answer_given || selected)} disabled={!selected && !pendingAnswer.current} loading={busy} />
       </> : <Text style={textStyle}>Session finished. {session.answers.filter(a => a.is_correct).length} correct answers.</Text>}
       <ActionButton label="Refresh saved results" onPress={() => perform(() => load(session.id))} disabled={busy} variant="secondary" />
     </View>}

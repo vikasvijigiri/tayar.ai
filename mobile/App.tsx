@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   KeyboardAvoidingView,
   Platform,
@@ -24,10 +23,10 @@ import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS } from "./src/api/client";
 import { C, layout } from "./src/theme/tokens";
 import { s } from "./src/theme/appStyles";
 import { TodayScreen } from "./src/features/home/TodayScreen";
-import { Metric } from "./src/components/Metric";
 import { LearnScreen } from "./src/features/learn/LearnScreen";
 import { RevisionScreen } from "./src/features/revision/RevisionScreen";
-import { optionAnswerKey } from "./src/domain/learnerInteractions";
+import { PracticeScreen } from "./src/features/practice/PracticeScreen";
+import { ProgressScreen } from "./src/features/progress/ProgressScreen";
 import { PageHeader } from "./src/components/PageHeader";
 import { SurfaceCard } from "./src/components/SurfaceCard";
 import { ActionButton } from "./src/components/ActionButton";
@@ -108,6 +107,8 @@ function AppContent() {
   const [questionError, setQuestionError] = useState("");
   const [selectedAnswer, setSelectedAnswer] = useState("");
   const [answerLoading, setAnswerLoading] = useState(false);
+  const answerBusy = useRef(false);
+  const questionBusy = useRef(false);
   const [feedback, setFeedback] = useState<AnswerFeedback | null>(null);
   const [hint, setHint] = useState("");
   const [hintLoading, setHintLoading] = useState(false);
@@ -540,12 +541,13 @@ function AppContent() {
 
   const submitAnswer = async () => {
     const question = questions[questionIndex];
-    if (!question || !selectedAnswer || !token || feedback) return;
+    if (!question || !selectedAnswer || !token || feedback || answerBusy.current || questionBusy.current) return;
     if (remainingSeconds <= 0 && !answerRequestKeys.current.has(question.id)) {
       setQuestionError("This 8-minute practice set has ended. Restart the set to continue.");
       return;
     }
     const requestEpoch = sessionEpoch.current;
+    answerBusy.current = true;
     setAnswerLoading(true);
     setQuestionError("");
     try {
@@ -616,6 +618,7 @@ function AppContent() {
         setQuestionError(error instanceof Error ? error.message : "Unable to submit this answer.");
       }
     } finally {
+      answerBusy.current = false;
       if (requestEpoch === sessionEpoch.current) setAnswerLoading(false);
     }
   };
@@ -659,7 +662,7 @@ function AppContent() {
   };
 
   const loadMoreQuestions = async () => {
-    if (questionLoading) return;
+    if (questionLoading || questionBusy.current || answerBusy.current) return;
     if (remainingSeconds <= 0) {
       setQuestionError("This 8-minute practice set has ended. Restart the set to continue.");
       return;
@@ -669,6 +672,7 @@ function AppContent() {
       return;
     }
     const requestEpoch = sessionEpoch.current;
+    questionBusy.current = true;
     setQuestionLoading(true);
     setQuestionError("");
     try {
@@ -695,12 +699,13 @@ function AppContent() {
     } catch (error) {
       if (requestEpoch === sessionEpoch.current) setQuestionError(error instanceof Error ? error.message : "Unable to load more questions.");
     } finally {
+      questionBusy.current = false;
       if (requestEpoch === sessionEpoch.current) setQuestionLoading(false);
     }
   };
 
   const startNewTest = async () => {
-    if (!token || questionLoading || answerLoading) return;
+    if (!token || questionLoading || answerLoading || questionBusy.current || answerBusy.current) return;
     const unresolvedQuestionIndex = questions.findIndex((item) => answerRequestKeys.current.has(item.id));
     if (unresolvedQuestionIndex >= 0) {
       const unresolvedQuestion = questions[unresolvedQuestionIndex];
@@ -712,6 +717,7 @@ function AppContent() {
       return;
     }
     const requestEpoch = sessionEpoch.current;
+    questionBusy.current = true;
     setScreen("Practice"); setQuestionLoading(true); setQuestionError("");
     try {
       const nextOffset = totalQuestionCount > 0 ? (testOffset + currentTestSize) % totalQuestionCount : 0;
@@ -729,7 +735,7 @@ function AppContent() {
       setSelectedAnswer(""); setFeedback(null); setHint(""); sessionDeadline.current = Date.now() + 480000;
       setRemainingSeconds(480); questionStartedAt.current = Date.now();
     } catch (error) { if (requestEpoch === sessionEpoch.current) setQuestionError(error instanceof Error ? error.message : "Unable to start a new test."); }
-    finally { if (requestEpoch === sessionEpoch.current) setQuestionLoading(false); }
+    finally { questionBusy.current = false; if (requestEpoch === sessionEpoch.current) setQuestionLoading(false); }
   };
 
   const checkService = async (key: string, path: string) => {
@@ -822,66 +828,8 @@ function AppContent() {
         
         {screen === "Today" && <TodayScreen compactWidth={compactWidth} todayHome={todayHome} todayLoading={todayLoading} todayError={todayError} hasQuestions={questions.length>0} courses={courses} overallAccuracy={overallAccuracy} lastFiveAccuracy={lastFiveAccuracy} primaryLabel={learnerServicesEnabled && todayHome?.primary_action.session_id ? "Resume saved practice" : "Open practice"} onPractice={() => { setResumeSessionId(learnerServicesEnabled ? todayHome?.primary_action.session_id ?? null : null); setScreen("Practice"); }} onRetry={() => setTodayRetry(v => v + 1)} onProgress={() => setScreen("Progress")} onRevision={() => setScreen("Revision")} onLearn={() => setScreen("Learn")} onCourse={course => { if (course.id === "rrb_ntpc" && course.status === "published") setScreen("Practice"); else { setCourseFilter(course.id.startsWith("ssc_") ? "SSC" : "All"); setScreen("Learn"); } }} />}
         {screen === "Learn" && <LearnScreen courses={courses} courseFilter={courseFilter} onFilter={setCourseFilter} onPractice={() => setScreen("Practice")} compactWidth={compactWidth} />}
-        {screen === "Practice" && <>
-          {learnerServicesEnabled && <SavedPractice key={sessionEpoch.current} baseUrl={API_BASE_URL} fetcher={authenticatedFetch} initialSessionId={resumeSessionId} />}
-        <PageHeader eyebrow="RRB NTPC · QUANTITATIVE APTITUDE" title="Practice with purpose." description="Timed sets · verified questions · worked solutions" compact={compactWidth} />
-        <SurfaceCard>
-          <Text style={s.tag}>SOURCE-VERIFIED CONTENT</Text>
-          <Text style={s.small}>{questionStrategy === "weak_topic_focus" && focusTopic ? `Adaptive focus · ${focusTopic.topic} · ${focusTopic.accuracy_pct}% recent accuracy` : questionStrategy === "mixed_baseline" && focusTopic ? `Mixed set · ${focusTopic.topic} needs attention; the verified bank is still too small for a full focused set.` : "Mixed verified practice · question focus adapts as your attempt history grows."}</Text>
-          {questions.length > 0 && <>
-            <View style={s.timerRow}>
-              <View><Text style={s.timerCaption}>8-MINUTE PRACTICE SET</Text><Text style={[s.timerValue,remainingSeconds<=60&&{color:C.red}]}>{timerLabel}</Text></View>
-              <TouchableOpacity accessibilityRole="button" disabled={answerLoading||questionLoading} onPress={() => Alert.alert("Start a new set?", "Your saved answers will remain in your history. The current set will be replaced.", [{text:"Cancel",style:"cancel"},{text:"Start new set",onPress:()=>{void startNewTest();}}])} style={s.timerReset}><Text style={s.hintButtonText}>Restart set</Text></TouchableOpacity>
-            </View>
-            {remainingSeconds===0&&<Text style={[s.authMessage,{color:C.red}]}>Time is up. Restart the set to continue practicing.</Text>}
-          </>}
-          {questionLoading && questions.length === 0 ? <ActivityIndicator color={C.teal} style={{marginTop:18}}/> :
-            questionError && questions.length === 0 ? <Text style={[s.body,{marginTop:12}]}>{questionError}</Text> :
-            questions.length === 0 ? <Text style={[s.body,{marginTop:12}]}>No verified active questions are published yet. This workspace will only show questions verified against the uploaded railway PDFs.</Text> :
-            <>
-              <Text style={s.small}>QUESTION {questionIndex + 1} OF {questions.length}</Text>
-              <Text style={s.cardTitle}>{questions[questionIndex].question_text}</Text>
-              {!feedback && <TouchableOpacity accessibilityRole="button" onPress={requestHint} disabled={hintLoading||!!hint} style={s.hintButton}>{hintLoading?<ActivityIndicator color={C.teal}/>:<Text style={s.hintButtonText}>{hint?"Hint used":"Need a hint?"}</Text>}</TouchableOpacity>}
-              {hint!==""&&<View style={s.hintPanel}><Text style={s.tag}>HINT</Text><Text style={s.body}>{hint}</Text></View>}
-              {(questions[questionIndex].options || []).map((option, idx) => {
-                const raw = typeof option === "string" ? option : (option.text || option.value || option.label || option.key || "");
-                const key = optionAnswerKey(idx);
-                return <TouchableOpacity accessibilityRole="button" key={idx} accessibilityState={{selected:selectedAnswer===key,disabled:!!feedback || answerLoading || answerRequestKeys.current.has(questions[questionIndex].id)}} disabled={!!feedback || answerLoading || answerRequestKeys.current.has(questions[questionIndex].id)} onPress={() => setSelectedAnswer(key)} style={[s.option,selectedAnswer===key&&s.optionSelected]}>
-                  <Text style={[s.optionText,selectedAnswer===key&&s.optionTextSelected]}>{raw}</Text>
-                </TouchableOpacity>;
-              })}
-              {feedback && <View style={[s.feedback,{borderColor:feedback.is_correct?C.teal:C.red}]}>
-                <Text style={[s.feedbackTitle,{color:feedback.is_correct?C.teal:C.red}]}>{feedback.is_correct?"Correct answer":"Not quite — review the method"}</Text>
-                <Text style={s.body}>Answer: {feedback.answer_key}</Text>
-                {feedback.solution_steps?.map((step,i)=><Text key={i} style={s.body}>{i+1}. {step}</Text>)}
-                <Text style={s.small}>Source: {feedback.source_document}{feedback.source_page?" · page "+feedback.source_page:""}</Text>
-              </View>}
-              {questionError!==""&&<Text style={[s.authMessage,{color:C.red}]}>{questionError}</Text>}
-              {!feedback ? <TouchableOpacity accessibilityRole="button" disabled={!selectedAnswer||answerLoading||(remainingSeconds===0&&!answerRequestKeys.current.has(questions[questionIndex].id))} onPress={submitAnswer} style={[s.primaryButton,(!selectedAnswer||answerLoading)&&s.dimmed]}>{answerLoading?<ActivityIndicator color={C.bg}/>:<Text style={s.primaryButtonText}>{answerRequestKeys.current.has(questions[questionIndex].id) ? "Retry same answer" : "Submit answer"}</Text>}</TouchableOpacity> :
-                <TouchableOpacity accessibilityRole="button" onPress={questionIndex+1<questions.length?()=>setQuestionIndex(i=>i+1):loadMoreQuestions} disabled={questionLoading} style={s.primaryButton}>{questionLoading?<ActivityIndicator color={C.bg}/>:<Text style={s.primaryButtonText}>{questionIndex+1<questions.length?"Next question":"Load more questions"}</Text>}</TouchableOpacity>}
-            </>
-          }
-          {questionError!==""&&questions.length===0&&<Text style={[s.authMessage,{color:C.red}]}>{questionError}</Text>}
-          <ActionButton label="Start a new test / restart set ↻" disabled={answerLoading||questionLoading} onPress={() => Alert.alert("Start a new set?", "Your saved answers will remain in your history.", [{text:"Cancel",style:"cancel"},{text:"Start new set",onPress:()=>{void startNewTest();}}])} variant="secondary" />
-          <View style={s.crossLinks}><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Progress")} style={s.crossLink}><Text style={s.crossLinkText}>View analytics →</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Revision")} style={s.crossLink}><Text style={s.crossLinkText}>Revision plan →</Text></TouchableOpacity></View>
-        </SurfaceCard>
-        </>}
-        {screen === "Progress" && <>
-          <PageHeader eyebrow="YOUR GROWTH" title={"Look how far\nyou can go."} description="Real progress from your saved practice. Every attempt counts." compact={compactWidth} /><View style={s.progressWelcome}><Text style={s.progressWelcomeTitle}>{summary && summary.total_attempts > 0 ? "You are building consistency." : "Your progress story starts with one answer."}</Text><Text style={s.progressWelcomeText}>{summary && summary.total_attempts > 0 ? `${summary.total_attempts} answers recorded so far. Keep learning from every attempt.` : "Complete a short practice set to unlock your personal performance insights."}</Text></View>
-          <View style={s.grid}><Metric label="OVERALL ACCURACY" value={overallAccuracy} color={C.teal}/><Metric label="LAST 5 ATTEMPTS" value={lastFiveAccuracy} color={C.blue}/><Metric label="QUESTIONS ANSWERED" value={summary?String(summary.total_attempts):"0"} color={C.teal}/><Metric label="AVG. RESPONSE TIME" value={summary?.average_time_seconds==null?"—":String(summary.average_time_seconds)+"s"} color={C.blue}/><Metric label="REPEAT ACCURACY" value={summary?.repeat_accuracy_pct==null?"—":String(summary.repeat_accuracy_pct)+"%"} color={C.amber}/></View><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Revision")} activeOpacity={0.82} style={s.revisionBanner}><View style={s.revisionIcon}><Text style={s.revisionGlyph}>↻</Text></View><View style={{flex:1}}><Text style={s.revisionTitle}>Your revision plan</Text><Text style={s.revisionText}>{summary?.weakest_topic ? `Focus on ${summary.weakest_topic.topic} next.` : "Your weak topics will appear here as you practise."}</Text></View><Text style={s.revisionArrow}>›</Text></TouchableOpacity>
-          <SurfaceCard><Text style={s.cardTitle}>Topic performance</Text>{summary?.topic_performance?.length?summary.topic_performance.map(topic=><View key={topic.slug} style={s.topicRow}><View style={s.topicHeader}><Text style={s.topicName}>{topic.topic}</Text><Text style={s.topicAccuracy}>{topic.accuracy_pct}%</Text></View><View style={s.topicTrack}><View style={[s.topicFill,{width:percentWidth(topic.accuracy_pct)}]}/></View><Text style={s.small}>{topic.attempts} attempts · {topic.average_time_seconds}s average response time</Text></View>):<Text style={s.body}>Topic analytics appear after verified answers have been submitted and saved.</Text>}<Text style={[s.small,{marginTop:12}]}>Repeat accuracy is a simple signal from repeated questions, not a formal memory-retention score.</Text></SurfaceCard>
-          <SurfaceCard>
-            <View style={s.serviceHeading}><Text style={s.cardTitle}>Recent answer history</Text></View>
-            {historyLoading ? <ActivityIndicator color={C.teal} style={{marginTop:12}}/> : attemptHistory.length ? attemptHistory.slice(0,10).map((attempt,index)=><View key={attempt.question_id + "-" + index} style={s.historyRow}>
-              <View style={s.serviceHeading}><Text style={[s.historyResult,{color:attempt.is_correct?C.teal:C.red}]}>{attempt.is_correct?"CORRECT":"REVIEW"}</Text><Text style={s.small}>{attempt.elapsed_ms==null?"—":(attempt.elapsed_ms/1000).toFixed(1)+"s"}</Text></View>
-              <Text style={s.cardTitle}>{attempt.topic}</Text>
-              <Text style={s.body}>{attempt.question_text}</Text>
-              <Text style={s.small}>Your answer: {attempt.answer_given || "—"} · Source: {attempt.source_document || "verified source"}{attempt.source_page ? " · page " + attempt.source_page : ""}</Text>
-            </View>) : <Text style={s.body}>Your answer history will appear here after the first saved response. If it stays empty, check service readiness and sign-in status.</Text>}
-            <ActionButton label="Practice again →" onPress={() => setScreen("Practice")} variant="secondary" />
-          </SurfaceCard>
-          <View style={s.crossLinks}><TouchableOpacity accessibilityRole="button" onPress={startNewTest} style={s.crossLink}><Text style={s.crossLinkText}>Practice another set →</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Revision")} style={s.crossLink}><Text style={s.crossLinkText}>Review weak topics →</Text></TouchableOpacity></View>
-        </>}
+        {screen === "Practice" && <PracticeScreen savedPractice={learnerServicesEnabled ? <SavedPractice key={sessionEpoch.current} baseUrl={API_BASE_URL} fetcher={authenticatedFetch} initialSessionId={resumeSessionId} /> : null} compactWidth={compactWidth} questions={questions} questionIndex={questionIndex} questionStrategy={questionStrategy} focusTopic={focusTopic} remainingSeconds={remainingSeconds} timerLabel={timerLabel} questionLoading={questionLoading} questionError={questionError} selectedAnswer={selectedAnswer} answerLoading={answerLoading} feedback={feedback} hint={hint} hintLoading={hintLoading} pendingAnswer={answerRequestKeys.current.has(questions[questionIndex]?.id ?? "")} onRestart={startNewTest} onHint={requestHint} onSelect={setSelectedAnswer} onSubmit={submitAnswer} onNext={() => setQuestionIndex(i=>Math.min(i+1,questions.length-1))} onLoadMore={loadMoreQuestions} onProgress={() => setScreen("Progress")} onRevision={() => setScreen("Revision")} />}
+        {screen === "Progress" && <ProgressScreen compactWidth={compactWidth} summary={summary} overallAccuracy={overallAccuracy} lastFiveAccuracy={lastFiveAccuracy} historyLoading={historyLoading} attemptHistory={attemptHistory} onPractice={() => setScreen("Practice")} onRevision={() => setScreen("Revision")} />}
         {screen === "Revision" && <RevisionScreen summary={summary} learnerServicesEnabled={learnerServicesEnabled} compactWidth={compactWidth} onPractice={() => setScreen("Practice")} onProgress={() => setScreen("Progress")} />}
         {screen === "Services" && <>
           <PageHeader eyebrow="PROFILE & SUPPORT" title="Your space." description="Manage your learning experience and get help when needed." compact={compactWidth} /><SurfaceCard><Text style={s.cardTitle}>Tayar.ai learner account</Text><Text style={s.body}>Your practice history and progress are linked to your secure sign-in. Your answers remain private to your account.</Text><ActionButton label="Sign out securely" onPress={signOut} variant="danger" /></SurfaceCard>
@@ -912,10 +860,6 @@ function AppContent() {
 
 export default function App() {
   return <SafeAreaProvider><AppContent /></SafeAreaProvider>;
-}
-
-function percentWidth(value:number): `${number}%` {
-  return `${Math.max(0, Math.min(100, value))}%`;
 }
 
 function ServiceStatus({status}:{status:ApiStatus}) {

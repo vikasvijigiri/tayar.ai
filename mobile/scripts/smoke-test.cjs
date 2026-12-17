@@ -3,7 +3,7 @@ const fs = require('fs');
 // Windows (CRLF) and CI/Linux (LF).
 const readText = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 const root = readText('App.tsx');
-const app = root + '\n' + readText('src/features/learn/LearnScreen.tsx') + '\n' + readText('src/features/revision/RevisionScreen.tsx') + '\n' + readText('src/features/home/TodayScreen.tsx') + '\n' + readText('src/components/Metric.tsx');
+const app = root + '\n' + readText('src/features/learn/LearnScreen.tsx') + '\n' + readText('src/features/revision/RevisionScreen.tsx') + '\n' + readText('src/features/home/TodayScreen.tsx') + '\n' + readText('src/components/Metric.tsx') + '\n' + readText('src/features/practice/PracticeScreen.tsx') + '\n' + readText('src/features/progress/ProgressScreen.tsx');
 const contracts = readText('src/domain/contracts.ts');
 const apiClient = readText('src/api/client.ts');
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
@@ -57,7 +57,7 @@ if (!app.includes("getFirebaseSessionToken(true)")) throw new Error("Firebase se
 if (app.includes("you@example.com") || app.includes("EMAIL") || app.includes("PASSWORD")) throw new Error("Email/password login must not be shown");
 if (!app.includes("tayar_oauth_verifier")) throw new Error("OAuth verifier must be stored securely");
 if (!app.includes("Persist the entire logical request locally") || !app.includes("submission.elapsed_ms") || !app.includes("submission.answer_given")) throw new Error("Retries must preserve the exact original answer payload");
-if (!app.includes('answerRequestKeys.current.has(questions[questionIndex].id) ? "Retry same answer" : "Submit answer"')) throw new Error("Ambiguous answer submissions must offer safe same-answer retries");
+if (!app.includes('pendingAnswer ? "Retry same answer" : "Submit answer"')) throw new Error("Ambiguous answer submissions must offer safe same-answer retries");
 if (!contracts.includes("export function isQuestion") || !contracts.includes("export function isAttemptSummary") || !contracts.includes("export function isAttemptHistory")) throw new Error("Shared runtime API contract validators are missing");
 if (!contracts.includes("export function isQuestionPage") || !contracts.includes('value.exam_id === "rrb_ntpc"')) throw new Error("Question and analytics payloads must be validated against the selected exam");
 if (!app.includes("Retry same answer") || !app.includes("submission.idempotencyKey")) throw new Error("Answer retries must reuse a frozen idempotent submission");

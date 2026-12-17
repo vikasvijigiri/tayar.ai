@@ -216,7 +216,7 @@ async def export_data(dataset: Literal["attempts", "practice_sessions"] = "attem
     if ctx.firestore:
         from app.firestore_backend import list_attempts, list_practice_sessions
         data = (await list_attempts(user_id=ctx.user_id, limit=limit, offset=offset)
-                if dataset == "attempts" else await list_practice_sessions(user_id=ctx.user_id, limit=limit))
+                if dataset == "attempts" else await list_practice_sessions(user_id=ctx.user_id, limit=limit, offset=offset))
         return {"learner_id": ctx.user_id, "dataset": dataset, "records": data,
                 "next_offset": offset + limit if len(data) == limit else None}
     fields = ("id,question_id,answer_given,is_correct,elapsed_ms,confidence,created_at" if dataset == "attempts"

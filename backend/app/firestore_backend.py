@@ -365,11 +365,11 @@ async def create_practice_session(*, user_id: str, session_id: str, exam_id: str
     return await asyncio.to_thread(operation)
 
 
-async def list_practice_sessions(*, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
+async def list_practice_sessions(*, user_id: str, limit: int = 20, offset: int = 0) -> list[dict[str, Any]]:
     client = get_firestore_client()
     def operation():
         docs = list(client.collection("users").document(user_id).collection("practice_sessions")
-                   .order_by("created_at", direction=firestore.Query.DESCENDING).limit(limit).stream())
+                   .order_by("created_at", direction=firestore.Query.DESCENDING).offset(offset).limit(limit).stream())
         return [{"id": d.id, **(d.to_dict() or {})} for d in docs]
     return await asyncio.to_thread(operation)
 
