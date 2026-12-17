@@ -14,6 +14,12 @@ on:
       - ".github/workflows/mobile-e2e.yml"
       - ".github/workflows/mobile-cd.yml"
       - ".github/scripts/run-mobile-e2e.sh"
+  push:
+    branches: ["audit/engineering-frameworks"]
+    paths:
+      - ".github/workflows/mobile-e2e.yml"
+      - ".github/scripts/run-native-audits.sh"
+      - "audits/native/**"
   workflow_dispatch:
 
 permissions:
@@ -118,12 +124,18 @@ jobs:
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
           "$HOME/.maestro/bin/maestro" --version
 
+      - name: Install isolated Appium Android driver
+        run: |
+          npm install --prefix /tmp/tayar-appium --no-audit --no-fund appium@2.19.0
+          export APPIUM_HOME="$RUNNER_TEMP/tayar-appium-home"
+          /tmp/tayar-appium/node_modules/.bin/appium driver install uiautomator2@4.2.9
+          echo "APPIUM_HOME=$APPIUM_HOME" >> "$GITHUB_ENV"
       - name: Run Maestro flows on hosted Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           # Candidate PR runs must not sign in against the existing production app.
-          TEST_PHONE: ${{ github.event_name != 'pull_request' && secrets.TEST_PHONE || '' }}
-          TEST_OTP: ${{ github.event_name != 'pull_request' && secrets.TEST_OTP || '' }}
+          TEST_PHONE: ${{ github.event_name == 'workflow_dispatch' && secrets.TEST_PHONE || '' }}
+          TEST_OTP: ${{ github.event_name == 'workflow_dispatch' && secrets.TEST_OTP || '' }}
         with:
           api-level: 35
           # These smoke flows do not use Play Services; the lean AOSP image avoids GMS startup contention.
@@ -137,7 +149,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -accel on -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 2 -partition-size 2048
           # Keep the action's script input to one command. The checked-in bash file
           # preserves multiline control flow and makes this test harness independently lintable.
-          script: bash .github/scripts/run-mobile-e2e.sh
+          script: bash .github/scripts/run-native-audits.sh
 
       - name: Record candidate provenance
         if: always()
