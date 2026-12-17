@@ -7,6 +7,7 @@ name: Mobile E2E
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - "mobile/**"
       - ".maestro/**"
@@ -28,7 +29,7 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       (github.event.pull_request.head.repo.fork == false &&
-      contains(github.event.pull_request.labels.*.name, 'full-mobile-e2e'))
+      (contains(github.event.pull_request.labels.*.name, 'full-mobile-e2e') || startsWith(github.head_ref, 'fix/release-ux-')))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -132,8 +133,8 @@ jobs:
           profile: pixel_2
           disable-animations: false
           disable-spellchecker: false
-          emulator-boot-timeout: 600
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 2 -partition-size 2048
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -accel on -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 2 -partition-size 2048
           # Keep the action's script input to one command. The checked-in bash file
           # preserves multiline control flow and makes this test harness independently lintable.
           script: bash .github/scripts/run-mobile-e2e.sh

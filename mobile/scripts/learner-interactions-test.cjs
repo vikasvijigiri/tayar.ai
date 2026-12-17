@@ -1,0 +1,17 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const ts = require("typescript");
+const source = fs.readFileSync("src/domain/learnerInteractions.ts", "utf8");
+const output = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText;
+const mod = {exports: {}};
+new Function("exports", "module", output)(mod.exports, mod);
+const {filterCourses, optionAnswerKey} = mod.exports;
+const courses = [{id:"rrb_ntpc"}, {id:"ssc_cgl"}, {id:"ssc_chsl"}];
+assert.deepEqual(filterCourses(courses, "SSC").map(c => c.id), ["ssc_cgl", "ssc_chsl"]);
+assert.deepEqual(filterCourses(courses, "RRB").map(c => c.id), ["rrb_ntpc"]);
+assert.deepEqual(filterCourses(courses, "All"), courses);
+assert.deepEqual(filterCourses(courses, "Banking"), []);
+assert.deepEqual([0,1,2,3].map(optionAnswerKey), ["A","B","C","D"]);
+assert.throws(() => optionAnswerKey(-1), RangeError);
+assert.throws(() => optionAnswerKey(4), RangeError);
+console.log("Learner interaction behavior passed");

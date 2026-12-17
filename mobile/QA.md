@@ -106,7 +106,7 @@ Appetize's published Free plan currently lists 30 streaming minutes per month, t
 
 ### Optional authenticated journey
 
-Use a separate, non-production Supabase project and dedicated test user. Add these GitHub Actions repository secrets:
+Use a separate, non-production Firebase project and dedicated test user. Add these GitHub Actions repository secrets:
 
 - `TEST_PHONE`: dedicated test phone in E.164 format.
 - `TEST_OTP`: fixed test OTP supported by that test project.
@@ -171,8 +171,14 @@ Questions used in fixtures and UI tests must be verified directly against the up
 ## Current limitations
 
 - Checked-in UI flows are a starter regression suite, not full end-to-end acceptance coverage.
-- The authenticated journey needs a dedicated test Supabase project and fixed test OTP configuration.
-- Google OAuth, live SMS delivery, provider-failure handling and RLS/user-isolation require dedicated integration fixtures.
+- The authenticated journey needs a dedicated test Firebase project and fixed test OTP configuration.
+- Google OAuth, live SMS delivery, provider-failure handling and Firestore user-isolation require dedicated integration fixtures.
 - Codespaces does not run Android emulators or attach USB phones. The GitHub-hosted emulator workflow covers the default cloud test path.
 - Physical-device testing requires a separate private self-hosted runner and is optional.
 - Maestro Cloud is an optional paid expansion for additional device/OS coverage.
+
+## Release evidence gate
+
+A green workflow is not equivalent to a green build job. Before promotion, require the exact candidate SHA, a completed native APK job, APK SHA-256, JUnit smoke/authentication results, authenticated navigation against a dedicated test environment, and human-reviewed screenshot baselines. Set REQUIRE_AUTHENTICATED_E2E=true in a dedicated release-acceptance environment; never supply production accounts or OTPs. The ordinary unauthenticated PR smoke remains intentionally separate.
+
+Do not replace approved screenshot baselines automatically. Treat absent screenshots, skipped jobs and cancelled jobs as unverified. Keep the release candidate frozen until the complete evidence bundle is available.

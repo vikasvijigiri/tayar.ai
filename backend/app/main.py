@@ -812,8 +812,13 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
         user_id = await resolve_app_user_id(None, token, "", "", "")
         attempts = await list_attempts(user_id=user_id, limit=200)
         rows: list[dict] = []
+        unique_ids = list(dict.fromkeys(str(attempt.get("question_id")) for attempt in attempts))
+        questions_by_id = {}
+        for offset in range(0, len(unique_ids), 10):
+            batch = unique_ids[offset:offset + 10]
+            questions_by_id.update(zip(batch, await asyncio.gather(*(get_question(qid) for qid in batch)), strict=True))
         for attempt in attempts:
-            question = await get_question(str(attempt.get("question_id")))
+            question = questions_by_id.get(str(attempt.get("question_id")))
             if not question or question.get("exam_id") != exam_id:
                 continue
             rows.append({
@@ -825,6 +830,15 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
             })
         summary = summarize_attempt_rows(rows)
         question_count = await count_published_questions(exam_id=exam_id)
+        active_session = None
+        if os.getenv("LEARNER_SERVICES_ENABLED", "false").lower() == "true":
+            from app.firestore_backend import list_practice_sessions
+
+            sessions = await list_practice_sessions(user_id=user_id, limit=20)
+            current = datetime.now(timezone.utc)
+            active_session = next((session for session in sessions if session.get("exam_id") == exam_id
+                                   and not session.get("completed_at") and isinstance(session.get("expires_at"), datetime)
+                                   and session["expires_at"].tzinfo is not None and session["expires_at"] > current), None)
     except HTTPException:
         raise
     except Exception as exc:
@@ -861,10 +875,10 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
             "timezone": "Asia/Kolkata",
         },
         "primary_action": {
-            "type": "continue_practice" if today_count else "start_practice",
-            "label": "Continue practice" if today_count else "Start 10 questions",
-            "reason": "Complete today’s 10-question set",
-            "session_id": None,
+            "type": "continue_practice" if active_session else "start_practice",
+            "label": "Resume saved practice" if active_session else "Open practice",
+            "reason": "Continue your active saved session" if active_session else "Work toward today’s practice goal",
+            "session_id": active_session["id"] if active_session else None,
         },
         "recommendation": recommendation,
         "revision": {"due_count": 0, "oldest_due_at": None, "available": False},

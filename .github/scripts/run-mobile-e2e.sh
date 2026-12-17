@@ -28,7 +28,7 @@ capture_diagnostics() {
 trap capture_diagnostics EXIT
 
 echo "Waiting for Android framework and package manager readiness..."
-adb wait-for-device
+timeout 120 adb wait-for-device
 ready=false
 for attempt in $(seq 1 120); do
   boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
@@ -59,6 +59,7 @@ sleep 5
 adb shell pidof ai.tayar.adaptive >/dev/null
 
 maestro test --test-output-dir="$ARTIFACT_DIR/maestro/smoke" --debug-output="$ARTIFACT_DIR/maestro-debug/smoke" --format junit --output "$ARTIFACT_DIR/smoke.xml" .maestro/smoke.yaml
+printf '{"smoke":"passed","auth_validation":"not_run","authenticated_navigation":"not_run"}\n' > "$ARTIFACT_DIR/coverage-status.json"
 maestro test --test-output-dir="$ARTIFACT_DIR/maestro/auth-validation" --debug-output="$ARTIFACT_DIR/maestro-debug/auth-validation" --format junit --output "$ARTIFACT_DIR/auth-validation.xml" .maestro/auth-validation.yaml
 printf '{"smoke":"passed","auth_validation":"passed","authenticated_navigation":"not_run"}\n' > "$ARTIFACT_DIR/coverage-status.json"
 
@@ -68,6 +69,11 @@ if [[ -n "${TEST_PHONE:-}" && -n "${TEST_OTP:-}" ]]; then
     .maestro/authenticated-navigation.yaml
   printf '{"smoke":"passed","auth_validation":"passed","authenticated_navigation":"passed"}\n' > "$ARTIFACT_DIR/coverage-status.json"
 else
-  echo "Authenticated journey skipped: configure TEST_PHONE and TEST_OTP using a dedicated non-production Supabase test project." \
+  echo "Authenticated journey skipped: configure TEST_PHONE and TEST_OTP using a dedicated non-production Firebase test project." \
     >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
+  if [[ "${REQUIRE_AUTHENTICATED_E2E:-false}" == "true" ]]; then
+    echo "Release acceptance requires authenticated navigation." >&2
+    exit 1
+  fi
 fi
+

@@ -8,6 +8,7 @@ client and keep provider access out of route handlers.
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from firebase_admin import firestore
@@ -193,6 +194,26 @@ async def save_attempt(*, user_id: str, question_id: str, idempotency_key: str,
                 }.items()):
                     raise ValueError("Idempotency-Key was already used for a different answer.")
                 return {"id": ref.id, **existing}, False
+            if session_id is not None:
+                user_ref = _user_ref(client, user_id)
+                user = user_ref.get(transaction=tx)
+                enforce_active_access(user.to_dict() or {})
+                session_ref = user_ref.collection("practice_sessions").document(session_id)
+                session_snapshot = session_ref.get(transaction=tx)
+                session = session_snapshot.to_dict() or {}
+                expires = session.get("expires_at")
+                if not isinstance(expires, datetime) or expires.tzinfo is None or expires <= datetime.now(timezone.utc) or session.get("completed_at"):
+                    raise ValueError("This practice session has ended.")
+                if question_id not in session.get("question_ids", []):
+                    raise ValueError("Question is not in this session.")
+                answered = list(session.get("answered_question_ids", []))
+                if question_id in answered:
+                    raise ValueError("Question was already answered.")
+                answered.append(question_id)
+                updates = {"answered_question_ids": answered}
+                if len(answered) == len(session["question_ids"]):
+                    updates["completed_at"] = firestore.SERVER_TIMESTAMP
+                tx.update(session_ref, updates)
             record = {"question_id": question_id, "answer_given": answer_given,
                       "is_correct": is_correct, "elapsed_ms": elapsed_ms,
                       "confidence": confidence, "user_id": user_id,
@@ -214,12 +235,14 @@ async def list_attempts(*, user_id: str, limit: int = 100, offset: int = 0,
     client = get_firestore_client()
 
     def operation():
-        docs = list(client.collection("users").document(user_id).collection("attempts")
-                   .order_by("created_at", direction=firestore.Query.DESCENDING).stream())
+        query = client.collection("users").document(user_id).collection("attempts").order_by("created_at", direction=firestore.Query.DESCENDING)
+        if session_id is None:
+            query = query.offset(offset).limit(limit)
+        docs = list(query.stream())
         rows = [{"id": doc.id, **(doc.to_dict() or {})} for doc in docs]
         if session_id is not None:
             rows = [row for row in rows if row.get("session_id") == session_id]
-        return rows[offset:offset + limit]
+        return rows[offset:offset + limit] if session_id is not None else rows
 
     return await asyncio.to_thread(operation)
 
@@ -262,33 +285,91 @@ async def create_lifecycle_request(*, user_id: str, request_id: str, action: str
     return await asyncio.to_thread(operation)
 
 
+PUBLIC_SESSION_QUESTION_FIELDS = ("id", "exam_id", "question_text", "options", "source_document", "source_page")
+
+
+def public_session_question(question: dict[str, Any]) -> dict[str, Any]:
+    return {key: question[key] for key in PUBLIC_SESSION_QUESTION_FIELDS if key in question}
+
+
+def due_question_ids(attempts: list[dict[str, Any]], now: datetime) -> list[str]:
+    """Attempts arrive newest first; only latest incorrect attempts aged 24h qualify."""
+    seen = set()
+    due = []
+    for attempt in attempts:
+        question_id = attempt.get("question_id")
+        if not isinstance(question_id, str) or question_id in seen:
+            continue
+        seen.add(question_id)
+        timestamp = attempt.get("created_at")
+        if not isinstance(timestamp, datetime) or timestamp.tzinfo is None:
+            continue
+        if attempt.get("is_correct") is False and timestamp <= now - timedelta(days=1):
+            due.append(question_id)
+    return due
+
+
 async def create_practice_session(*, user_id: str, session_id: str, exam_id: str,
                                   count: int, mode: str) -> dict[str, Any]:
-    if exam_id != "rrb_ntpc" or mode not in {"practice", "revision"}:
+    if exam_id != "rrb_ntpc" or mode not in {"practice", "revision"} or not 1 <= count <= 50:
         raise ValueError("Invalid practice session")
-    questions = await get_published_questions(exam_id=exam_id, limit=count)
-    if len(questions) < count:
-        raise LookupError("Not enough verified questions")
     client = get_firestore_client()
+    user_ref = _user_ref(client, user_id)
+    ref = user_ref.collection("practice_sessions").document(session_id)
+
+    def existing():
+        snapshot = ref.get()
+        return snapshot.to_dict() if snapshot.exists else None
+
+    previous = await asyncio.to_thread(existing)
+    if previous is not None:
+        if previous.get("exam_id") != exam_id or previous.get("mode") != mode or previous.get("requested_count") != count:
+            raise ValueError("Session key already used for another request")
+        return {"id": session_id, **previous}
+    if mode == "revision":
+        attempts = await list_attempts(user_id=user_id, limit=1000)
+        questions = []
+        for qid in due_question_ids(attempts, datetime.now(timezone.utc)):
+            question = await get_question(qid)
+            if question and question.get("exam_id") == exam_id:
+                questions.append(question)
+            if len(questions) >= count:
+                break
+    else:
+        questions = await get_published_questions(exam_id=exam_id, limit=count)
+    if not questions:
+        raise LookupError("No eligible verified questions")
 
     def operation():
-        ref = client.collection("users").document(user_id).collection("practice_sessions").document(session_id)
-        snap = ref.get()
-        if snap.exists:
-            return {"id": ref.id, **(snap.to_dict() or {})}
-        data = {"exam_id": exam_id, "mode": mode, "question_ids": [q["id"] for q in questions],
-                "created_at": firestore.SERVER_TIMESTAMP, "completed_at": None}
-        ref.set(data)
-        return {"id": ref.id, **data, "questions": questions}
+        transaction = client.transaction()
+
+        @firestore.transactional
+        def write(tx):
+            user = user_ref.get(transaction=tx)
+            snapshot = ref.get(transaction=tx)
+            enforce_active_access(user.to_dict() or {})
+            if snapshot.exists:
+                data = snapshot.to_dict() or {}
+                if data.get("exam_id") != exam_id or data.get("mode") != mode or data.get("requested_count") != count:
+                    raise ValueError("Session key already used for another request")
+                return {"id": ref.id, **data}
+            now = datetime.now(timezone.utc)
+            data = {"exam_id": exam_id, "mode": mode, "requested_count": count,
+                    "question_ids": [q["id"] for q in questions], "created_at": now,
+                    "expires_at": now + timedelta(minutes=8), "completed_at": None}
+            tx.set(ref, data)
+            return {"id": ref.id, **data}
+
+        return write(transaction)
 
     return await asyncio.to_thread(operation)
 
 
-async def list_practice_sessions(*, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
+async def list_practice_sessions(*, user_id: str, limit: int = 20, offset: int = 0) -> list[dict[str, Any]]:
     client = get_firestore_client()
     def operation():
         docs = list(client.collection("users").document(user_id).collection("practice_sessions")
-                   .order_by("created_at", direction=firestore.Query.DESCENDING).limit(limit).stream())
+                   .order_by("created_at", direction=firestore.Query.DESCENDING).offset(offset).limit(limit).stream())
         return [{"id": d.id, **(d.to_dict() or {})} for d in docs]
     return await asyncio.to_thread(operation)
 
@@ -301,8 +382,12 @@ async def get_practice_session(*, user_id: str, session_id: str) -> dict[str, An
     session = await asyncio.to_thread(operation)
     if not session:
         return None
-    session["questions"] = [q for qid in session.get("question_ids", [])
+    if not session.get("expires_at") and isinstance(session.get("created_at"), datetime):
+        # Historical sessions may be viewed but cannot accept new answers.
+        session["expires_at"] = session["created_at"]
+    session["questions"] = [public_session_question(q) for qid in session.get("question_ids", [])
                             for q in [await get_question(str(qid))] if q]
+    session["unavailable_question_count"] = len(session.get("question_ids", [])) - len(session["questions"])
     session["answers"] = await list_attempts(user_id=user_id, limit=1000, session_id=session_id)
     return session
 
@@ -319,5 +404,5 @@ async def submit_practice_answer(*, user_id: str, session_id: str, question_id: 
                                    idempotency_key=idempotency_key, answer_given=answer_given,
                                    is_correct=answer_given == question["answer_key"], elapsed_ms=elapsed_ms,
                                    confidence=None, session_id=session_id)
-    return {"id": record["id"], "question_id": question_id, "is_correct": record["is_correct"]}
+    return {"id": record["id"], "question_id": question_id, "is_correct": record["is_correct"], "saved": True}
 
