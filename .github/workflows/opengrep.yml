@@ -1,0 +1,50 @@
+name: Opengrep Static Analysis
+on:
+  push:
+    branches: [main, "audit/**", "fix/**"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OPENGREP_VERSION: v2.2.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Opengrep
+        run: |
+          curl --fail --silent --show-error --location "https://raw.githubusercontent.com/opengrep/opengrep/${OPENGREP_VERSION}/install.sh" -o "$RUNNER_TEMP/opengrep-install.sh"
+          bash "$RUNNER_TEMP/opengrep-install.sh" -v "$OPENGREP_VERSION"
+          echo "$HOME/.opengrep/cli/latest" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Record version and source revision
+        run: |
+          mkdir -p audit-reports/opengrep
+          opengrep --version | tee audit-reports/opengrep/version.txt
+          git rev-parse HEAD > audit-reports/opengrep/commit.txt
+      - name: Validate rules against annotated fixtures
+        run: |
+          opengrep test --config audits/opengrep/rules/python.yml audits/opengrep/fixtures/python.py
+          opengrep test --config audits/opengrep/rules/frontend.yml audits/opengrep/fixtures/frontend.ts
+          opengrep test --config audits/opengrep/rules/python-expanded.yml audits/opengrep/fixtures/python-expanded.py
+          opengrep test --config audits/opengrep/rules/frontend-expanded.yml audits/opengrep/fixtures/frontend-expanded.tsx
+      - name: Scan application and generate JSON
+        run: |
+          opengrep scan --config audits/opengrep/rules --json --output audit-reports/opengrep/results.json backend/app mobile/App.tsx mobile/src
+      - name: Generate sanitized audit summary
+        run: python3 audits/opengrep/summarize.py audit-reports/opengrep/results.json
+      - name: Upload sanitized audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: opengrep-audit
+          path: |
+            audit-reports/opengrep/version.txt
+            audit-reports/opengrep/commit.txt
+            audit-reports/opengrep/summary.json
+          retention-days: 14

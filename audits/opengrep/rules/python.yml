@@ -1,0 +1,34 @@
+rules:
+  - id: tayar-python-eval
+    languages: [python]
+    severity: ERROR
+    message: Review dynamic evaluation for untrusted input.
+    pattern: eval(...)
+  - id: tayar-python-exec
+    languages: [python]
+    severity: ERROR
+    message: Review dynamic execution for untrusted input.
+    pattern: exec(...)
+  - id: tayar-python-shell
+    languages: [python]
+    severity: WARNING
+    message: Review shell command construction for injection.
+    pattern-either:
+      - pattern: subprocess.run(..., shell=True, ...)
+      - pattern: subprocess.Popen(..., shell=True, ...)
+  - id: tayar-python-tls
+    languages: [python]
+    severity: ERROR
+    message: Do not disable TLS certificate verification.
+    pattern-either:
+      - pattern: requests.get(..., verify=False, ...)
+      - pattern: requests.post(..., verify=False, ...)
+      - pattern: httpx.Client(..., verify=False, ...)
+      - pattern: httpx.AsyncClient(..., verify=False, ...)
+  - id: tayar-python-pickle
+    languages: [python]
+    severity: WARNING
+    message: Never deserialize untrusted pickle data.
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
