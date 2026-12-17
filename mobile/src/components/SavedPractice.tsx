@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Share, Text, View } from "react-native";
 import * as Crypto from "expo-crypto";
 import { ActionButton } from "./ActionButton";
@@ -28,13 +28,13 @@ export function SavedPractice({ baseUrl, fetcher, initialSessionId }: { baseUrl:
   const started = useRef(Date.now());
   const textStyle = { color: colors.textPrimary, marginTop: 10 };
 
-  const request = async (path: string, init?: Parameters<typeof fetch>[1]) => {
+  const request = useCallback(async (path: string, init?: Parameters<typeof fetch>[1]) => {
     const response = await fetcher(baseUrl + path, init);
     const body = await response.json().catch(() => null);
     if (!response.ok) throw new ApiError(typeof body?.detail === "string" ? body.detail : "Saved practice is unavailable.", response.status);
     return body;
-  };
-  const load = async (id: string) => {
+  }, [baseUrl, fetcher]);
+  const load = useCallback(async (id: string) => {
     const body = await request("/v1/practice-sessions/" + id);
     if (!body || body.id !== id || !Array.isArray(body.questions) || !Array.isArray(body.answers)
       || !Number.isFinite(Date.parse(body.expires_at))
@@ -48,15 +48,15 @@ export function SavedPractice({ baseUrl, fetcher, initialSessionId }: { baseUrl:
       }
       setSession(body); setSelected(""); started.current = Date.now();
     }
-  };
-  const perform = async (work: () => Promise<void>) => {
+  }, [request]);
+  const perform = useCallback(async (work: () => Promise<void>) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true); setMessage("");
     try { await work(); }
     catch (error) { if (active.current) setMessage(error instanceof Error ? error.message : "Please retry."); }
     finally { busyRef.current = false; if (active.current) setBusy(false); }
-  };
+  }, []);
   useEffect(() => {
     active.current = true;
     request("/v1/practice-sessions").then(body => {
@@ -66,7 +66,7 @@ export function SavedPractice({ baseUrl, fetcher, initialSessionId }: { baseUrl:
     if (initialSessionId) void perform(() => load(initialSessionId));
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => { active.current = false; clearInterval(timer); };
-  }, [initialSessionId]);
+  }, [initialSessionId, request, load, perform]);
 
   const create = (mode: "practice" | "revision") => perform(async () => {
     if (pendingAnswer.current) throw new Error("Confirm the pending answer before starting another session.");

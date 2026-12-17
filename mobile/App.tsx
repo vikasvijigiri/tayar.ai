@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
@@ -83,6 +83,8 @@ function AppContent() {
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
   const [learnerServicesEnabled, setLearnerServicesEnabled] = useState(false);
   const [token, setToken] = useState<string | null>(null);
+  const signedIn = token !== null;
+  const [learnerEpoch, setLearnerEpoch] = useState(0);
   const tokenRef = useRef<string | null>(null);
   tokenRef.current = token;
   const refreshInFlight = useRef<Promise<{ accessToken: string | null; permanent: boolean }> | null>(null);
@@ -132,7 +134,8 @@ function AppContent() {
   activeQuestionIdRef.current = questions[questionIndex]?.id ?? null;
 
   const observedUid = useRef<string | null>(null);
-  const clearLearnerState = () => {
+  const clearLearnerState = useCallback(() => {
+    setLearnerEpoch(value => value + 1);
     // Clear account-scoped state before returning to the sign-in screen.
     setQuestions([]);
     setQuestionIndex(0);
@@ -168,7 +171,7 @@ function AppContent() {
     questionBusy.current = false;
     activeQuestionIdRef.current = null;
 
-  };
+  }, []);
 
   // Firebase persists its native session independently of SecureStore. On
   // relaunch, reconnect it to the stable learner identity before showing data.
@@ -325,7 +328,7 @@ function AppContent() {
     finally { setAuthLoading(false); }
   };
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     sessionEpoch.current += 1;
     const epoch = sessionEpoch.current;
     refreshInFlight.current = null;
@@ -343,9 +346,9 @@ function AppContent() {
     setAuthMessage(cleanup.some((result) => result.status === "rejected")
       ? "Signed out in this session, but secure storage cleanup failed. Restart the app before switching accounts."
       : "");
-  };
+  }, [clearLearnerState]);
 
-  const refreshSession = async (): Promise<{ accessToken: string | null; permanent: boolean }> => {
+  const refreshSession = useCallback(async (): Promise<{ accessToken: string | null; permanent: boolean }> => {
     if (refreshInFlight.current) return refreshInFlight.current;
     const epoch = sessionEpoch.current;
     const pending = (async () => {
@@ -364,9 +367,9 @@ function AppContent() {
     } finally {
       if (refreshInFlight.current === pending) refreshInFlight.current = null;
     }
-  };
+  }, []);
 
-  const authenticatedFetch = async (
+  const authenticatedFetch = useCallback(async (
     url: string,
     init: Parameters<typeof fetch>[1] = {},
     timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
@@ -391,7 +394,7 @@ function AppContent() {
     const retried = await apiFetch(url, withToken(refreshed.accessToken), timeoutMs);
     if (retried.status === 401 && requestEpoch === sessionEpoch.current) await signOut();
     return retried;
-  };
+  }, [refreshSession, signOut]);
 
   useEffect(() => {
     if (!token || screen === "Today") return;
@@ -400,17 +403,19 @@ function AppContent() {
   }, [screen, token]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!signedIn) return;
     let active = true;
+    const epoch = sessionEpoch.current;
+    const current = () => active && epoch === sessionEpoch.current;
     const loadQuestions = async () => {
       setQuestionLoading(true);
       setQuestionError("");
       try {
-        const response = await authenticatedFetch(API_BASE_URL + "/v1/questions?exam_id=rrb_ntpc&limit=10&offset=0", { headers: { Authorization: "Bearer " + token } });
+        const response = await authenticatedFetch(API_BASE_URL + "/v1/questions?exam_id=rrb_ntpc&limit=10&offset=0", {});
         const data: unknown = await response.json().catch(() => null);
         if (!response.ok) throw new Error(isRecord(data) && typeof data.detail === "string" ? data.detail : "Unable to load verified questions.");
         if (!isQuestionPage(data)) throw new Error("Question API returned an invalid payload or incomplete source attribution.");
-        if (active) {
+        if (current()) {
           setQuestions(data.questions);
           setQuestionIndex(0);
           setTestOffset(0);
@@ -420,90 +425,90 @@ function AppContent() {
           setFocusTopic(data.focus_topic);
         }
       } catch (error) {
-        if (active) setQuestionError(error instanceof Error ? error.message : "Unable to load verified questions.");
+        if (current()) setQuestionError(error instanceof Error ? error.message : "Unable to load verified questions.");
       } finally {
-        if (active) setQuestionLoading(false);
+        if (current()) setQuestionLoading(false);
       }
     };
     loadQuestions();
     return () => { active = false; };
-  }, [Boolean(token)]);
+  }, [signedIn, learnerEpoch, authenticatedFetch]);
 
   useEffect(() => {
-    if (!token) { setTodayHome(null); setTodayError(""); return; }
+    if (!signedIn) { setTodayHome(null); setTodayError(""); return; }
     let active = true;
+    const epoch = sessionEpoch.current;
+    const current = () => active && epoch === sessionEpoch.current;
     const loadToday = async () => {
       setTodayLoading(true);
       setTodayError("");
       try {
-        const response = await authenticatedFetch(API_BASE_URL + "/v1/today?exam_id=rrb_ntpc", {
-          headers: { Authorization: "Bearer " + token },
-        });
+        const response = await authenticatedFetch(API_BASE_URL + "/v1/today?exam_id=rrb_ntpc", {});
         const data: unknown = await response.json().catch(() => null);
         if (!response.ok) throw new Error(isRecord(data) && typeof data.detail === "string" ? data.detail : "Today’s plan is temporarily unavailable.");
         if (!isTodayHome(data)) throw new Error("Today API returned an invalid plan.");
-        if (active) setTodayHome(data);
+        if (current()) setTodayHome(data);
       } catch (error) {
-        if (active) setTodayError(error instanceof Error ? error.message : "Today’s plan is temporarily unavailable.");
+        if (current()) setTodayError(error instanceof Error ? error.message : "Today’s plan is temporarily unavailable.");
       } finally {
-        if (active) setTodayLoading(false);
+        if (current()) setTodayLoading(false);
       }
     };
     loadToday();
     return () => { active = false; };
-  }, [Boolean(token), todayRetry]);
+  }, [signedIn, learnerEpoch, authenticatedFetch, todayRetry]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!signedIn) return;
     let active = true;
+    const epoch = sessionEpoch.current;
+    const current = () => active && epoch === sessionEpoch.current;
     const loadSummary = async () => {
       try {
-        const response = await authenticatedFetch(API_BASE_URL + "/v1/attempts/summary", {
-          headers: { Authorization: "Bearer " + token },
-        });
+        const response = await authenticatedFetch(API_BASE_URL + "/v1/attempts/summary", {});
         if (!response.ok) throw new Error("Attempt summary is not available yet.");
         const data: unknown = await response.json().catch(() => null);
         if (!isAttemptSummary(data)) throw new Error("Analytics API returned an invalid summary payload.");
-        if (active) setSummary(data);
+        if (current()) setSummary(data);
       } catch {
-        if (active) setSummary(null);
+        if (current()) setSummary(null);
       }
     };
     loadSummary();
     return () => { active = false; };
-  }, [Boolean(token)]);
+  }, [signedIn, learnerEpoch, authenticatedFetch]);
 
   useEffect(() => {
-    if (!token) { setAttemptHistory([]); return; }
+    if (!signedIn) { setAttemptHistory([]); return; }
     if (screen !== "Progress") return;
     let active = true;
+    const epoch = sessionEpoch.current;
+    const current = () => active && epoch === sessionEpoch.current;
     const loadHistory = async () => {
       setHistoryLoading(true);
       try {
-        const response = await authenticatedFetch(API_BASE_URL + "/v1/attempts/history?exam_id=rrb_ntpc&limit=20&offset=0", {
-          headers: { Authorization: "Bearer " + token },
-        });
+        const response = await authenticatedFetch(API_BASE_URL + "/v1/attempts/history?exam_id=rrb_ntpc&limit=20&offset=0", {});
         if (!response.ok) throw new Error("Attempt history is not available.");
         const data: unknown = await response.json().catch(() => null);
         if (!isAttemptHistory(data)) throw new Error("History API returned an invalid payload.");
-        if (active) setAttemptHistory(data.attempts);
+        if (current()) setAttemptHistory(data.attempts);
       } catch {
-        if (active) setAttemptHistory([]);
+        if (current()) setAttemptHistory([]);
       } finally {
-        if (active) setHistoryLoading(false);
+        if (current()) setHistoryLoading(false);
       }
     };
     loadHistory();
     return () => { active = false; };
-  }, [Boolean(token), screen]);
+  }, [signedIn, learnerEpoch, authenticatedFetch, screen]);
 
   useEffect(() => {
     sessionDeadline.current = null;
     setRemainingSeconds(480);
-  }, [Boolean(token)]);
+  }, [signedIn, learnerEpoch]);
 
   useEffect(() => {
-    if (!token || questions.length === 0 || screen !== "Practice") return;
+    if (!signedIn || questions.length === 0 || screen !== "Practice") return;
     if (sessionDeadline.current === null) {
       sessionDeadline.current = Date.now() + 8 * 60 * 1000;
       setRemainingSeconds(480);
@@ -517,7 +522,7 @@ function AppContent() {
     tick();
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
-  }, [Boolean(token), questions.length, screen]);
+  }, [signedIn, learnerEpoch, questions.length, screen]);
 
   useEffect(() => {
     hintRequestId.current += 1;
@@ -775,29 +780,31 @@ function AppContent() {
             ? "HTTP 503 · dependency readiness check failed"
             : `HTTP ${response.status} · endpoint contract failed`;
       } else {
-        const body: any = await response.json().catch(() => null);
+        const payload: unknown = await response.json().catch(() => null);
+        const body = isRecord(payload) ? payload : {};
+        const dependencies = isRecord(body.dependencies) ? body.dependencies : {};
         if (key === "health") {
           healthy = body?.status === "ok" && body?.service === "tayar-ai-api";
           detail = healthy ? "HTTP 200 · liveness payload validated" : "HTTP 200 · unexpected liveness payload";
         } else if (key === "ready") {
-          const databaseReady = body?.dependencies?.supabase === "connected" || body?.dependencies?.firestore === "connected";
-          healthy = body?.status === "ready" && databaseReady && body?.dependencies?.question_bank === "available";
+          const databaseReady = dependencies.supabase === "connected" || dependencies.firestore === "connected";
+          healthy = body?.status === "ready" && databaseReady && dependencies.question_bank === "available";
           detail = healthy
-            ? body?.dependencies?.ai_provider_configured === false
+            ? dependencies.ai_provider_configured === false
               ? "HTTP 200 · database ready; no AI provider configured"
               : "HTTP 200 · database readiness payload validated"
             : "HTTP 200 · readiness contract failed or dependencies are not ready";
         } else if (key === "config") {
           const exams = body?.supported_exams;
           const metrics = body?.adaptive_metrics;
-          healthy = Array.isArray(exams) && exams.some((exam: any) => exam?.id === "rrb_ntpc")
+          healthy = Array.isArray(exams) && exams.some((exam: unknown) => isRecord(exam) && exam.id === "rrb_ntpc")
             && Array.isArray(metrics) && metrics.length > 0
             && body?.data_backend === "firestore";
           detail = healthy ? "HTTP 200 · exam, adaptive metrics and auth configuration validated" : "HTTP 200 · required exam or auth configuration is missing";
         } else if (key === "questions") {
           const questions = body?.questions;
           healthy = body?.exam_id === "rrb_ntpc" && Array.isArray(questions) && questions.length === 1
-            && Number.isInteger(body?.total_count) && body.total_count >= 1
+            && typeof body.total_count === "number" && Number.isInteger(body.total_count) && body.total_count >= 1
             && typeof questions[0]?.question_text === "string" && questions[0].question_text.length > 0
             && typeof questions[0]?.source_document === "string" && questions[0].source_document.length > 0
             && !!questions[0]?.source_page && !("answer_key" in questions[0]);
@@ -811,9 +818,9 @@ function AppContent() {
           const attempts = body?.attempts;
           healthy = body?.exam_id === "rrb_ntpc" && Array.isArray(attempts)
             && Number.isInteger(body?.limit) && Number.isInteger(body?.offset)
-            && attempts.every((attempt: any) => typeof attempt?.question_text === "string"
+            && attempts.every((attempt: unknown) => isRecord(attempt) && typeof attempt.question_text === "string"
               && typeof attempt?.is_correct === "boolean" && !("answer_key" in attempt));
-          detail = healthy ? `HTTP 200 · history schema validated (${attempts.length} rows)` : "HTTP 200 · history payload or answer-key protection failed";
+          detail = healthy ? `HTTP 200 · history schema validated (${Array.isArray(attempts) ? attempts.length : 0} rows)` : "HTTP 200 · history payload or answer-key protection failed";
         }
       }
 
