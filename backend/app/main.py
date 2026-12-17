@@ -495,6 +495,8 @@ async def readiness():
                 status_code=503,
                 detail={"status": "not_ready", "dependencies": {"firestore": "unavailable"}},
             ) from exc
+        if not isinstance(questions, list) or any(not isinstance(q, dict) or q.get("exam_id") != "rrb_ntpc" or not q.get("id") for q in questions):
+            raise HTTPException(503, detail={"status": "not_ready", "dependencies": {"question_bank": "invalid_response"}})
         if not questions:
             raise HTTPException(
                 status_code=503,
@@ -1034,6 +1036,8 @@ async def get_hint(payload: HintIn, request: Request):
         raise HTTPException(status_code=503, detail="Verified solution service is temporarily unreachable.")
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Verified solution service returned an invalid response.") from exc
+    except Exception as exc:
+        raise HTTPException(503, "Verified solution service is temporarily unavailable.") from exc
 
     cache_key = _build_hint_cache_key(str(payload.question_id), payload.hint_level, steps, topic)
     # Reserve the lock before awaiting it so queued waiters cannot lose their lock.
@@ -1190,11 +1194,12 @@ async def list_verified_questions(
     """Return only active, source-verified questions and optionally focus on a weak topic."""
     if firestore_enabled():
         authorization = request.headers.get("authorization", "").strip()
+        user_id = None
         if authorization:
             scheme, _, supplied = authorization.partition(" ")
             if scheme.lower() != "bearer" or not supplied.strip():
                 raise HTTPException(401, "A valid Bearer access token is required.")
-            await resolve_app_user_id(None, supplied.strip(), "", "", "")
+            user_id = await resolve_app_user_id(None, supplied.strip(), "", "", "")
         try:
             questions = await get_published_questions(exam_id=exam_id, limit=limit, offset=offset)
         except ValueError as exc:
@@ -1207,10 +1212,39 @@ async def list_verified_questions(
             total_count = await count_published_questions(exam_id=exam_id)
         except Exception as exc:
             raise HTTPException(503, "Question database is temporarily unavailable.") from exc
+        if type(total_count) is not int or total_count < 0:
+            raise HTTPException(502, "Question database returned invalid count metadata.")
+        if not isinstance(questions, list) or any(not isinstance(q, dict) for q in questions):
+            raise HTTPException(502, "Question database returned invalid records.")
+        _validate_public_questions(questions, exam_id)
+        strategy, reason, focus_topic = "baseline", "baseline_not_established", None
+        if user_id is not None:
+            try:
+                attempts = await list_attempts(user_id=user_id, limit=200)
+                _validate_attempt_rows(attempts)
+                history = []
+                for qid in dict.fromkeys(row["question_id"] for row in attempts):
+                    item = await get_question(qid)
+                    if item and item.get("exam_id") == exam_id:
+                        history.extend({**row, "questions": {"topic_id": item.get("topic_id"),
+                            "topics": {"name": item.get("topic_name"), "slug": item.get("topic_id")}}}
+                            for row in attempts if row["question_id"] == qid)
+                focus_topic = summarize_attempt_rows(history).get("weakest_topic")
+                if focus_topic:
+                    focused_count = await count_published_questions(exam_id=exam_id, topic_id=focus_topic["slug"])
+                    strategy, reason = choose_question_strategy(focus_topic, focused_count, limit + offset)
+                    if strategy == "weak_topic_focus":
+                        questions = await get_published_questions(exam_id=exam_id, limit=limit, offset=offset, topic_id=focus_topic["slug"])
+                        _validate_public_questions(questions, exam_id)
+                        total_count = focused_count
+            except HTTPException:
+                raise
+            except Exception as exc:
+                raise HTTPException(503, "Adaptive question service is temporarily unavailable.") from exc
         return {"exam_id": exam_id, "questions": [{k: q[k] for k in public_fields if k in q} for q in questions],
                 "limit": limit, "offset": offset, "total_count": total_count,
-                "strategy": "baseline", "strategy_reason": "firestore_migration",
-                "focus_topic": None}
+                "strategy": strategy, "strategy_reason": reason,
+                "focus_topic": focus_topic}
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -1636,6 +1670,7 @@ async def attempts_history(
             raise
         except Exception as exc:
             raise HTTPException(503, "Attempt history service is temporarily unavailable.") from exc
+        _validate_attempt_rows(rows)
         history = []
         for row in rows:
             question = await get_question(str(row.get("question_id")))
@@ -1723,6 +1758,7 @@ async def attempts_summary(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb
             raise
         except Exception as exc:
             raise HTTPException(503, "Attempt summary service is temporarily unavailable.") from exc
+        _validate_attempt_rows(attempts)
         rows = []
         for attempt in attempts:
             question = await get_question(str(attempt.get("question_id")))

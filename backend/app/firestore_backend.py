@@ -94,13 +94,13 @@ async def ensure_user(uid: str, *, provider: str = "firebase") -> dict[str, Any]
     return await asyncio.to_thread(operation)
 
 
-async def get_published_questions(*, exam_id: str, limit: int, offset: int = 0) -> list[dict[str, Any]]:
+async def get_published_questions(*, exam_id: str, limit: int, offset: int = 0, topic_id: str | None = None) -> list[dict[str, Any]]:
     """Read only source-verified active questions from Firestore."""
     if exam_id != "rrb_ntpc":
         raise ValueError("Unsupported exam")
     if not 1 <= limit <= 50 or offset < 0:
         raise ValueError("Invalid question page")
-    cache_key = f"published:v1:{exam_id}:{limit}:{offset}"
+    cache_key = f"published:v2:{exam_id}:{limit}:{offset}:{topic_id}"
     cached = QUESTION_PAGE_CACHE.get(cache_key)
     if cached is not None:
         return cached
@@ -115,6 +115,7 @@ async def get_published_questions(*, exam_id: str, limit: int, offset: int = 0) 
             data = document.to_dict() or {}
             if (
                 data.get("exam_id") == exam_id
+                and (topic_id is None or data.get("topic_id") == topic_id)
                 and data.get("active") is True
                 and data.get("source_verified") is True
             ):
@@ -127,10 +128,10 @@ async def get_published_questions(*, exam_id: str, limit: int, offset: int = 0) 
     return rows
 
 
-async def count_published_questions(*, exam_id: str) -> int:
+async def count_published_questions(*, exam_id: str, topic_id: str | None = None) -> int:
     if exam_id != "rrb_ntpc":
         raise ValueError("Unsupported exam")
-    cache_key = f"published-count:v1:{exam_id}"
+    cache_key = f"published-count:v2:{exam_id}:{topic_id}"
     cached = QUESTION_COUNT_CACHE.get(cache_key)
     if cached is not None:
         return cached
@@ -141,6 +142,7 @@ async def count_published_questions(*, exam_id: str) -> int:
             1
             for document in client.collection("questions").stream()
             if (data := (document.to_dict() or {})).get("exam_id") == exam_id
+            and (topic_id is None or data.get("topic_id") == topic_id)
             and data.get("active") is True
             and data.get("source_verified") is True
         )
