@@ -13,9 +13,10 @@ AsyncStorage.setItem("access_token", token);
 // ok: tayar-js-token-storage
 SecureStore.setItemAsync("access_token", token);
 
-// ruleid: tayar-js-unchecked-json
+// ruleid: tayar-js-unchecked-json, tayar-js-raw-fetch
 fetch(url).then(r => r.json());
 // ok: tayar-js-unchecked-json
+// ruleid: tayar-js-raw-fetch
 fetch(url).then(r => { if (!r.ok) throw new Error("Failed"); return r.json(); });
 
 // ruleid: tayar-js-raw-fetch

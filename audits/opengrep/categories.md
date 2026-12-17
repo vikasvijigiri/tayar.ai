@@ -1,6 +1,6 @@
 # Expanded audit scope
 
-32 total rules (8 baseline + 26 additional). Report-only until triage. Rules are original local patterns; no third-party rule pack.
+34 total rules (8 baseline + 26 additional). Report-only until triage. Rules are original local patterns; no third-party rule pack.
 
 | Category | Static signals | Residual verification |
 |---|---|---|
