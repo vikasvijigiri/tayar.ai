@@ -812,8 +812,13 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
         user_id = await resolve_app_user_id(None, token, "", "", "")
         attempts = await list_attempts(user_id=user_id, limit=200)
         rows: list[dict] = []
+        unique_ids = list(dict.fromkeys(str(attempt.get("question_id")) for attempt in attempts))
+        questions_by_id = {}
+        for offset in range(0, len(unique_ids), 10):
+            batch = unique_ids[offset:offset + 10]
+            questions_by_id.update(zip(batch, await asyncio.gather(*(get_question(qid) for qid in batch)), strict=True))
         for attempt in attempts:
-            question = await get_question(str(attempt.get("question_id")))
+            question = questions_by_id.get(str(attempt.get("question_id")))
             if not question or question.get("exam_id") != exam_id:
                 continue
             rows.append({

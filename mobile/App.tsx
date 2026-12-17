@@ -10,7 +10,6 @@ import {
   SafeAreaView,
   ScrollView,
   StatusBar,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -25,6 +24,10 @@ import { SessionVault, oauthCode } from "./src/auth/session";
 import { firebaseAuthErrorMessage, getFirebaseSessionToken, getFirebaseUser, sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase, subscribeToFirebaseUser } from "./src/auth/firebase";
 import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS } from "./src/api/client";
 import { C, layout } from "./src/theme/tokens";
+import { s } from "./src/theme/appStyles";
+import { LearnScreen } from "./src/features/learn/LearnScreen";
+import { RevisionScreen } from "./src/features/revision/RevisionScreen";
+import { optionAnswerKey } from "./src/domain/learnerInteractions";
 import { PageHeader } from "./src/components/PageHeader";
 import { SurfaceCard } from "./src/components/SurfaceCard";
 import { ActionButton } from "./src/components/ActionButton";
@@ -465,7 +468,7 @@ function AppContent() {
     };
     loadHistory();
     return () => { active = false; };
-  }, [Boolean(token)]);
+  }, [Boolean(token), screen]);
 
   useEffect(() => {
     sessionDeadline.current = null;
@@ -473,7 +476,7 @@ function AppContent() {
   }, [Boolean(token)]);
 
   useEffect(() => {
-    if (!token || questions.length === 0) return;
+    if (!token || questions.length === 0 || screen !== "Practice") return;
     if (sessionDeadline.current === null) {
       sessionDeadline.current = Date.now() + 8 * 60 * 1000;
       setRemainingSeconds(480);
@@ -487,7 +490,7 @@ function AppContent() {
     tick();
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
-  }, [Boolean(token), questions.length]);
+  }, [Boolean(token), questions.length, screen]);
 
   useEffect(() => {
     hintRequestId.current += 1;
@@ -582,6 +585,7 @@ function AppContent() {
       answerRequestKeys.current.delete(question.id);
       if (requestEpoch !== sessionEpoch.current || activeQuestionIdRef.current !== question.id) return;
       setFeedback(data);
+      setTodayRetry(v => v + 1);
       try {
         // Fetch independent analytics endpoints concurrently to reduce post-answer wait time.
         const [summaryResponse, historyResponse] = await Promise.all([
@@ -840,30 +844,7 @@ function AppContent() {
           <View style={s.shortcutGrid}><Shortcut title="Practice" detail="Fresh timed set" onPress={startNewTest}/><Shortcut title="Progress" detail="Accuracy and trends" onPress={() => setScreen("Progress")}/><Shortcut title="Revision" detail="Review weak topics" onPress={() => setScreen("Revision")}/><Shortcut title="Learn" detail="Topics and exam paths" onPress={() => setScreen("Learn")}/></View>
         </>}
         </>}
-        {screen === "Learn" && <>
-          <PageHeader eyebrow="EXAM LIBRARY" title="Choose your exam" description="Pick an exam goal and make every study session count." compact={compactWidth} />
-          <View style={s.chipRow}>{["All","SSC","RRB"].map(chip=><TouchableOpacity key={chip} accessibilityRole="button" accessibilityState={{selected:courseFilter===chip}} onPress={() => setCourseFilter(chip)} style={[s.filterChip,{minHeight:48,justifyContent:"center"},courseFilter===chip&&s.filterChipActive]}><Text style={[s.filterChipText,courseFilter===chip&&s.filterChipTextActive]}>{chip}</Text></TouchableOpacity>)}</View>
-          <Text style={s.examSectionTitle}>Railway & government exams</Text>
-          <View style={s.learnHero}>
-            <View style={s.learnBadge}><Text style={s.learnBadgeText}>START HERE</Text></View>
-            <Text style={s.learnHeroTitle}>New to government exams?</Text>
-            <Text style={s.learnHeroBody}>That’s okay. Begin with a short diagnostic, understand your strengths, then follow a simple study routine. You do not need to plan everything yourself.</Text>
-            <ActionButton label="Find my starting level  →" onPress={startNewTest} variant="primary" />
-          </View>
-          {courses.filter(course => courseFilter === "All" || course.id.startsWith(courseFilter.toLowerCase() + "_")).map(course => course.status === "published" && course.id === "rrb_ntpc" ? <TouchableOpacity key={course.id} accessibilityRole="button" onPress={() => setScreen("Practice")} activeOpacity={0.84} style={s.courseCard}><View style={s.courseCopy}><Text style={s.courseTitle}>{course.title}</Text><Text style={s.courseDescription}>{course.description}</Text><Text style={s.courseMeta}>AVAILABLE NOW · OPEN PRACTICE</Text></View></TouchableOpacity> : <View key={course.id} style={[s.courseCard,s.courseMuted]}><View style={s.courseCopy}><Text style={s.courseTitle}>{course.title}</Text><Text style={s.courseDescription}>{course.description}</Text><Text style={s.comingSoon}>COMING SOON</Text></View></View>)}
-          {!courses.some(course => courseFilter === "All" || course.id.startsWith(courseFilter.toLowerCase() + "_")) && <Text style={s.body}>No courses available in this category. Try again later.</Text>}
-          <Text style={s.section}>Your learning routine</Text>
-          <SurfaceCard>
-            {[
-              {n:"01",title:"Learn one concept",detail:"Understand the method before memorising shortcuts."},
-              {n:"02",title:"Try a few questions",detail:"Apply the concept with guided practice."},
-              {n:"03",title:"Review every mistake",detail:"See why an answer is right and what to improve."},
-              {n:"04",title:"Return and revise",detail:"Revisit difficult topics after a gap."},
-            ].map((step,index)=><View key={step.n} style={s.learningStep}><View style={s.stepNumber}><Text style={s.stepNumberText}>{step.n}</Text></View><View style={s.stepCopy}><Text style={s.stepTitle}>{step.title}</Text><Text style={s.small}>{step.detail}</Text></View>{index<3&&<View style={s.stepConnector}/>}</View>)}
-          </SurfaceCard>
-          <Text style={s.section}>Learn with us in Nizamabad</Text>
-          <View style={s.classroomCard}><Text style={s.classroomEyebrow}>OFFLINE + ONLINE LEARNING</Text><Text style={s.classroomTitle}>A teacher beside you. A plan in your pocket.</Text><Text style={s.classroomBody}>Use the app for daily practice and progress. Join classroom learning for guided teaching, doubt clearing and personal support at our Nizamabad coaching centre.</Text><View style={s.classroomPill}><Text style={s.classroomPillText}>NIZAMABAD · TELANGANA</Text></View></View>
-        </>}
+        {screen === "Learn" && <LearnScreen courses={courses} courseFilter={courseFilter} onFilter={setCourseFilter} onPractice={() => setScreen("Practice")} compactWidth={compactWidth} />}
         {screen === "Practice" && <>
           {learnerServicesEnabled && <SavedPractice key={sessionEpoch.current} baseUrl={API_BASE_URL} fetcher={authenticatedFetch} />}
         <PageHeader eyebrow="RRB NTPC · QUANTITATIVE APTITUDE" title="Practice with purpose." description="Timed sets · verified questions · worked solutions" compact={compactWidth} />
@@ -887,9 +868,8 @@ function AppContent() {
               {hint!==""&&<View style={s.hintPanel}><Text style={s.tag}>HINT</Text><Text style={s.body}>{hint}</Text></View>}
               {(questions[questionIndex].options || []).map((option, idx) => {
                 const raw = typeof option === "string" ? option : (option.text || option.value || option.label || option.key || "");
-                const match = typeof option === "string" ? option.match(/^\s*([A-Za-z0-9]+)[.)：:]?\s*/) : null;
-                const key = typeof option === "string" ? ((match || [])[1] || raw) : (option.key || option.label || String.fromCharCode(65 + idx));
-                return <TouchableOpacity accessibilityRole="button" key={idx} disabled={!!feedback || answerLoading || answerRequestKeys.current.has(questions[questionIndex].id)} onPress={() => setSelectedAnswer(key)} style={[s.option,selectedAnswer===key&&s.optionSelected]}>
+                const key = optionAnswerKey(idx);
+                return <TouchableOpacity accessibilityRole="button" key={idx} accessibilityState={{selected:selectedAnswer===key,disabled:!!feedback || answerLoading || answerRequestKeys.current.has(questions[questionIndex].id)}} disabled={!!feedback || answerLoading || answerRequestKeys.current.has(questions[questionIndex].id)} onPress={() => setSelectedAnswer(key)} style={[s.option,selectedAnswer===key&&s.optionSelected]}>
                   <Text style={[s.optionText,selectedAnswer===key&&s.optionTextSelected]}>{raw}</Text>
                 </TouchableOpacity>;
               })}
@@ -900,7 +880,7 @@ function AppContent() {
                 <Text style={s.small}>Source: {feedback.source_document}{feedback.source_page?" · page "+feedback.source_page:""}</Text>
               </View>}
               {questionError!==""&&<Text style={[s.authMessage,{color:C.red}]}>{questionError}</Text>}
-              {!feedback ? <TouchableOpacity accessibilityRole="button" disabled={!selectedAnswer||answerLoading||remainingSeconds===0} onPress={submitAnswer} style={[s.primaryButton,(!selectedAnswer||answerLoading)&&s.dimmed]}>{answerLoading?<ActivityIndicator color={C.bg}/>:<Text style={s.primaryButtonText}>{answerRequestKeys.current.has(questions[questionIndex].id) ? "Retry same answer" : "Submit answer"}</Text>}</TouchableOpacity> :
+              {!feedback ? <TouchableOpacity accessibilityRole="button" disabled={!selectedAnswer||answerLoading||(remainingSeconds===0&&!answerRequestKeys.current.has(questions[questionIndex].id))} onPress={submitAnswer} style={[s.primaryButton,(!selectedAnswer||answerLoading)&&s.dimmed]}>{answerLoading?<ActivityIndicator color={C.bg}/>:<Text style={s.primaryButtonText}>{answerRequestKeys.current.has(questions[questionIndex].id) ? "Retry same answer" : "Submit answer"}</Text>}</TouchableOpacity> :
                 <TouchableOpacity accessibilityRole="button" onPress={questionIndex+1<questions.length?()=>setQuestionIndex(i=>i+1):loadMoreQuestions} disabled={questionLoading} style={s.primaryButton}>{questionLoading?<ActivityIndicator color={C.bg}/>:<Text style={s.primaryButtonText}>{questionIndex+1<questions.length?"Next question":"Load more questions"}</Text>}</TouchableOpacity>}
             </>
           }
@@ -925,11 +905,7 @@ function AppContent() {
           </SurfaceCard>
           <View style={s.crossLinks}><TouchableOpacity accessibilityRole="button" onPress={startNewTest} style={s.crossLink}><Text style={s.crossLinkText}>Practice another set →</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Revision")} style={s.crossLink}><Text style={s.crossLinkText}>Review weak topics →</Text></TouchableOpacity></View>
         </>}
-        {screen === "Revision" && <>
-          <PageHeader eyebrow="REVISION WORKSPACE" title="Make weak areas stronger." description="Use recorded performance to choose what to revisit." compact={compactWidth} />
-          <SurfaceCard><Text style={s.tag}>CURRENT PRIORITY</Text><Text style={s.cardTitle}>{summary?.weakest_topic?summary.weakest_topic.topic:"Build a reliable baseline"}</Text><Text style={s.body}>{summary?.weakest_topic?`Tracked accuracy: ${summary.weakest_topic.accuracy_pct}% across ${summary.weakest_topic.attempts} attempts. Review worked solutions and practise again after a short gap.`:"Answer verified questions first. Once enough attempts are recorded, this page highlights your lowest-accuracy topic."}</Text><ActionButton label={learnerServicesEnabled ? "Open saved revision practice" : "Open mixed practice"} onPress={() => setScreen("Practice")} variant="primary" /><ActionButton label="See topic analytics →" onPress={() => setScreen("Progress")} variant="secondary" /></SurfaceCard>
-          <SurfaceCard><Text style={s.cardTitle}>Revision routine</Text><Text style={s.body}>1. Re-read solution steps after a mistake.</Text><Text style={s.body}>2. Attempt another verified question without looking.</Text><Text style={s.body}>3. Return after a gap and compare accuracy and time.</Text><Text style={s.small}>This is a study workflow, not a claim that formal retention is already measured.</Text></SurfaceCard><ActionButton label="Go to practice workspace →" onPress={() => setScreen("Practice")} variant="secondary" />
-        </>}
+        {screen === "Revision" && <RevisionScreen summary={summary} learnerServicesEnabled={learnerServicesEnabled} compactWidth={compactWidth} onPractice={() => setScreen("Practice")} onProgress={() => setScreen("Progress")} />}
         {screen === "Services" && <>
           <PageHeader eyebrow="PROFILE & SUPPORT" title="Your space." description="Manage your learning experience and get help when needed." compact={compactWidth} /><SurfaceCard><Text style={s.cardTitle}>Tayar.ai learner account</Text><Text style={s.body}>Your practice history and progress are linked to your secure sign-in. Your answers remain private to your account.</Text><ActionButton label="Sign out securely" onPress={signOut} variant="danger" /></SurfaceCard>
           {process.env.EXPO_PUBLIC_ACCOUNT_LIFECYCLE_ENABLED === "true" && token && <AccountLifecycle key={sessionEpoch.current} baseUrl={API_BASE_URL} token={token} onAccepted={async receipt => {
@@ -985,45 +961,3 @@ function Metric({label,value,color}:{label:string,value:string,color:string}) {
   return <View style={s.metric}><View style={{width:7,height:7,borderRadius:4,backgroundColor:color,marginBottom:10}}/><Text style={s.metricLabel}>{label}</Text><Text style={s.metricValue}>{value}</Text></View>;
 }
 
-const s=StyleSheet.create({
-  flex:{flex:1},safe:{flex:1,backgroundColor:C.bg},loadingScreen:{flex:1,alignItems:"center",justifyContent:"center",gap:14},
-  authPage:{paddingHorizontal:22,paddingTop:24,paddingBottom:24,flexGrow:1,justifyContent:"center"},
-  minimalAuth:{width:"100%",maxWidth:420,alignSelf:"center"},
-  authDivider:{flexDirection:"row",alignItems:"center",gap:10,marginVertical:16},authDividerLine:{flex:1,height:1,backgroundColor:C.border},authDividerText:{color:C.muted,fontSize:10,fontWeight:"700"},
-  googleButton:{alignItems:"center",justifyContent:"center",minHeight:48,borderRadius:12,borderWidth:1,borderColor:C.border,backgroundColor:C.panel2,paddingHorizontal:14},googleButtonText:{color:C.text,fontSize:14,fontWeight:"700"},
-  brandBlock:{marginBottom:30},brand:{color:C.text,fontSize:24,fontWeight:"900",letterSpacing:1.3},kicker:{color:C.muted,fontSize:9,letterSpacing:1.2,marginTop:4,fontWeight:"700"},
-  authHero:{marginBottom:22},eyebrow:{color:C.teal,fontSize:10,fontWeight:"800",letterSpacing:1.7,marginBottom:10},authTitle:{color:C.text,fontSize:31,lineHeight:37,fontWeight:"800",letterSpacing:-.6,marginBottom:12},
-  body:{color:C.muted,fontSize:12,lineHeight:19},
-  section:{color:C.text,fontSize:16,fontWeight:"800",marginBottom:14},fieldLabel:{color:C.muted,fontSize:10,fontWeight:"800",letterSpacing:1,marginTop:10,marginBottom:7},
-  topicRow:{marginTop:13},topicHeader:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},topicName:{color:C.text,fontSize:12,fontWeight:"700"},topicAccuracy:{color:C.teal,fontSize:12,fontWeight:"800"},topicTrack:{height:5,borderRadius:8,backgroundColor:"#E2E8F0",marginTop:8,marginBottom:6,overflow:"hidden"},topicFill:{height:5,backgroundColor:C.teal,borderRadius:8},progressRow:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",paddingVertical:11,borderBottomWidth:1,borderBottomColor:C.border},progressValue:{color:C.text,fontSize:13,fontWeight:"800"},
-  timerRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:14,marginBottom:6,padding:12,borderRadius:13,backgroundColor:C.bg,borderWidth:1,borderColor:C.border},timerCaption:{color:C.muted,fontSize:9,fontWeight:"800",letterSpacing:1},timerValue:{color:C.teal,fontSize:23,fontWeight:"900",marginTop:4,fontVariant:["tabular-nums"]},timerReset:{paddingVertical:10,paddingHorizontal:12,borderRadius:10,borderWidth:1,borderColor:C.border},hintButton:{alignSelf:"flex-start",paddingVertical:9,paddingHorizontal:12,borderRadius:10,borderWidth:1,borderColor:C.border,marginTop:4,marginBottom:6},hintButtonText:{color:C.teal,fontSize:12,fontWeight:"800"},hintPanel:{padding:12,borderRadius:12,backgroundColor:C.panel2,marginTop:8,marginBottom:8,gap:6},
-  option:{padding:13,borderRadius:12,borderWidth:1,borderColor:C.border,marginTop:9,backgroundColor:C.bg},optionSelected:{borderColor:C.teal,backgroundColor:"#EAF0FF"},optionText:{color:C.muted,fontSize:13,lineHeight:19},optionTextSelected:{color:C.text,fontWeight:"700"},feedback:{borderWidth:1,borderRadius:12,padding:13,marginTop:14,gap:6},feedbackTitle:{fontSize:13,fontWeight:"800",marginBottom:4},
-  authMessage:{fontSize:12,lineHeight:18,marginTop:12},primaryButton:{backgroundColor:C.teal,borderRadius:13,paddingVertical:14,alignItems:"center",justifyContent:"center",marginTop:18,minHeight:48},primaryButtonText:{color:C.bg,fontWeight:"900",fontSize:14},dimmed:{opacity:.65},
-  modeSwitch:{paddingVertical:15,alignItems:"center"},modeText:{color:C.blue,fontSize:12,fontWeight:"700"},statusRow:{flexDirection:"row",alignItems:"center",marginBottom:16},statusDot:{width:7,height:7,borderRadius:4,marginRight:8},statusText:{color:C.muted,fontSize:11},
-  page:{paddingHorizontal:20,paddingTop:18,paddingBottom:30},top:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",minHeight:56,marginBottom:20},
-  chipRow:{flexDirection:"row",flexWrap:"wrap",gap:8,marginBottom:24},filterChip:{paddingHorizontal:15,paddingVertical:9,borderRadius:999,borderWidth:1,borderColor:C.border,backgroundColor:C.panel},filterChipActive:{backgroundColor:"#EAF0FF",borderColor:"#9FBBFF"},filterChipText:{color:C.text,fontSize:12,fontWeight:"700"},filterChipTextActive:{color:C.blue},examSectionTitle:{color:C.text,fontSize:18,fontWeight:"900",marginBottom:12},
-  avatar:{width:42,height:42,borderRadius:15,backgroundColor:C.panel2,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:C.border},
-  heading:{color:C.text,fontSize:35,lineHeight:40,fontWeight:"800",letterSpacing:-1},sub:{color:C.muted,fontSize:14,marginTop:10,marginBottom:22},
-  hero:{backgroundColor:C.panel,borderRadius:22,padding:18,borderWidth:1,borderColor:C.border,marginBottom:26},label:{color:C.muted,fontSize:10,letterSpacing:1.2,fontWeight:"800"},heroTitle:{color:C.text,fontSize:18,fontWeight:"700",marginTop:8},examHero:{backgroundColor:C.panel,borderRadius:22,padding:18,borderWidth:1,borderColor:C.border,marginBottom:24,shadowColor:"#182230",shadowOpacity:.06,shadowRadius:12,shadowOffset:{width:0,height:5},elevation:2},examHeroTop:{flexDirection:"row",alignItems:"center"},examLogo:{width:52,height:52,borderRadius:16,backgroundColor:"#EAF0FF",alignItems:"center",justifyContent:"center"},examLogoText:{color:C.blue,fontSize:12,fontWeight:"900"},examHeroCopy:{flex:1,marginLeft:13},examEyebrow:{color:C.muted,fontSize:10,fontWeight:"800",letterSpacing:1.1},examName:{color:C.text,fontSize:22,fontWeight:"900",marginTop:3},chevron:{color:C.blue,fontSize:24,fontWeight:"700"},examHeroRule:{height:1,backgroundColor:C.border,marginVertical:16},examHeroBottom:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},heroCta:{backgroundColor:C.teal,borderRadius:14,paddingHorizontal:17,paddingVertical:12},heroCtaText:{color:"#FFFFFF",fontSize:11,fontWeight:"900",letterSpacing:.6},sectionHeader:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:1},seeAll:{color:C.blue,fontSize:12,fontWeight:"800"},
-  todayStateCard:{padding:18,borderRadius:20,backgroundColor:C.panel,borderWidth:1,borderColor:C.border,marginBottom:20},todayGoalCard:{padding:18,borderRadius:22,backgroundColor:"#EEF5FF",borderWidth:1,borderColor:"#D7E5FF",marginBottom:20},todayCardHeader:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},todayEyebrow:{color:C.blue,fontSize:9,fontWeight:"900",letterSpacing:1.1},todayGoalTitle:{color:C.text,fontSize:21,fontWeight:"900",marginTop:7},streakPill:{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:10,paddingVertical:7,borderRadius:999,backgroundColor:C.panel},streakGlyph:{color:C.amber,fontSize:14},streakText:{color:C.text,fontSize:10,fontWeight:"800"},goalTrack:{height:9,borderRadius:99,backgroundColor:"#D7E5F5",marginTop:18,overflow:"hidden"},goalFill:{height:9,borderRadius:99,backgroundColor:C.teal},todayGoalDetail:{color:C.muted,fontSize:11,lineHeight:17,marginTop:10},todayContentMeta:{color:C.blue,fontSize:10,fontWeight:"800",marginTop:7},continueCard:{flexDirection:"row",alignItems:"center",gap:12,padding:16,borderRadius:20,backgroundColor:"#EAF0FF",borderWidth:1,borderColor:"#C9DBFF",marginBottom:14},continueIcon:{width:45,height:45,borderRadius:15,backgroundColor:C.teal,alignItems:"center",justifyContent:"center"},continueGlyph:{color:"#FFFFFF",fontSize:15,marginLeft:2},continueCopy:{flex:1},continueEyebrow:{color:C.blue,fontSize:9,fontWeight:"900",letterSpacing:1},continueTitle:{color:C.text,fontSize:16,fontWeight:"900",marginTop:5},continueDetail:{color:C.muted,fontSize:11,lineHeight:16,marginTop:4},continueArrow:{color:C.blue,fontSize:28,fontWeight:"700"},recommendationCard:{flexDirection:"row",alignItems:"center",gap:11,padding:14,borderRadius:18,backgroundColor:C.panel,borderWidth:1,borderColor:C.border,marginBottom:22},recommendationIcon:{width:38,height:38,borderRadius:13,backgroundColor:"#FFF3D6",alignItems:"center",justifyContent:"center"},recommendationGlyph:{color:C.amber,fontSize:20,fontWeight:"900"},recommendationTitle:{color:C.text,fontSize:13,fontWeight:"900",marginTop:5},recommendationDetail:{color:C.muted,fontSize:10,lineHeight:15,marginTop:3},recommendationButton:{paddingHorizontal:11,paddingVertical:9,borderRadius:10,backgroundColor:C.panel2},recommendationButtonText:{color:C.blue,fontSize:11,fontWeight:"900"},todaySkeleton:{gap:12},skeletonLineWide:{width:"62%",height:18,borderRadius:6,backgroundColor:C.panel2},skeletonLine:{width:"42%",height:12,borderRadius:6,backgroundColor:C.panel2},skeletonBlock:{height:48,borderRadius:14,backgroundColor:C.panel2},
-  track:{height:6,borderRadius:8,backgroundColor:"#263650",marginTop:20,marginBottom:12,overflow:"hidden"},fill:{height:6,width:"8%",backgroundColor:C.teal},small:{color:C.muted,fontSize:11,lineHeight:16},
-  grid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",marginBottom:22},metric:{width:"48.2%",minHeight:122,padding:13,borderRadius:17,backgroundColor:C.panel,borderWidth:1,borderColor:C.border,marginBottom:10},
-  metricLabel:{color:C.muted,fontSize:9,fontWeight:"800",letterSpacing:.5},metricValue:{color:C.text,fontSize:16,fontWeight:"800",marginTop:9,marginBottom:5},
-  cardTitle:{color:C.text,fontSize:15,fontWeight:"800",marginTop:10,marginBottom:8},tag:{color:C.teal,fontSize:9,fontWeight:"900",letterSpacing:1},
-  disabled:{borderRadius:12,padding:12,alignItems:"center",backgroundColor:"#202D43",marginTop:18},
-  navigation:{flexDirection:"row",flexWrap:"wrap",gap:6,backgroundColor:C.panel,borderRadius:16,borderWidth:1,borderColor:C.border,padding:6,marginBottom:22},navigationItem:{flexGrow:1,paddingVertical:10,paddingHorizontal:9,alignItems:"center",borderRadius:11},navigationActive:{backgroundColor:"#173C3D"},navigationText:{color:C.muted,fontSize:10,fontWeight:"800"},navigationTextActive:{color:C.teal},
-  nav:{flexDirection:"row",flexWrap:"wrap",gap:4,backgroundColor:C.panel,borderRadius:16,borderWidth:1,borderColor:C.border,padding:5,marginTop:8,marginBottom:14},navItem:{flexGrow:1,paddingVertical:12,paddingHorizontal:7,alignItems:"center",borderRadius:12},active:{backgroundColor:"#173C3D"},footer:{color:"#61728C",fontSize:10,lineHeight:16,textAlign:"center",marginTop:8},
-  historyRow:{paddingVertical:12,borderBottomWidth:1,borderBottomColor:C.border,gap:5},historyResult:{fontSize:9,fontWeight:"900",letterSpacing:1},
-  shortcutGrid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",marginBottom:22},shortcut:{width:"48.2%",minHeight:116,padding:14,borderRadius:18,backgroundColor:C.panel,borderWidth:1,borderColor:"#D9E1EC",marginBottom:10,justifyContent:"space-between",shadowColor:"#182230",shadowOpacity:.04,shadowRadius:8,shadowOffset:{width:0,height:3},elevation:1},shortcutTop:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},shortcutIcon:{width:32,height:32,borderRadius:11,backgroundColor:"#EEF3FB",alignItems:"center",justifyContent:"center"},shortcutGlyph:{color:C.blue,fontSize:15,fontWeight:"900"},shortcutArrow:{color:C.blue,fontSize:22,fontWeight:"600"},shortcutTitle:{color:C.text,fontSize:12,fontWeight:"900",marginTop:10},shortcutDetail:{color:C.muted,fontSize:10,lineHeight:15,marginTop:5},courseRail:{paddingRight:8,paddingBottom:8,gap:12},courseTile:{width:228,height:216,borderRadius:20,overflow:"hidden",backgroundColor:C.panel,borderWidth:1,borderColor:"#D9E1EC",shadowColor:"#182230",shadowOpacity:.06,shadowRadius:10,shadowOffset:{width:0,height:4},elevation:2,marginBottom:16},courseImage:{height:106,width:"100%",backgroundColor:"#DDE6F2"},courseImageShade:{position:"absolute",top:0,left:0,right:0,height:106,backgroundColor:"rgba(20,32,48,.16)"},courseBadge:{position:"absolute",top:12,left:12,paddingHorizontal:9,paddingVertical:5,borderRadius:8,backgroundColor:"rgba(255,255,255,.9)"},courseBadgeText:{color:C.blue,fontSize:8,fontWeight:"900",letterSpacing:.7},courseTileBody:{padding:13},courseTileTitle:{color:C.text,fontSize:15,fontWeight:"900"},courseTileDetail:{color:C.muted,fontSize:11,marginTop:4},courseTileMeta:{flexDirection:"row",alignItems:"center",marginTop:12},courseTileMetaIcon:{color:C.teal,fontSize:11,marginRight:5},courseTileMetaText:{color:C.muted,fontSize:10,fontWeight:"700",flex:1},courseTileArrow:{color:C.blue,fontSize:21,fontWeight:"600"},secondaryButton:{borderRadius:12,borderWidth:1,borderColor:C.border,paddingVertical:12,paddingHorizontal:14,alignItems:"center",marginTop:12},secondaryButtonText:{color:C.teal,fontSize:12,fontWeight:"800"},crossLinks:{flexDirection:"row",flexWrap:"wrap",gap:10,marginBottom:18},crossLink:{paddingVertical:9,paddingHorizontal:12,borderRadius:10,backgroundColor:C.panel2},crossLinkText:{color:C.blue,fontSize:11,fontWeight:"800"},serviceHeading:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},serviceBadge:{fontSize:9,fontWeight:"900",letterSpacing:1},endpoint:{color:C.teal,fontSize:12,fontWeight:"800",marginTop:8}
-,
-  contentArea:{flex:1},contentScroll:{flex:1},
-  bottomBar:{flexDirection:"row",alignItems:"center",justifyContent:"space-around",paddingTop:8,paddingBottom:8,paddingHorizontal:10,backgroundColor:C.panel,borderTopWidth:1,borderTopColor:C.border},tabButton:{flex:1,alignItems:"center",justifyContent:"center",minHeight:54,gap:3},tabIconWrap:{width:40,height:30,borderRadius:12,alignItems:"center",justifyContent:"center"},tabIconActive:{backgroundColor:"#EAF0FF"},tabGlyph:{fontSize:20,color:"#98A2B3",fontWeight:"700"},tabGlyphActive:{color:C.teal},tabLabel:{fontSize:10,color:"#667085",fontWeight:"700"},tabLabelActive:{color:C.teal,fontWeight:"900"},
-  brandCopy:{flex:1,paddingRight:16},greeting:{color:C.teal,fontSize:13,fontWeight:"800",marginBottom:8},momentumCard:{flexDirection:"row",alignItems:"center",padding:15,borderRadius:19,backgroundColor:"#EEF5FF",borderWidth:1,borderColor:"#D7E5FF",marginBottom:22,gap:12},momentumIcon:{width:42,height:42,borderRadius:15,backgroundColor:"#DCE9FF",alignItems:"center",justifyContent:"center"},momentumGlyph:{color:C.teal,fontSize:22},momentumCopy:{flex:1},momentumTitle:{color:C.text,fontSize:13,fontWeight:"900",marginBottom:5},momentumText:{color:C.muted,fontSize:11,lineHeight:17},
-  learnHero:{padding:19,borderRadius:22,backgroundColor:"#EAF0FF",borderWidth:1,borderColor:"#D7E5FF",marginBottom:24},learnBadge:{alignSelf:"flex-start",backgroundColor:"#D6E4FF",paddingHorizontal:10,paddingVertical:6,borderRadius:8},learnBadgeText:{color:C.blue,fontSize:9,fontWeight:"900",letterSpacing:1},learnHeroTitle:{color:C.text,fontSize:19,fontWeight:"900",marginTop:18,marginBottom:8},learnHeroBody:{color:C.muted,fontSize:12,lineHeight:19},
-  courseCard:{flexDirection:"row",alignItems:"center",gap:13,padding:15,borderRadius:18,backgroundColor:C.panel,borderWidth:1,borderColor:C.border,marginBottom:11},courseMuted:{opacity:.78},courseIcon:{width:48,height:48,borderRadius:16,backgroundColor:"#1B4050",alignItems:"center",justifyContent:"center"},courseGlyph:{fontSize:23,color:C.teal},courseIconMuted:{width:48,height:48,borderRadius:16,backgroundColor:C.panel2,alignItems:"center",justifyContent:"center"},courseGlyphMuted:{fontSize:21,color:C.muted},courseCopy:{flex:1},courseTitle:{color:C.text,fontSize:15,fontWeight:"900"},courseDescription:{color:C.muted,fontSize:11,lineHeight:17,marginTop:4},courseMeta:{color:C.teal,fontSize:9,fontWeight:"900",letterSpacing:.6,marginTop:9},comingSoon:{color:C.amber,fontSize:9,fontWeight:"900",letterSpacing:.8,marginTop:9},
-  learningStep:{flexDirection:"row",alignItems:"center",gap:12,minHeight:62},stepNumber:{width:34,height:34,borderRadius:12,backgroundColor:"#1B4050",alignItems:"center",justifyContent:"center"},stepNumberText:{color:C.teal,fontSize:11,fontWeight:"900"},stepCopy:{flex:1},stepTitle:{color:C.text,fontSize:12,fontWeight:"800",marginBottom:3},stepConnector:{position:"absolute",left:16,top:48,width:1,height:16,backgroundColor:C.border},
-  classroomCard:{padding:19,borderRadius:21,backgroundColor:"#172B3B",borderWidth:1,borderColor:"#2A4B58",marginBottom:18},classroomEyebrow:{color:C.teal,fontSize:9,fontWeight:"900",letterSpacing:1.2},classroomTitle:{color:C.text,fontSize:18,lineHeight:24,fontWeight:"900",marginTop:12,marginBottom:8},classroomBody:{color:"#B5C7D4",fontSize:12,lineHeight:19},classroomPill:{alignSelf:"flex-start",paddingHorizontal:10,paddingVertical:7,borderRadius:9,backgroundColor:"#24424D",marginTop:15},classroomPillText:{color:"#B9E8DE",fontSize:9,fontWeight:"900",letterSpacing:.8},
-  progressWelcome:{padding:17,borderRadius:18,backgroundColor:"#172D3D",borderWidth:1,borderColor:"#2A4B58",marginBottom:17},progressWelcomeTitle:{color:C.text,fontSize:14,fontWeight:"900",marginBottom:6},progressWelcomeText:{color:"#B5C7D4",fontSize:11,lineHeight:17},
-  revisionBanner:{flexDirection:"row",alignItems:"center",gap:12,padding:15,borderRadius:17,backgroundColor:C.panel2,borderWidth:1,borderColor:C.border,marginBottom:20},revisionIcon:{width:40,height:40,borderRadius:14,backgroundColor:"#23454C",alignItems:"center",justifyContent:"center"},revisionGlyph:{color:C.teal,fontSize:23},revisionTitle:{color:C.text,fontSize:13,fontWeight:"900"},revisionText:{color:C.muted,fontSize:11,marginTop:4},revisionArrow:{color:C.teal,fontSize:26,fontWeight:"700"},
-  signOutButton:{alignItems:"center",justifyContent:"center",paddingVertical:13,borderRadius:12,borderWidth:1,borderColor:"#75414B",marginTop:16},signOutText:{color:"#FF9BA3",fontSize:12,fontWeight:"900"}
-});

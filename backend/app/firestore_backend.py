@@ -235,12 +235,14 @@ async def list_attempts(*, user_id: str, limit: int = 100, offset: int = 0,
     client = get_firestore_client()
 
     def operation():
-        docs = list(client.collection("users").document(user_id).collection("attempts")
-                   .order_by("created_at", direction=firestore.Query.DESCENDING).stream())
+        query = client.collection("users").document(user_id).collection("attempts").order_by("created_at", direction=firestore.Query.DESCENDING)
+        if session_id is None:
+            query = query.offset(offset).limit(limit)
+        docs = list(query.stream())
         rows = [{"id": doc.id, **(doc.to_dict() or {})} for doc in docs]
         if session_id is not None:
             rows = [row for row in rows if row.get("session_id") == session_id]
-        return rows[offset:offset + limit]
+        return rows[offset:offset + limit] if session_id is not None else rows
 
     return await asyncio.to_thread(operation)
 

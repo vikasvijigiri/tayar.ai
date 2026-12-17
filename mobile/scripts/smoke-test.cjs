@@ -2,11 +2,12 @@ const fs = require('fs');
 // Normalize checkout line endings so source-contract checks behave the same on
 // Windows (CRLF) and CI/Linux (LF).
 const readText = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-const app = readText('App.tsx');
+const root = readText('App.tsx');
+const app = root + '\n' + readText('src/features/learn/LearnScreen.tsx') + '\n' + readText('src/features/revision/RevisionScreen.tsx');
 const contracts = readText('src/domain/contracts.ts');
 const apiClient = readText('src/api/client.ts');
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-const appComponent = app.slice(0, app.indexOf('\nfunction Metric('));
+const appComponent = root.slice(0, root.indexOf('\nfunction Metric('));
 const sessionGateIndex = appComponent.indexOf('  if (sessionLoading) {');
 const authGateIndex = appComponent.indexOf('  if (!token) {\n    return (');
 const lastHookIndex = Math.max(appComponent.lastIndexOf('useEffect('), appComponent.lastIndexOf('useState('), appComponent.lastIndexOf('useRef('));
@@ -85,7 +86,7 @@ if (!app.includes('screen === "Learn"') || !app.includes('screen === "Progress"'
 if (app.includes("Animated.spring(screenMotion")) throw new Error("Tab transitions must not bounce or translate the layout");
 if (app.includes("Animated.spring(scale") || app.includes("Animated.timing(counter")) throw new Error("Metrics must remain stable and immediately readable");
 if (!app.includes("accessibilityLabel={item.label}")) throw new Error("Bottom tabs need accessible labels");
-if (!app.includes("courses.filter") || !app.includes("setCourseFilter(chip)")) throw new Error("Course discovery must use functional category filters");
+if (!app.includes("filterCourses(courses, courseFilter)") || !app.includes("onFilter(chip)")) throw new Error("Course discovery must use functional category filters");
 if (!app.includes("NIZAMABAD · TELANGANA")) throw new Error("Nizamabad offline classroom card is missing");
 console.log("Learner experience checks passed: four tabs, icons, transitions, animated metrics, beginner onboarding, RRB/SSC discovery and Nizamabad classroom");
 if (!app.includes("useWindowDimensions")) throw new Error("Layouts must respond to actual device viewport changes");
