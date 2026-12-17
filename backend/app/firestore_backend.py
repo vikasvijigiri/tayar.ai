@@ -382,6 +382,9 @@ async def get_practice_session(*, user_id: str, session_id: str) -> dict[str, An
     session = await asyncio.to_thread(operation)
     if not session:
         return None
+    if not session.get("expires_at") and isinstance(session.get("created_at"), datetime):
+        # Historical sessions may be viewed but cannot accept new answers.
+        session["expires_at"] = session["created_at"]
     session["questions"] = [public_session_question(q) for qid in session.get("question_ids", [])
                             for q in [await get_question(str(qid))] if q]
     session["unavailable_question_count"] = len(session.get("question_ids", [])) - len(session["questions"])

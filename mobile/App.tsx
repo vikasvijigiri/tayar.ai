@@ -3,8 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
-  FlatList,
-  Image,
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
@@ -25,6 +23,8 @@ import { firebaseAuthErrorMessage, getFirebaseSessionToken, getFirebaseUser, sen
 import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS } from "./src/api/client";
 import { C, layout } from "./src/theme/tokens";
 import { s } from "./src/theme/appStyles";
+import { TodayScreen } from "./src/features/home/TodayScreen";
+import { Metric } from "./src/components/Metric";
 import { LearnScreen } from "./src/features/learn/LearnScreen";
 import { RevisionScreen } from "./src/features/revision/RevisionScreen";
 import { optionAnswerKey } from "./src/domain/learnerInteractions";
@@ -78,6 +78,7 @@ function AppContent() {
   const [screen, setScreen] = useState<AppScreen>("Today");
   const [courseFilter, setCourseFilter] = useState("All");
   const [todayRetry, setTodayRetry] = useState(0);
+  const [resumeSessionId, setResumeSessionId] = useState<string | null>(null);
   const [serviceChecks, setServiceChecks] = useState<Record<string, ServiceCheck>>({});
   const [serviceCheckLoading, setServiceCheckLoading] = useState(false);
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
@@ -295,6 +296,7 @@ function AppContent() {
     setHint("");
     setSummary(null);
     setTodayHome(null);
+    setResumeSessionId(null);
     setTodayError("");
     setScreen("Today");
     setAttemptHistory([]);
@@ -449,6 +451,7 @@ function AppContent() {
 
   useEffect(() => {
     if (!token) { setAttemptHistory([]); return; }
+    if (screen !== "Progress") return;
     let active = true;
     const loadHistory = async () => {
       setHistoryLoading(true);
@@ -817,36 +820,10 @@ function AppContent() {
         </View>
         <ServiceStatus status={apiStatus}/>
         
-        {screen === "Today" && <>
-        
-        
-        <PageHeader eyebrow="YOUR STUDY SPACE" leadingContent={<Text style={s.greeting}>{new Date().getHours()<12?"Good morning":new Date().getHours()<17?"Good afternoon":"Good evening"} 👋</Text>} title="What will you practise today?" description="One focused set is enough to keep moving." compact={compactWidth} />
-        <View style={s.examHero}>
-          <View style={s.examHeroTop}><View style={s.examLogo}><Text style={s.examLogoText}>RRB</Text></View><View style={s.examHeroCopy}><Text style={s.examEyebrow}>PREPARING FOR</Text><Text style={s.examName}>RRB NTPC</Text></View></View>
-        </View>
-        {todayLoading ? <View style={s.todayStateCard}><View style={s.todaySkeleton}><View style={s.skeletonLineWide}/><View style={s.skeletonLine}/><View style={s.skeletonBlock}/></View></View> : todayError ? <View style={s.todayStateCard}><Text style={s.tag}>TODAY’S PLAN</Text><Text style={s.cardTitle}>Your plan is temporarily unavailable</Text><Text style={s.body}>{todayError}</Text><ActionButton label="Retry today’s plan" onPress={() => setTodayRetry(v => v + 1)} /><ActionButton label="Open practice" onPress={() => setScreen("Practice")} variant="secondary" /></View> : <>
-          <View style={s.todayGoalCard}>
-            <View style={s.todayCardHeader}><View><Text style={s.todayEyebrow}>TODAY’S GOAL</Text><Text style={s.todayGoalTitle}>{todayHome?.goal.completed_questions ?? 0} of {todayHome?.goal.target_questions ?? 10} questions</Text></View><View style={s.streakPill}><Text style={s.streakGlyph}>✦</Text><Text style={s.streakText}>{todayHome?.goal.streak_days ?? 0} day streak</Text></View></View>
-            <View style={s.goalTrack}><View style={[s.goalFill,{width:`${todayHome?.goal.progress_pct ?? 0}%`}]}/></View>
-            <Text style={s.todayGoalDetail}>{todayHome?.goal.progress_pct ? `${todayHome.goal.progress_pct}% complete · keep your momentum.` : "A short verified set is ready when you are."}</Text>
-            <Text style={s.todayContentMeta}>{todayHome ? `${todayHome.content.verified_question_count} verified questions · ${todayHome.content.bank_version}` : "Source-verified practice content"}</Text>
-          </View>
-          <Text style={s.section}>Your next best step</Text>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open practice" onPress={() => setScreen("Practice")} activeOpacity={0.86} style={s.continueCard}>
-            <View style={s.continueIcon}><Text style={s.continueGlyph}>▶</Text></View><View style={s.continueCopy}><Text style={s.continueEyebrow}>RECOMMENDED FOR YOU</Text><Text style={s.continueTitle}>Open practice</Text><Text style={s.continueDetail}>{questions.length ? "Open your current practice workspace." : "Practice with source-verified questions."}</Text></View><Text style={s.continueArrow}>›</Text>
-          </TouchableOpacity>
-          <View style={s.recommendationCard}><View style={s.recommendationIcon}><Text style={s.recommendationGlyph}>↗</Text></View><View style={{flex:1}}><Text style={s.todayEyebrow}>SMART FOCUS</Text><Text style={s.recommendationTitle}>{todayHome?.recommendation.title || "Build your baseline"}</Text><Text style={s.recommendationDetail}>{todayHome?.recommendation.detail || "Your next recommendation will appear after a few answers."}</Text></View><TouchableOpacity accessibilityRole="button" onPress={() => todayHome?.recommendation.action === "start_practice" ? setScreen("Practice") : setScreen("Revision")} style={s.recommendationButton}><Text style={s.recommendationButtonText}>Open</Text></TouchableOpacity></View>
-          <View style={s.sectionHeader}><Text style={s.section}>Your progress</Text><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Progress")}><Text style={s.seeAll}>View all ›</Text></TouchableOpacity></View>
-          <View style={s.grid}><Metric label="ACCURACY" value={todayHome?.metrics.overall_accuracy_pct == null ? overallAccuracy : `${todayHome.metrics.overall_accuracy_pct}%`} color={C.teal}/><Metric label="LAST 5" value={todayHome?.metrics.last_5_accuracy_pct == null ? lastFiveAccuracy : `${todayHome.metrics.last_5_accuracy_pct}%`} color={C.blue}/><Metric label="QUESTIONS" value={todayHome ? String(todayHome.metrics.total_attempts) : "—"} color={C.amber}/></View>
-          <View style={s.sectionHeader}><Text style={s.section}>Explore courses</Text><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Learn")}><Text style={s.seeAll}>See all</Text></TouchableOpacity></View>
-          <HomeCourseRail courses={courses} onCourse={course => { if (course.id === "rrb_ntpc" && course.status === "published") setScreen("Practice"); else { setCourseFilter(course.id.startsWith("ssc_") ? "SSC" : "All"); setScreen("Learn"); } }} />
-          <Text style={s.section}>Quick actions</Text>
-          <View style={s.shortcutGrid}><Shortcut title="Practice" detail="Fresh timed set" onPress={startNewTest}/><Shortcut title="Progress" detail="Accuracy and trends" onPress={() => setScreen("Progress")}/><Shortcut title="Revision" detail="Review weak topics" onPress={() => setScreen("Revision")}/><Shortcut title="Learn" detail="Topics and exam paths" onPress={() => setScreen("Learn")}/></View>
-        </>}
-        </>}
+        {screen === "Today" && <TodayScreen compactWidth={compactWidth} todayHome={todayHome} todayLoading={todayLoading} todayError={todayError} hasQuestions={questions.length>0} courses={courses} overallAccuracy={overallAccuracy} lastFiveAccuracy={lastFiveAccuracy} primaryLabel={learnerServicesEnabled && todayHome?.primary_action.session_id ? "Resume saved practice" : "Open practice"} onPractice={() => { setResumeSessionId(learnerServicesEnabled ? todayHome?.primary_action.session_id ?? null : null); setScreen("Practice"); }} onRetry={() => setTodayRetry(v => v + 1)} onProgress={() => setScreen("Progress")} onRevision={() => setScreen("Revision")} onLearn={() => setScreen("Learn")} onCourse={course => { if (course.id === "rrb_ntpc" && course.status === "published") setScreen("Practice"); else { setCourseFilter(course.id.startsWith("ssc_") ? "SSC" : "All"); setScreen("Learn"); } }} />}
         {screen === "Learn" && <LearnScreen courses={courses} courseFilter={courseFilter} onFilter={setCourseFilter} onPractice={() => setScreen("Practice")} compactWidth={compactWidth} />}
         {screen === "Practice" && <>
-          {learnerServicesEnabled && <SavedPractice key={sessionEpoch.current} baseUrl={API_BASE_URL} fetcher={authenticatedFetch} />}
+          {learnerServicesEnabled && <SavedPractice key={sessionEpoch.current} baseUrl={API_BASE_URL} fetcher={authenticatedFetch} initialSessionId={resumeSessionId} />}
         <PageHeader eyebrow="RRB NTPC · QUANTITATIVE APTITUDE" title="Practice with purpose." description="Timed sets · verified questions · worked solutions" compact={compactWidth} />
         <SurfaceCard>
           <Text style={s.tag}>SOURCE-VERIFIED CONTENT</Text>
@@ -941,23 +918,6 @@ function percentWidth(value:number): `${number}%` {
   return `${Math.max(0, Math.min(100, value))}%`;
 }
 
-function HomeCourseRail({courses,onCourse}:{courses:Course[],onCourse:(course:Course)=>void}) {
-  const visibleCourses = courses;
-  const imageFor = (key:string) => key === "newspaper" ? "https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=640&q=80" : key === "reasoning" ? "https://images.unsplash.com/photo-1509228468518-180dd4864904?w=640&q=80" : "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=640&q=80";
-  return <FlatList horizontal data={visibleCourses} keyExtractor={course=>course.id} showsHorizontalScrollIndicator={false} contentContainerStyle={s.courseRail} accessibilityLabel="Available courses" renderItem={({item:course})=><TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open ${course.title} course`} onPress={() => onCourse(course)} activeOpacity={0.88} style={s.courseTile}>
-      <Image source={{uri:imageFor(course.image_key)}} style={s.courseImage}/><View style={s.courseImageShade}/><View style={s.courseBadge}><Text style={s.courseBadgeText}>{course.status === "published"?"AVAILABLE":"CATALOGUE"}</Text></View>
-      <View style={s.courseTileBody}><Text style={s.courseTileTitle}>{course.title}</Text><Text style={s.courseTileDetail}>{course.subtitle}</Text><View style={s.courseTileMeta}><Text style={s.courseTileMetaIcon}>◉</Text><Text style={s.courseTileMetaText}>{course.question_count ? `${course.question_count} verified questions` : "Details available"}</Text><Text style={s.courseTileArrow}>›</Text></View></View>
-    </TouchableOpacity>} />;
-}
-
-function Shortcut({title,detail,onPress}:{title:string,detail:string,onPress:()=>void}) {
-  const icon = title === "Practice" ? "▶" : title === "Progress" ? "↗" : title === "Revision" ? "↺" : "▦";
-  return <TouchableOpacity accessibilityRole="button" onPress={onPress} style={s.shortcut}><View style={s.shortcutTop}><View style={s.shortcutIcon}><Text style={s.shortcutGlyph}>{icon}</Text></View><Text style={s.shortcutArrow}>›</Text></View><Text style={s.shortcutTitle}>{title}</Text><Text style={s.shortcutDetail}>{detail}</Text></TouchableOpacity>;
-}
 function ServiceStatus({status}:{status:ApiStatus}) {
   return <View style={s.statusRow}><View style={[s.statusDot,{backgroundColor:status==="online"?C.teal:status==="offline"?C.red:C.amber}]}/><Text style={s.statusText}>{status==="online"?"Learning services connected":status==="offline"?"Service unavailable · retry later":"Connecting to learning services…"}</Text></View>;
 }
-function Metric({label,value,color}:{label:string,value:string,color:string}) {
-  return <View style={s.metric}><View style={{width:7,height:7,borderRadius:4,backgroundColor:color,marginBottom:10}}/><Text style={s.metricLabel}>{label}</Text><Text style={s.metricValue}>{value}</Text></View>;
-}
-

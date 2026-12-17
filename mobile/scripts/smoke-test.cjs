@@ -3,11 +3,11 @@ const fs = require('fs');
 // Windows (CRLF) and CI/Linux (LF).
 const readText = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 const root = readText('App.tsx');
-const app = root + '\n' + readText('src/features/learn/LearnScreen.tsx') + '\n' + readText('src/features/revision/RevisionScreen.tsx');
+const app = root + '\n' + readText('src/features/learn/LearnScreen.tsx') + '\n' + readText('src/features/revision/RevisionScreen.tsx') + '\n' + readText('src/features/home/TodayScreen.tsx') + '\n' + readText('src/components/Metric.tsx');
 const contracts = readText('src/domain/contracts.ts');
 const apiClient = readText('src/api/client.ts');
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-const appComponent = root.slice(0, root.indexOf('\nfunction Metric('));
+const appComponent = root;
 const sessionGateIndex = appComponent.indexOf('  if (sessionLoading) {');
 const authGateIndex = appComponent.indexOf('  if (!token) {\n    return (');
 const lastHookIndex = Math.max(appComponent.lastIndexOf('useEffect('), appComponent.lastIndexOf('useState('), appComponent.lastIndexOf('useRef('));

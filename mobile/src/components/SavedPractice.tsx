@@ -14,7 +14,7 @@ type SavedSession = { id: string; expires_at: string; completed_at: string | nul
   questions: Question[]; answers: { question_id: string; is_correct: boolean }[];
   unavailable_question_count: number };
 
-export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: Fetcher }) {
+export function SavedPractice({ baseUrl, fetcher, initialSessionId }: { baseUrl: string; fetcher: Fetcher; initialSessionId?: string | null }) {
   const [sessions, setSessions] = useState<{ id: string; created_at: string; expires_at?: string; completed_at?: string | null }[]>([]);
   const [session, setSession] = useState<SavedSession | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,9 +62,10 @@ export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: 
       if (!Array.isArray(body?.sessions)) throw new Error("Invalid saved session list.");
       if (active.current) setSessions(body.sessions);
     }).catch(() => { if (active.current) setMessage("Could not load saved sessions. Try again shortly."); });
+    if (initialSessionId) void perform(() => load(initialSessionId));
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => { active.current = false; clearInterval(timer); };
-  }, []);
+  }, [initialSessionId]);
 
   const create = (mode: "practice" | "revision") => perform(async () => {
     if (pendingAnswer.current) throw new Error("Confirm the pending answer before starting another session.");
