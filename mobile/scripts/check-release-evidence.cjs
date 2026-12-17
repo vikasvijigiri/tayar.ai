@@ -8,6 +8,7 @@ const coverage = JSON.parse(read("coverage-status.json"));
 for (const name of ["smoke","auth_validation","authenticated_navigation"]) assert.equal(coverage[name],"passed",name+" did not pass");
 const provenance = read("candidate-provenance.txt");
 assert(provenance.split(/\r?\n/).includes("candidate_sha="+sha),"Candidate SHA mismatch");
+assert(provenance.split(/\r?\n/).includes("build_sha="+sha),"Build SHA mismatch");
 assert(/^[a-f0-9]{64}\s+.*\.apk$/m.test(provenance),"APK checksum missing");
 for (const name of ["smoke.xml","auth-validation.xml","authenticated-navigation.xml"]) {
   const xml = read(name);

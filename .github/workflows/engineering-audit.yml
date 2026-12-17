@@ -105,6 +105,8 @@ jobs:
       - name: Frontend audit summary
         if: always()
         run: python3 audits/engineering/summarize-frontend.py
+      - name: Release evidence validator regression tests
+        run: node --test mobile/scripts/release-evidence-test.cjs
       - name: Existing mobile tests
         if: always()
         run: npm run typecheck --prefix mobile && npm test --prefix mobile
