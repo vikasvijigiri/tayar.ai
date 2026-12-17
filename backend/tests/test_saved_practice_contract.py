@@ -21,3 +21,13 @@ def test_revision_only_latest_incorrect_answers_at_least_one_day_old():
         {"question_id": "due", "is_correct": False, "created_at": old},
     ]
     assert due_question_ids(rows, now) == ["due"]
+
+
+def test_export_projection_does_not_expose_internal_fields():
+    from app.learner import public_export_record
+
+    result = public_export_record("attempts", {"id": "a", "user_id": "private", "internal": True, "is_correct": True})
+    assert result["id"] == "a"
+    assert result["is_correct"] is True
+    assert "user_id" not in result
+    assert "internal" not in result

@@ -107,6 +107,8 @@ async def create_session(payload: NewSession, idempotency_key: UUID = Header(ali
             raise HTTPException(404, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(403, "Account access restricted.") from exc
     return await rpc(ctx, "create_practice_session", {
         "p_session_id": str(idempotency_key), "p_exam_id": payload.exam_id,
         "p_count": payload.count, "p_mode": payload.mode,
@@ -217,7 +219,8 @@ async def export_data(dataset: Literal["attempts", "practice_sessions"] = "attem
         from app.firestore_backend import list_attempts, list_practice_sessions
         data = (await list_attempts(user_id=ctx.user_id, limit=limit, offset=offset)
                 if dataset == "attempts" else await list_practice_sessions(user_id=ctx.user_id, limit=limit, offset=offset))
-        return {"learner_id": ctx.user_id, "dataset": dataset, "records": data,
+        return {"learner_id": ctx.user_id, "dataset": dataset,
+                "records": [public_export_record(dataset, record) for record in data],
                 "next_offset": offset + limit if len(data) == limit else None}
     fields = ("id,question_id,answer_given,is_correct,elapsed_ms,confidence,created_at" if dataset == "attempts"
               else "id,exam_id,mode,question_ids,created_at,expires_at,completed_at")
@@ -227,3 +230,10 @@ async def export_data(dataset: Literal["attempts", "practice_sessions"] = "attem
     return {"learner_id": ctx.user_id, "dataset": dataset,
             "records": [{key: row.get(key) for key in fields.split(",")} for row in data[:limit]],
             "next_offset": offset + limit if len(data) > limit else None}
+
+
+def public_export_record(dataset: str, record: dict) -> dict:
+    """Keep internal identity and authorization metadata out of portable exports."""
+    fields = ("id", "question_id", "answer_given", "is_correct", "elapsed_ms", "confidence", "created_at", "session_id") if dataset == "attempts" else (
+        "id", "exam_id", "mode", "question_ids", "created_at", "expires_at", "completed_at")
+    return {key: record.get(key) for key in fields}
