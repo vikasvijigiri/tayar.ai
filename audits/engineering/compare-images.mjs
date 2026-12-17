@@ -1,0 +1,13 @@
+import fs from "node:fs";
+import pixelmatch from "pixelmatch";
+import { PNG } from "pngjs";
+const [baseline, candidate, output] = process.argv.slice(2);
+if (!baseline || !candidate || !output) throw new Error("Usage: compare-images baseline.png candidate.png diff.png");
+const a = PNG.sync.read(fs.readFileSync(baseline));
+const b = PNG.sync.read(fs.readFileSync(candidate));
+if (a.width !== b.width || a.height !== b.height) throw new Error("Screenshot dimensions differ");
+const diff = new PNG({width:a.width,height:a.height});
+const changed = pixelmatch(a.data,b.data,diff.data,a.width,a.height,{threshold:0.1});
+fs.writeFileSync(output,PNG.sync.write(diff));
+console.log(JSON.stringify({changed,pixels:a.width*a.height,ratio:changed/(a.width*a.height)}));
+if (changed > 0) process.exitCode=1;

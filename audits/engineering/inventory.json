@@ -1,0 +1,177 @@
+[
+  {
+    "id": 1,
+    "tool": "Opengrep",
+    "status": "existing"
+  },
+  {
+    "id": 2,
+    "tool": "Ruff",
+    "status": "existing"
+  },
+  {
+    "id": 3,
+    "tool": "ESLint",
+    "status": "configured"
+  },
+  {
+    "id": 4,
+    "tool": "Radon",
+    "status": "configured"
+  },
+  {
+    "id": 5,
+    "tool": "jscpd",
+    "status": "configured"
+  },
+  {
+    "id": 6,
+    "tool": "dependency-cruiser",
+    "status": "configured"
+  },
+  {
+    "id": 7,
+    "tool": "Import Linter",
+    "status": "configured"
+  },
+  {
+    "id": 8,
+    "tool": "pytest",
+    "status": "existing"
+  },
+  {
+    "id": 9,
+    "tool": "coverage.py",
+    "status": "configured"
+  },
+  {
+    "id": 10,
+    "tool": "Jest",
+    "status": "pending"
+  },
+  {
+    "id": 11,
+    "tool": "React Native Testing Library",
+    "status": "pending"
+  },
+  {
+    "id": 12,
+    "tool": "Maestro",
+    "status": "existing"
+  },
+  {
+    "id": 13,
+    "tool": "Appium",
+    "status": "device prerequisite"
+  },
+  {
+    "id": 14,
+    "tool": "Pixelmatch",
+    "status": "configured"
+  },
+  {
+    "id": 15,
+    "tool": "Storybook",
+    "status": "pending"
+  },
+  {
+    "id": 16,
+    "tool": "Android Accessibility Test Framework",
+    "status": "device prerequisite"
+  },
+  {
+    "id": 17,
+    "tool": "MobSF",
+    "status": "APK prerequisite"
+  },
+  {
+    "id": 18,
+    "tool": "OWASP ZAP",
+    "status": "configured"
+  },
+  {
+    "id": 19,
+    "tool": "Bandit",
+    "status": "configured"
+  },
+  {
+    "id": 20,
+    "tool": "OpenSSF Scorecard",
+    "status": "configured"
+  },
+  {
+    "id": 21,
+    "tool": "Trivy",
+    "status": "configured"
+  },
+  {
+    "id": 22,
+    "tool": "Gitleaks",
+    "status": "configured"
+  },
+  {
+    "id": 23,
+    "tool": "Syft",
+    "status": "configured"
+  },
+  {
+    "id": 24,
+    "tool": "k6",
+    "status": "configured"
+  },
+  {
+    "id": 25,
+    "tool": "Perfetto",
+    "status": "device prerequisite"
+  },
+  {
+    "id": 26,
+    "tool": "GlitchTip",
+    "status": "server prerequisite"
+  },
+  {
+    "id": 27,
+    "tool": "Prometheus",
+    "status": "existing"
+  },
+  {
+    "id": 28,
+    "tool": "Grafana OSS",
+    "status": "existing"
+  },
+  {
+    "id": 29,
+    "tool": "Allure Report",
+    "status": "configured"
+  },
+  {
+    "id": 30,
+    "tool": "ReportPortal",
+    "status": "server prerequisite"
+  },
+  {
+    "id": 31,
+    "tool": "MkDocs",
+    "status": "configured"
+  },
+  {
+    "id": 32,
+    "tool": "OpenProject",
+    "status": "server prerequisite"
+  },
+  {
+    "id": 33,
+    "tool": "Backstage",
+    "status": "server prerequisite"
+  },
+  {
+    "id": 34,
+    "tool": "Woodpecker CI",
+    "status": "runner prerequisite"
+  },
+  {
+    "id": 35,
+    "tool": "Open Policy Agent",
+    "status": "configured"
+  }
+]

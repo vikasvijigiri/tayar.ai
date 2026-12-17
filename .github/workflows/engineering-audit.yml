@@ -1,0 +1,135 @@
+name: Engineering Audit
+on:
+  push:
+    branches: ["audit/**"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements-dev.txt -r audits/engineering/python-requirements.txt
+      - run: mkdir -p audit-reports/engineering
+      - name: Ruff baseline
+        if: always()
+        run: ruff check backend/app backend/tests --output-format=json > audit-reports/engineering/ruff.json
+      - name: Bandit baseline
+        if: always()
+        run: bandit -r backend/app -f json -o audit-reports/engineering/bandit.json
+      - name: Radon complexity
+        if: always()
+        run: |
+          radon cc backend/app -j > audit-reports/engineering/radon-complexity.json
+          radon mi backend/app -j > audit-reports/engineering/radon-maintainability.json
+      - name: Import Linter
+        if: always()
+        run: PYTHONPATH=backend lint-imports --config audits/engineering/importlinter.ini
+      - name: Full backend tests and coverage
+        if: always()
+        working-directory: backend
+        run: PYTHONPATH=. pytest tests -q --cov=app --cov-report=term-missing --cov-report=xml:../audit-reports/engineering/coverage.xml --junitxml=../audit-reports/engineering/backend-junit.xml
+      - name: MkDocs build
+        if: always()
+        run: mkdocs build --strict -f audits/engineering/mkdocs.yml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-engineering-evidence
+          path: |
+            audit-reports/engineering/coverage.xml
+            audit-reports/engineering/backend-junit.xml
+            audit-reports/engineering/radon-*.json
+            audit-reports/engineering/site
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install isolated open-source audit tools
+        working-directory: audits/engineering
+        run: npm install --no-save --package-lock=false eslint@9.39.1 typescript-eslint@8.48.1 eslint-plugin-react-hooks@7.0.1 dependency-cruiser@17.3.1 jscpd@4.0.5 pixelmatch@7.1.0 pngjs@7.0.0
+      - run: npm ci --prefix mobile --no-audit --no-fund
+      - run: mkdir -p audit-reports/engineering
+      - name: ESLint
+        if: always()
+        run: audits/engineering/node_modules/.bin/eslint --config audits/engineering/eslint.config.mjs mobile/App.tsx mobile/src --format json --output-file audit-reports/engineering/eslint.json
+      - name: Dependency architecture
+        if: always()
+        run: audits/engineering/node_modules/.bin/depcruise --config audits/engineering/dependency-cruiser.cjs --output-type json mobile/App.tsx mobile/src > audit-reports/engineering/dependencies.json
+      - name: Code duplication
+        if: always()
+        run: audits/engineering/node_modules/.bin/jscpd --reporters json --output audit-reports/engineering/duplication --ignore "**/node_modules/**" backend/app mobile/src mobile/App.tsx
+      - name: Pixelmatch comparator smoke
+        if: always()
+        working-directory: audits/engineering
+        run: |
+          node --input-type=module -e 'import {PNG} from "pngjs"; import fs from "node:fs"; const p=new PNG({width:2,height:2}); fs.writeFileSync("/tmp/a.png",PNG.sync.write(p));'
+          node compare-images.mjs /tmp/a.png /tmp/a.png /tmp/diff.png
+      - name: Existing mobile tests
+        if: always()
+        run: npm run typecheck --prefix mobile && npm test --prefix mobile
+  supply-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [trivy, gitleaks, syft, scorecard, opa]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Trivy filesystem
+        if: matrix.tool == 'trivy'
+        run: docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.67.2 fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 /src
+      - name: Gitleaks redacted history scan
+        if: matrix.tool == 'gitleaks'
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 git --redact=100 /repo
+      - name: Syft software inventory
+        if: matrix.tool == 'syft'
+        run: |
+          mkdir -p audit-reports/engineering
+          docker run --rm -v "$PWD:/src:ro" anchore/syft:v1.38.0 dir:/src -o cyclonedx-json > audit-reports/engineering/sbom.json
+          python -c 'import json; r=json.load(open("audit-reports/engineering/sbom.json")); print("SBOM components:",len(r.get("components",[])))'
+      - name: OpenSSF Scorecard
+        if: matrix.tool == 'scorecard'
+        run: docker run --rm gcr.io/openssf/scorecard:v5.3.0 --repo=https://github.com/${{ github.repository }} --format=json
+      - name: OPA release policy tests
+        if: matrix.tool == 'opa'
+        run: docker run --rm -v "$PWD/audits/engineering:/policy:ro" openpolicyagent/opa:1.10.1 test /policy -v
+      - uses: actions/upload-artifact@v4
+        if: matrix.tool == 'syft' && always()
+        with:
+          name: engineering-sbom
+          path: audit-reports/engineering/sbom.json
+  local-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements-dev.txt
+      - name: Start ephemeral local API
+        working-directory: backend
+        run: |
+          uvicorn app.main:app --host 127.0.0.1 --port 8000 >/tmp/audit-api.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && exit 0; sleep 1; done
+          exit 1
+      - name: k6 health benchmark
+        run: docker run --rm --network host -e AUDIT_BASE_URL=http://127.0.0.1:8000 -v "$PWD/audits/engineering:/audit:ro" grafana/k6:1.4.2 run /audit/k6-health.js
+      - name: ZAP passive baseline
+        if: always()
+        run: docker run --rm --network host ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:8000 -m 1
