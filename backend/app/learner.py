@@ -177,6 +177,10 @@ async def submit_answer(session_id: UUID, payload: SessionAnswer,
                                                 answer_given=payload.answer_given, elapsed_ms=payload.elapsed_ms)
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(403, "Account access restricted.") from exc
     return await rpc(ctx, "submit_practice_answer", {
         "p_session_id": str(session_id), "p_question_id": str(payload.question_id),
         "p_key": str(idempotency_key), "p_answer": payload.answer_given, "p_elapsed": payload.elapsed_ms,
@@ -187,16 +191,19 @@ async def submit_answer(session_id: UUID, payload: SessionAnswer,
 async def revision_due(ctx: Learner = Depends(authenticated_learner),
                        limit: int = Query(default=20, ge=1, le=50)):
     if ctx.firestore:
-        from app.firestore_backend import get_question, list_attempts
+        from datetime import datetime, timezone
+
+        from app.firestore_backend import due_question_ids, get_question, list_attempts
         attempts = await list_attempts(user_id=ctx.user_id, limit=1000)
         items = []
-        for attempt in attempts:
-            if attempt.get("is_correct") is False:
-                question = await get_question(str(attempt.get("question_id")))
-                if question:
-                    items.append({"question_id": attempt.get("question_id"), "question_text": question.get("question_text"),
-                                  "source_document": question.get("source_document"), "source_page": question.get("source_page")})
-        return {"items": items[:limit], "schedule": "Incorrect verified answers are due for revision."}
+        for question_id in due_question_ids(attempts, datetime.now(timezone.utc)):
+            question = await get_question(question_id)
+            if question:
+                items.append({"question_id": question_id, "question_text": question.get("question_text"),
+                              "source_document": question.get("source_document"), "source_page": question.get("source_page")})
+            if len(items) >= limit:
+                break
+        return {"items": items, "schedule": "Latest incorrect answers become due after 24 hours; a later correct answer removes them."}
     return {"items": await rpc(ctx, "due_revision", {"p_limit": limit}),
             "schedule": "Latest incorrect answers become due after 24 hours; a later correct answer removes them."}
 

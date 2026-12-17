@@ -15,9 +15,10 @@ type SavedSession = { id: string; expires_at: string; completed_at: string | nul
   unavailable_question_count: number };
 
 export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: Fetcher }) {
-  const [sessions, setSessions] = useState<{ id: string; created_at: string }[]>([]);
+  const [sessions, setSessions] = useState<{ id: string; created_at: string; expires_at?: string; completed_at?: string | null }[]>([]);
   const [session, setSession] = useState<SavedSession | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [message, setMessage] = useState("");
   const [now, setNow] = useState(Date.now());
   const active = useRef(true);
@@ -48,11 +49,12 @@ export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: 
     }
   };
   const perform = async (work: () => Promise<void>) => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true); setMessage("");
     try { await work(); }
     catch (error) { if (active.current) setMessage(error instanceof Error ? error.message : "Please retry."); }
-    finally { if (active.current) setBusy(false); }
+    finally { busyRef.current = false; if (active.current) setBusy(false); }
   };
   useEffect(() => {
     active.current = true;
@@ -65,6 +67,7 @@ export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: 
   }, []);
 
   const create = (mode: "practice" | "revision") => perform(async () => {
+    if (pendingAnswer.current) throw new Error("Confirm the pending answer before starting another session.");
     if (pendingCreate.current && pendingCreate.current.mode !== mode) {
       throw new Error("Retry the same session type to confirm the previous request first.");
     }
@@ -99,8 +102,8 @@ export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: 
       headers: { "Content-Type": "application/json", "Idempotency-Key": pending.key },
       body: JSON.stringify({ question_id: pending.question_id, answer_given: pending.answer_given, elapsed_ms: pending.elapsed_ms }) });
     if (body?.saved !== true || typeof body.is_correct !== "boolean") throw new Error("Answer save could not be confirmed.");
-    pendingAnswer.current = null;
     await load(session.id);
+    pendingAnswer.current = null;
     if (active.current) setMessage(body.is_correct ? "Correct. Your answer is saved." : "Saved. This mistake will become due for revision in 24 hours.");
   });
   const exportRecords = () => perform(async () => {
@@ -128,7 +131,7 @@ export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: 
     <ActionButton label="Start saved practice" onPress={() => create("practice")} disabled={busy} />
     <ActionButton label="Practise due mistakes" onPress={() => create("revision")} disabled={busy} variant="secondary" />
     {!session && sessions.slice(0, 5).map(item => <ActionButton key={item.id}
-      label={"Open session · " + new Date(item.created_at).toLocaleDateString()}
+      label={(item.completed_at || !item.expires_at || Date.parse(item.expires_at) <= now ? "View session" : "Resume session") + " · " + new Date(item.created_at).toLocaleString()}
       onPress={() => perform(() => load(item.id))} disabled={busy} variant="secondary" />)}
     {session && <View>
       <Text style={textStyle}>{session.answers.length} answers saved · {seconds}s remaining</Text>

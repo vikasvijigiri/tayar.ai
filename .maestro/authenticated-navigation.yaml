@@ -11,39 +11,35 @@ tags:
 - tapOn: "SMS verification code"
 - inputText: "${TEST_OTP}"
 - tapOn: "^Verify$"
-- assertVisible: "One step closer"
+- extendedWaitUntil:
+    visible: "What will you practise today?"
+    timeout: 30000
 - takeScreenshot: 01-today
-# Exercise the main navigation destinations.
 - tapOn: "^Learn$"
-- assertVisible: "Learn at your pace."
-- takeScreenshot: 02-learn
+- assertVisible: "Choose your exam"
+- tapOn: "^SSC$"
+- assertNotVisible: "AVAILABLE NOW · OPEN PRACTICE"
+- takeScreenshot: 02-learn-ssc
+- tapOn: "^RRB$"
+- takeScreenshot: 03-learn-rrb
 - tapOn: "^Practice$"
 - assertVisible: "Practice with purpose."
 - assertVisible: "SOURCE-VERIFIED CONTENT"
-- takeScreenshot: 03-practice
+- takeScreenshot: 04-practice
 - tapOn: "^Progress$"
 - assertVisible: "Look how far"
-- takeScreenshot: 04-progress
-# Exercise the revision workspace and its navigation actions.
+- takeScreenshot: 05-progress
+- scrollUntilVisible:
+    element: "Your revision plan"
+    direction: DOWN
 - tapOn: "Your revision plan"
 - assertVisible: "CURRENT PRIORITY"
-- takeScreenshot: 05-revision
-- tapOn: "Go to practice workspace →"
-- assertVisible: "Practice with purpose."
-- takeScreenshot: 06-practice-from-revision
-# Check the account/service screen and all read-only service diagnostics.
+- takeScreenshot: 06-revision
 - tapOn: "^Today$"
 - tapOn: "Open profile and settings"
-- assertVisible: "Learning services."
-- tapOn: "Test core service checks"
-- assertVisible: "Liveness"
-- assertVisible: "Readiness"
-- assertVisible: "App configuration"
-- assertVisible: "Prometheus metrics are restricted"
-- assertVisible: "Verified question bank"
-- assertVisible: "Analytics summary"
-- assertVisible: "Attempt history"
-- takeScreenshot: 07-services
+- assertVisible: "Your space."
+- assertNotVisible: "Test core service checks"
+- takeScreenshot: 07-profile
 - tapOn: "Sign out securely"
 - assertVisible: "Continue with Google"
 - takeScreenshot: 08-signed-out
