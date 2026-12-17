@@ -1,5 +1,9 @@
+const path = require("node:path");
 module.exports = {
   preset: "@react-native/jest-preset",
+  transform: {
+    "^.+\\.[jt]sx?$": ["babel-jest", { configFile: path.join(__dirname, "babel.audit.cjs"), babelrc: false }],
+  },
   testMatch: ["<rootDir>/audit-tests/**/*.test.js"],
   collectCoverageFrom: ["src/components/ActionButton.tsx"],
   coverageDirectory: "../audit-reports/engineering/component-coverage",

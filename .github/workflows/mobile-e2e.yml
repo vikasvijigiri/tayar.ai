@@ -20,6 +20,8 @@ on:
       - ".github/workflows/mobile-e2e.yml"
       - ".github/scripts/run-native-audits.sh"
       - "audits/native/**"
+      - "mobile/babel.config.cjs"
+      - "mobile/babel.audit.cjs"
   workflow_dispatch:
 
 permissions:
