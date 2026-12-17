@@ -30,6 +30,11 @@ jobs:
             echo "required=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || ! git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null; then
+            echo "Base or head unavailable; running backend tests conservatively."
+            echo "required=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           files="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
           if printf '%s\n' "$files" | grep -Eq '^(backend/|\.github/workflows/backend-ci\.yml$)'; then
             echo "required=true" >> "$GITHUB_OUTPUT"

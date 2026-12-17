@@ -22,7 +22,13 @@ jobs:
         run: ruff check backend/app backend/tests --output-format=json > audit-reports/engineering/ruff.json
       - name: Bandit baseline
         if: always()
-        run: bandit -r backend/app -f json -o audit-reports/engineering/bandit.json
+        run: |
+          set +e
+          bandit -r backend/app -f json -o audit-reports/engineering/bandit.json
+          status=$?
+          set -e
+          python3 audits/engineering/summarize-bandit.py audit-reports/engineering/bandit.json
+          exit "$status"
       - name: Radon complexity
         if: always()
         run: |
@@ -35,6 +41,13 @@ jobs:
         if: always()
         working-directory: backend
         run: PYTHONPATH=. pytest tests -q --cov=app --cov-report=term-missing --cov-report=xml:../audit-reports/engineering/coverage.xml --junitxml=../audit-reports/engineering/backend-junit.xml
+      - name: Allure report from actual JUnit
+        if: always()
+        run: |
+          mkdir -p audit-reports/engineering/allure-input
+          cp audit-reports/engineering/backend-junit.xml audit-reports/engineering/allure-input/
+          npm install --prefix /tmp/tayar-allure --no-package-lock allure-commandline@2.34.1
+          /tmp/tayar-allure/node_modules/.bin/allure generate audit-reports/engineering/allure-input --clean -o audit-reports/engineering/allure
       - name: MkDocs build
         if: always()
         run: mkdocs build --strict -f audits/engineering/mkdocs.yml
@@ -47,6 +60,8 @@ jobs:
             audit-reports/engineering/backend-junit.xml
             audit-reports/engineering/radon-*.json
             audit-reports/engineering/site
+            audit-reports/engineering/allure
+            audit-reports/engineering/bandit-summary.json
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -75,9 +90,17 @@ jobs:
         run: |
           node --input-type=module -e 'import {PNG} from "pngjs"; import fs from "node:fs"; const p=new PNG({width:2,height:2}); fs.writeFileSync("/tmp/a.png",PNG.sync.write(p));'
           node compare-images.mjs /tmp/a.png /tmp/a.png /tmp/diff.png
+      - name: Frontend audit summary
+        if: always()
+        run: python3 audits/engineering/summarize-frontend.py
       - name: Existing mobile tests
         if: always()
         run: npm run typecheck --prefix mobile && npm test --prefix mobile
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-engineering-evidence
+          path: audit-reports/engineering/frontend-summary.json
   supply-chain:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -104,10 +127,12 @@ jobs:
           python -c 'import json; r=json.load(open("audit-reports/engineering/sbom.json")); print("SBOM components:",len(r.get("components",[])))'
       - name: OpenSSF Scorecard
         if: matrix.tool == 'scorecard'
-        run: docker run --rm gcr.io/openssf/scorecard:v5.3.0 --repo=https://github.com/${{ github.repository }} --format=json
+        env:
+          GITHUB_AUTH_TOKEN: ${{ github.token }}
+        run: docker run --rm -e GITHUB_AUTH_TOKEN ghcr.io/ossf/scorecard:v5.3.0 --repo=https://github.com/${{ github.repository }} --format=json
       - name: OPA release policy tests
         if: matrix.tool == 'opa'
-        run: docker run --rm -v "$PWD/audits/engineering:/policy:ro" openpolicyagent/opa:1.10.1 test /policy -v
+        run: docker run --rm -v "$PWD/audits/engineering:/policy:ro" openpolicyagent/opa:1.10.1 test /policy/policy.rego /policy/policy_test.rego -v
       - uses: actions/upload-artifact@v4
         if: matrix.tool == 'syft' && always()
         with:
