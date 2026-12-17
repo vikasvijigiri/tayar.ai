@@ -183,7 +183,7 @@ async def submit_answer(session_id: UUID, payload: SessionAnswer,
                                                 question_id=str(payload.question_id), idempotency_key=str(idempotency_key),
                                                 answer_given=payload.answer_given, elapsed_ms=payload.elapsed_ms)
         except LookupError as exc:
-            raise HTTPException(404, str(exc)) from exc
+            raise HTTPException(404, "Session or eligible verified questions not found.") from exc
         except ValueError as exc:
             raise HTTPException(409, "Session ended or answer already submitted.") from exc
         except PermissionError as exc:
