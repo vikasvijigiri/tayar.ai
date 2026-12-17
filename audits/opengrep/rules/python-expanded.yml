@@ -1,0 +1,133 @@
+rules:
+  - id: tayar-python-auth-unverified-jwt
+    languages: [python]
+    severity: ERROR
+    message: "Review JWT decoding with signature verification disabled."
+    metadata:
+      category: authentication-bypass
+    pattern: "jwt.decode(..., options={\"verify_signature\": False, ...}, ...)"
+  - id: tayar-python-hardcoded-secret
+    languages: [python]
+    severity: ERROR
+    message: "Review literal credential assignment; use environment or secret storage."
+    metadata:
+      category: hardcoded-credentials
+    patterns:
+      - pattern: "$NAME = $VALUE"
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: "(?i)^(api_?key|secret|password|access_?token|private_?key|client_?secret)$"
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: "^[\"'][^\"']{8,}[\"']$"
+  - id: tayar-python-sensitive-log
+    languages: [python]
+    severity: WARNING
+    message: "Review logging of credential-bearing variables."
+    metadata:
+      category: sensitive-logging
+    patterns:
+      - pattern: "$LOGGER.info($VALUE)"
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: "(?i)^(access_?token|refresh_?token|password|secret|otp|api_?key)$"
+  - id: tayar-python-sql-interpolation
+    languages: [python]
+    severity: ERROR
+    message: "Review interpolated SQL; use parameterized statements."
+    metadata:
+      category: injection
+    pattern-either:
+      - pattern: "$CUR.execute(f\"...\", ...)"
+      - pattern: "$CUR.execute($SQL % $ARGS, ...)"
+  - id: tayar-python-nosql-raw-filter
+    languages: [python]
+    severity: WARNING
+    message: "Review directly supplied request data used as a database filter."
+    metadata:
+      category: injection
+    pattern-either:
+      - pattern: "$COL.find(request.json())"
+      - pattern: "$COL.find_one(request.json())"
+  - id: tayar-python-public-write
+    languages: [python]
+    severity: ERROR
+    message: "Review explicit wildcard public CORS combined with credentials."
+    metadata:
+      category: access-control
+    pattern-either:
+      - pattern: "CORSMiddleware(..., allow_origins=[\"*\"], allow_credentials=True, ...)"
+      - pattern: "$APP.add_middleware(CORSMiddleware, ..., allow_origins=[\"*\"], allow_credentials=True, ...)"
+  - id: tayar-python-ssrf-request-url
+    languages: [python]
+    severity: WARNING
+    message: "Review outgoing HTTP calls directly using request query parameters."
+    metadata:
+      category: ssrf
+    pattern-either:
+      - pattern: "requests.get(request.query_params[...], ...)"
+      - pattern: "httpx.get(request.query_params[...], ...)"
+  - id: tayar-python-json-unchecked
+    languages: [python]
+    severity: WARNING
+    message: "Review parsing an HTTP response without an explicit status check in this expression."
+    metadata:
+      category: api-response
+    pattern-either:
+      - pattern: "requests.get(...).json()"
+      - pattern: "httpx.get(...).json()"
+  - id: tayar-python-timeout
+    languages: [python]
+    severity: WARNING
+    message: "Set an explicit timeout on requests calls."
+    metadata:
+      category: request-timeouts
+    patterns:
+      - pattern: requests.get(...)
+      - pattern-not: requests.get(..., timeout=$TIMEOUT, ...)
+  - id: tayar-python-weak-hash
+    languages: [python]
+    severity: WARNING
+    message: "Review MD5/SHA1 use; not suitable for password or security hashing."
+    metadata:
+      category: cryptography
+    pattern-either:
+      - pattern: "hashlib.md5(...)"
+      - pattern: "hashlib.sha1(...)"
+  - id: tayar-python-unsafe-yaml
+    languages: [python]
+    severity: ERROR
+    message: "Use safe YAML loading for untrusted content."
+    metadata:
+      category: input-validation
+    pattern-either:
+      - pattern: "yaml.load($DATA, Loader=yaml.Loader, ...)"
+      - pattern: "yaml.unsafe_load(...)"
+  - id: tayar-python-bare-except
+    languages: [python]
+    severity: WARNING
+    message: "Review broad exception handlers without explicit exception type."
+    metadata:
+      category: error-handling
+    pattern: "try:\n    ...\nexcept:\n    ..."
+  - id: tayar-python-debug
+    languages: [python]
+    severity: ERROR
+    message: "Do not enable application debug mode in production source."
+    metadata:
+      category: production-debug
+    pattern-either:
+      - pattern: "FastAPI(..., debug=True, ...)"
+      - pattern: "Flask(..., debug=True, ...)"
+      - pattern: "uvicorn.run(..., reload=True, ...)"
+  - id: tayar-python-backend-boundary
+    languages: [python]
+    severity: WARNING
+    message: "Review direct Firestore client creation outside persistence/auth adapters."
+    metadata:
+      category: architecture
+    pattern: "firestore.Client(...)"
+    paths:
+      exclude:
+        - "**/firestore_backend.py"
+        - "**/firebase_auth.py"
