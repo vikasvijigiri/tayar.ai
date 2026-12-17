@@ -1189,6 +1189,12 @@ async def list_verified_questions(
 ):
     """Return only active, source-verified questions and optionally focus on a weak topic."""
     if firestore_enabled():
+        authorization = request.headers.get("authorization", "").strip()
+        if authorization:
+            scheme, _, supplied = authorization.partition(" ")
+            if scheme.lower() != "bearer" or not supplied.strip():
+                raise HTTPException(401, "A valid Bearer access token is required.")
+            await resolve_app_user_id(None, supplied.strip(), "", "", "")
         try:
             questions = await get_published_questions(exam_id=exam_id, limit=limit, offset=offset)
         except ValueError as exc:
@@ -1394,10 +1400,12 @@ async def answer_verified_question(
                     "source_page": str(question.get("source_page"))}
         except HTTPException:
             raise
+        except PermissionError as exc:
+            raise HTTPException(403, "Account access restricted.") from exc
         except ValueError as exc:
-            raise HTTPException(409, str(exc)) from exc
+            raise HTTPException(409, "Idempotency-Key was already used for a different answer.") from exc
         except Exception as exc:
-            raise HTTPException(503, "Question or attempt service is temporarily unavailable.") from exc
+            raise HTTPException(503, "Attempt save could not be confirmed; retry safely.") from exc
 
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")

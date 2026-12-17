@@ -184,6 +184,9 @@ async def save_attempt(*, user_id: str, question_id: str, idempotency_key: str,
 
         @firestore.transactional
         def write(tx):
+            user_ref = _user_ref(client, user_id)
+            user = user_ref.get(transaction=tx)
+            enforce_active_access(user.to_dict() or {})
             snapshot = ref.get(transaction=tx)
             if snapshot.exists:
                 existing = snapshot.to_dict() or {}
@@ -195,9 +198,6 @@ async def save_attempt(*, user_id: str, question_id: str, idempotency_key: str,
                     raise ValueError("Idempotency-Key was already used for a different answer.")
                 return {"id": ref.id, **existing}, False
             if session_id is not None:
-                user_ref = _user_ref(client, user_id)
-                user = user_ref.get(transaction=tx)
-                enforce_active_access(user.to_dict() or {})
                 session_ref = user_ref.collection("practice_sessions").document(session_id)
                 session_snapshot = session_ref.get(transaction=tx)
                 session = session_snapshot.to_dict() or {}
