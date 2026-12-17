@@ -82,10 +82,10 @@ console.log("Auth resilience checks passed: Firebase refresh, single-flight, log
 if (!app.includes('useState<AppScreen>("Today")')) throw new Error("App must open on Today after sign-in");
 for (const tab of ['label:"Today"','label:"Learn"','label:"Practice"','label:"Progress"']) if (!app.includes(tab)) throw new Error("Missing four-tab item: "+tab);
 if (!app.includes('screen === "Learn"') || !app.includes('screen === "Progress"')) throw new Error("Learner and progress screens must be present");
-if (!app.includes("Animated.spring(screenMotion")) throw new Error("Tab transitions must animate smoothly");
-if (!app.includes("Animated.spring(scale")) throw new Error("Progress metrics must animate");
+if (app.includes("Animated.spring(screenMotion")) throw new Error("Tab transitions must not bounce or translate the layout");
+if (app.includes("Animated.spring(scale") || app.includes("Animated.timing(counter")) throw new Error("Metrics must remain stable and immediately readable");
 if (!app.includes("accessibilityLabel={item.label}")) throw new Error("Bottom tabs need accessible labels");
-if (!app.includes("SSC CGL") || !app.includes("SSC CHSL")) throw new Error("SSC course discovery cards are missing");
+if (!app.includes("courses.filter") || !app.includes("setCourseFilter(chip)")) throw new Error("Course discovery must use functional category filters");
 if (!app.includes("NIZAMABAD · TELANGANA")) throw new Error("Nizamabad offline classroom card is missing");
 console.log("Learner experience checks passed: four tabs, icons, transitions, animated metrics, beginner onboarding, RRB/SSC discovery and Nizamabad classroom");
 if (!app.includes("useWindowDimensions")) throw new Error("Layouts must respond to actual device viewport changes");
@@ -121,7 +121,7 @@ const surfaceCard = readText('src/components/SurfaceCard.tsx');
 if (!surfaceCard.includes('colors.surface') || !surfaceCard.includes('radii.lg') || !surfaceCard.includes('spacing.lg')) throw new Error("SurfaceCard must use shared design tokens");
 console.log("Shared surface checks passed: eleven content cards use the tokenized SurfaceCard");
 
-if ((app.match(/<ActionButton\b/g) || []).length !== 8) throw new Error("Static learner actions must use the shared ActionButton");
+if ((app.match(/<ActionButton\b/g) || []).length < 8) throw new Error("Static learner actions must use the shared ActionButton");
 if (!app.includes('from "./src/components/ActionButton"')) throw new Error("App must consume the shared ActionButton");
 const actionButton = readText('src/components/ActionButton.tsx');
 if (!actionButton.includes('accessibilityRole="button"') || !actionButton.includes('accessibilityLabel={accessibilityLabel || label}') || !actionButton.includes('accessibilityState')) throw new Error("ActionButton must expose accessible name and state");
@@ -144,3 +144,7 @@ for (const requirement of ['keyboardShouldPersistTaps', 'keyboardDismissMode="on
   if (!screenContainer.includes(requirement)) throw new Error("ScreenContainer missing keyboard, scroll or theme behavior: " + requirement);
 }
 console.log("Shared screen layout checks passed: auth and learner views use the keyboard-safe scrolling shell");
+
+if (!app.includes("{__DEV__ && <><PageHeader eyebrow=\"SERVICE CENTRE\"")) throw new Error("Diagnostics must be development-only");
+if (!app.includes("setTodayRetry(v => v + 1)")) throw new Error("Today requires a retry action");
+if (!app.includes("Alert.alert(\"Start a new set?\"")) throw new Error("Restart must require confirmation");

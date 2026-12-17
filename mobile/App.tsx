@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Animated,
+  Alert,
+  BackHandler,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -72,7 +73,8 @@ function AppContent() {
   const statusBarInset = Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) : 0;
   const pageTopInset = Math.max(18, statusBarInset + 8);
   const [screen, setScreen] = useState<AppScreen>("Today");
-  const screenMotion = useRef(new Animated.Value(1)).current;
+  const [courseFilter, setCourseFilter] = useState("All");
+  const [todayRetry, setTodayRetry] = useState(0);
   const [serviceChecks, setServiceChecks] = useState<Record<string, ServiceCheck>>({});
   const [serviceCheckLoading, setServiceCheckLoading] = useState(false);
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
@@ -289,6 +291,9 @@ function AppContent() {
     setFeedback(null);
     setHint("");
     setSummary(null);
+    setTodayHome(null);
+    setTodayError("");
+    setScreen("Today");
     setAttemptHistory([]);
     setFocusTopic(null);
     setQuestionStrategy("baseline");
@@ -360,9 +365,10 @@ function AppContent() {
   };
 
   useEffect(() => {
-    screenMotion.setValue(0.94);
-    Animated.spring(screenMotion, { toValue: 1, friction: 8, tension: 75, useNativeDriver: true }).start();
-  }, [screen]);
+    if (!token || screen === "Today") return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => { setScreen("Today"); return true; });
+    return () => subscription.remove();
+  }, [screen, token]);
 
   useEffect(() => {
     if (!token) return;
@@ -416,7 +422,7 @@ function AppContent() {
     };
     loadToday();
     return () => { active = false; };
-  }, [Boolean(token)]);
+  }, [Boolean(token), todayRetry]);
 
   useEffect(() => {
     if (!token) return;
@@ -796,14 +802,14 @@ function AppContent() {
   return (
     <SafeAreaView style={s.safe}>
       <StatusBar barStyle="dark-content" backgroundColor={C.bg}/>
-      <Animated.View style={{flex:1,opacity:screenMotion,transform:[{translateY:screenMotion.interpolate({inputRange:[0.94,1],outputRange:[12,0]})}]}}>
+      <View style={{flex:1}}>
       <ScreenContainer style={s.contentScroll} contentContainerStyle={[s.page,{paddingHorizontal:pageGutter,paddingTop:pageTopInset,width:"100%",maxWidth:contentMaxWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
         <View style={s.top} accessibilityRole="header">
           <View style={s.brandCopy}>
             <Text style={s.brand}>TAYAR<Text style={{color:C.teal}}>.AI</Text></Text>
             <Text style={s.kicker}>PERSONAL EXAM PREPARATION</Text>
           </View>
-          <TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Services")} accessibilityLabel="Open profile and settings" style={s.avatar}><Text style={{color:C.teal,fontWeight:"900",fontSize:17}}>V</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Services")} accessibilityLabel="Open profile and settings" style={s.avatar}><Text style={{color:C.teal,fontWeight:"900",fontSize:17}}>{getFirebaseUser()?.displayName?.trim().charAt(0).toUpperCase() || "•"}</Text></TouchableOpacity>
         </View>
         <ServiceStatus status={apiStatus}/>
         
@@ -812,9 +818,9 @@ function AppContent() {
         
         <PageHeader eyebrow="YOUR STUDY SPACE" leadingContent={<Text style={s.greeting}>{new Date().getHours()<12?"Good morning":new Date().getHours()<17?"Good afternoon":"Good evening"} 👋</Text>} title="What will you practise today?" description="One focused set is enough to keep moving." compact={compactWidth} />
         <View style={s.examHero}>
-          <View style={s.examHeroTop}><View style={s.examLogo}><Text style={s.examLogoText}>RRB</Text></View><View style={s.examHeroCopy}><Text style={s.examEyebrow}>PREPARING FOR</Text><Text style={s.examName}>RRB NTPC</Text></View><Text style={s.chevron}>⌄</Text></View>
+          <View style={s.examHeroTop}><View style={s.examLogo}><Text style={s.examLogoText}>RRB</Text></View><View style={s.examHeroCopy}><Text style={s.examEyebrow}>PREPARING FOR</Text><Text style={s.examName}>RRB NTPC</Text></View></View>
         </View>
-        {todayLoading ? <View style={s.todayStateCard}><View style={s.todaySkeleton}><View style={s.skeletonLineWide}/><View style={s.skeletonLine}/><View style={s.skeletonBlock}/></View></View> : todayError ? <View style={s.todayStateCard}><Text style={s.tag}>TODAY’S PLAN</Text><Text style={s.cardTitle}>Your plan is temporarily unavailable</Text><Text style={s.body}>{todayError}</Text><ActionButton label="Try practice anyway" onPress={startNewTest} variant="secondary" /></View> : <>
+        {todayLoading ? <View style={s.todayStateCard}><View style={s.todaySkeleton}><View style={s.skeletonLineWide}/><View style={s.skeletonLine}/><View style={s.skeletonBlock}/></View></View> : todayError ? <View style={s.todayStateCard}><Text style={s.tag}>TODAY’S PLAN</Text><Text style={s.cardTitle}>Your plan is temporarily unavailable</Text><Text style={s.body}>{todayError}</Text><ActionButton label="Retry today’s plan" onPress={() => setTodayRetry(v => v + 1)} /><ActionButton label="Open practice" onPress={() => setScreen("Practice")} variant="secondary" /></View> : <>
           <View style={s.todayGoalCard}>
             <View style={s.todayCardHeader}><View><Text style={s.todayEyebrow}>TODAY’S GOAL</Text><Text style={s.todayGoalTitle}>{todayHome?.goal.completed_questions ?? 0} of {todayHome?.goal.target_questions ?? 10} questions</Text></View><View style={s.streakPill}><Text style={s.streakGlyph}>✦</Text><Text style={s.streakText}>{todayHome?.goal.streak_days ?? 0} day streak</Text></View></View>
             <View style={s.goalTrack}><View style={[s.goalFill,{width:`${todayHome?.goal.progress_pct ?? 0}%`}]}/></View>
@@ -822,22 +828,21 @@ function AppContent() {
             <Text style={s.todayContentMeta}>{todayHome ? `${todayHome.content.verified_question_count} verified questions · ${todayHome.content.bank_version}` : "Source-verified practice content"}</Text>
           </View>
           <Text style={s.section}>Your next best step</Text>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={todayHome?.primary_action.label || "Start practice"} onPress={startNewTest} activeOpacity={0.86} style={s.continueCard}>
-            <View style={s.continueIcon}><Text style={s.continueGlyph}>▶</Text></View><View style={s.continueCopy}><Text style={s.continueEyebrow}>RECOMMENDED FOR YOU</Text><Text style={s.continueTitle}>{todayHome?.primary_action.label || "Start 10 questions"}</Text><Text style={s.continueDetail}>{todayHome?.primary_action.reason || "Practice with source-verified questions."}</Text></View><Text style={s.continueArrow}>›</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open practice" onPress={() => setScreen("Practice")} activeOpacity={0.86} style={s.continueCard}>
+            <View style={s.continueIcon}><Text style={s.continueGlyph}>▶</Text></View><View style={s.continueCopy}><Text style={s.continueEyebrow}>RECOMMENDED FOR YOU</Text><Text style={s.continueTitle}>Open practice</Text><Text style={s.continueDetail}>{questions.length ? "Open your current practice workspace." : "Practice with source-verified questions."}</Text></View><Text style={s.continueArrow}>›</Text>
           </TouchableOpacity>
           <View style={s.recommendationCard}><View style={s.recommendationIcon}><Text style={s.recommendationGlyph}>↗</Text></View><View style={{flex:1}}><Text style={s.todayEyebrow}>SMART FOCUS</Text><Text style={s.recommendationTitle}>{todayHome?.recommendation.title || "Build your baseline"}</Text><Text style={s.recommendationDetail}>{todayHome?.recommendation.detail || "Your next recommendation will appear after a few answers."}</Text></View><TouchableOpacity accessibilityRole="button" onPress={() => todayHome?.recommendation.action === "start_practice" ? startNewTest() : setScreen("Revision")} style={s.recommendationButton}><Text style={s.recommendationButtonText}>Open</Text></TouchableOpacity></View>
           <View style={s.sectionHeader}><Text style={s.section}>Your progress</Text><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Progress")}><Text style={s.seeAll}>View all ›</Text></TouchableOpacity></View>
           <View style={s.grid}><Metric label="ACCURACY" value={todayHome?.metrics.overall_accuracy_pct == null ? overallAccuracy : `${todayHome.metrics.overall_accuracy_pct}%`} color={C.teal}/><Metric label="LAST 5" value={todayHome?.metrics.last_5_accuracy_pct == null ? lastFiveAccuracy : `${todayHome.metrics.last_5_accuracy_pct}%`} color={C.blue}/><Metric label="QUESTIONS" value={todayHome ? String(todayHome.metrics.total_attempts) : "—"} color={C.amber}/></View>
-          <Text style={s.section}>Quick actions</Text>
           <View style={s.sectionHeader}><Text style={s.section}>Explore courses</Text><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Learn")}><Text style={s.seeAll}>See all</Text></TouchableOpacity></View>
-          <HomeCourseRail courses={courses} onPractice={() => setScreen("Practice")} onLearn={() => setScreen("Learn")} />
+          <HomeCourseRail courses={courses} onCourse={course => { if (course.id === "rrb_ntpc" && course.status === "published") setScreen("Practice"); else { setCourseFilter(course.id.startsWith("ssc_") ? "SSC" : "All"); setScreen("Learn"); } }} />
           <Text style={s.section}>Quick actions</Text>
           <View style={s.shortcutGrid}><Shortcut title="Practice" detail="Fresh timed set" onPress={startNewTest}/><Shortcut title="Progress" detail="Accuracy and trends" onPress={() => setScreen("Progress")}/><Shortcut title="Revision" detail="Review weak topics" onPress={() => setScreen("Revision")}/><Shortcut title="Learn" detail="Topics and exam paths" onPress={() => setScreen("Learn")}/></View>
         </>}
         </>}
         {screen === "Learn" && <>
           <PageHeader eyebrow="EXAM LIBRARY" title="Choose your exam" description="Pick an exam goal and make every study session count." compact={compactWidth} />
-          <View style={s.chipRow}>{["All","UPSC / State PSC","SSC","RRB","Banking","Defence"].map((chip,index)=><View key={chip} style={[s.filterChip,index===0&&s.filterChipActive]}><Text style={[s.filterChipText,index===0&&s.filterChipTextActive]}>{chip}</Text></View>)}</View>
+          <View style={s.chipRow}>{["All","SSC","RRB"].map(chip=><TouchableOpacity key={chip} accessibilityRole="button" accessibilityState={{selected:courseFilter===chip}} onPress={() => setCourseFilter(chip)} style={[s.filterChip,{minHeight:48,justifyContent:"center"},courseFilter===chip&&s.filterChipActive]}><Text style={[s.filterChipText,courseFilter===chip&&s.filterChipTextActive]}>{chip}</Text></TouchableOpacity>)}</View>
           <Text style={s.examSectionTitle}>Railway & government exams</Text>
           <View style={s.learnHero}>
             <View style={s.learnBadge}><Text style={s.learnBadgeText}>START HERE</Text></View>
@@ -845,12 +850,8 @@ function AppContent() {
             <Text style={s.learnHeroBody}>That’s okay. Begin with a short diagnostic, understand your strengths, then follow a simple study routine. You do not need to plan everything yourself.</Text>
             <ActionButton label="Find my starting level  →" onPress={startNewTest} variant="primary" />
           </View>
-          <TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Practice")} activeOpacity={0.84} style={s.courseCard}>
-            <View style={s.courseIcon}><Text style={s.courseGlyph}>▤</Text></View>
-            <View style={s.courseCopy}><Text style={s.courseTitle}>RRB NTPC</Text><Text style={s.courseDescription}>Quantitative Aptitude · verified practice questions available now</Text><Text style={s.courseMeta}>AVAILABLE NOW  ·  START LEARNING →</Text></View>
-          </TouchableOpacity>
-          <View style={[s.courseCard,s.courseMuted]}><View style={s.courseIconMuted}><Text style={s.courseGlyphMuted}>▦</Text></View><View style={s.courseCopy}><Text style={s.courseTitle}>SSC CGL</Text><Text style={s.courseDescription}>Structured learning path and practice modules are being prepared.</Text><Text style={s.comingSoon}>COMING SOON</Text></View></View>
-          <View style={[s.courseCard,s.courseMuted]}><View style={s.courseIconMuted}><Text style={s.courseGlyphMuted}>▦</Text></View><View style={s.courseCopy}><Text style={s.courseTitle}>SSC CHSL</Text><Text style={s.courseDescription}>A beginner-friendly course path is planned for this exam.</Text><Text style={s.comingSoon}>COMING SOON</Text></View></View>
+          {courses.filter(course => courseFilter === "All" || course.id.startsWith(courseFilter.toLowerCase() + "_")).map(course => course.status === "published" && course.id === "rrb_ntpc" ? <TouchableOpacity key={course.id} accessibilityRole="button" onPress={() => setScreen("Practice")} activeOpacity={0.84} style={s.courseCard}><View style={s.courseCopy}><Text style={s.courseTitle}>{course.title}</Text><Text style={s.courseDescription}>{course.description}</Text><Text style={s.courseMeta}>AVAILABLE NOW · OPEN PRACTICE</Text></View></TouchableOpacity> : <View key={course.id} style={[s.courseCard,s.courseMuted]}><View style={s.courseCopy}><Text style={s.courseTitle}>{course.title}</Text><Text style={s.courseDescription}>{course.description}</Text><Text style={s.comingSoon}>COMING SOON</Text></View></View>)}
+          {!courses.some(course => courseFilter === "All" || course.id.startsWith(courseFilter.toLowerCase() + "_")) && <Text style={s.body}>No courses available in this category. Try again later.</Text>}
           <Text style={s.section}>Your learning routine</Text>
           <SurfaceCard>
             {[
@@ -872,7 +873,7 @@ function AppContent() {
           {questions.length > 0 && <>
             <View style={s.timerRow}>
               <View><Text style={s.timerCaption}>8-MINUTE PRACTICE SET</Text><Text style={[s.timerValue,remainingSeconds<=60&&{color:C.red}]}>{timerLabel}</Text></View>
-              <TouchableOpacity accessibilityRole="button" onPress={() => {sessionDeadline.current=Date.now()+8*60*1000;setRemainingSeconds(480);setQuestionIndex(0);setSelectedAnswer("");setFeedback(null);setHint("");setQuestionError("");questionStartedAt.current=Date.now();}} style={s.timerReset}><Text style={s.hintButtonText}>Restart set</Text></TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" disabled={answerLoading||questionLoading} onPress={() => Alert.alert("Start a new set?", "Your saved answers will remain in your history. The current set will be replaced.", [{text:"Cancel",style:"cancel"},{text:"Start new set",onPress:()=>{void startNewTest();}}])} style={s.timerReset}><Text style={s.hintButtonText}>Restart set</Text></TouchableOpacity>
             </View>
             {remainingSeconds===0&&<Text style={[s.authMessage,{color:C.red}]}>Time is up. Restart the set to continue practicing.</Text>}
           </>}
@@ -904,7 +905,7 @@ function AppContent() {
             </>
           }
           {questionError!==""&&questions.length===0&&<Text style={[s.authMessage,{color:C.red}]}>{questionError}</Text>}
-          <ActionButton label="Start a new test / restart set ↻" onPress={startNewTest} variant="secondary" />
+          <ActionButton label="Start a new test / restart set ↻" disabled={answerLoading||questionLoading} onPress={() => Alert.alert("Start a new set?", "Your saved answers will remain in your history.", [{text:"Cancel",style:"cancel"},{text:"Start new set",onPress:()=>{void startNewTest();}}])} variant="secondary" />
           <View style={s.crossLinks}><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Progress")} style={s.crossLink}><Text style={s.crossLinkText}>View analytics →</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Revision")} style={s.crossLink}><Text style={s.crossLinkText}>Revision plan →</Text></TouchableOpacity></View>
         </SurfaceCard>
         </>}
@@ -913,7 +914,7 @@ function AppContent() {
           <View style={s.grid}><Metric label="OVERALL ACCURACY" value={overallAccuracy} color={C.teal}/><Metric label="LAST 5 ATTEMPTS" value={lastFiveAccuracy} color={C.blue}/><Metric label="QUESTIONS ANSWERED" value={summary?String(summary.total_attempts):"0"} color={C.teal}/><Metric label="AVG. RESPONSE TIME" value={summary?.average_time_seconds==null?"—":String(summary.average_time_seconds)+"s"} color={C.blue}/><Metric label="REPEAT ACCURACY" value={summary?.repeat_accuracy_pct==null?"—":String(summary.repeat_accuracy_pct)+"%"} color={C.amber}/></View><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Revision")} activeOpacity={0.82} style={s.revisionBanner}><View style={s.revisionIcon}><Text style={s.revisionGlyph}>↻</Text></View><View style={{flex:1}}><Text style={s.revisionTitle}>Your revision plan</Text><Text style={s.revisionText}>{summary?.weakest_topic ? `Focus on ${summary.weakest_topic.topic} next.` : "Your weak topics will appear here as you practise."}</Text></View><Text style={s.revisionArrow}>›</Text></TouchableOpacity>
           <SurfaceCard><Text style={s.cardTitle}>Topic performance</Text>{summary?.topic_performance?.length?summary.topic_performance.map(topic=><View key={topic.slug} style={s.topicRow}><View style={s.topicHeader}><Text style={s.topicName}>{topic.topic}</Text><Text style={s.topicAccuracy}>{topic.accuracy_pct}%</Text></View><View style={s.topicTrack}><View style={[s.topicFill,{width:percentWidth(topic.accuracy_pct)}]}/></View><Text style={s.small}>{topic.attempts} attempts · {topic.average_time_seconds}s average response time</Text></View>):<Text style={s.body}>Topic analytics appear after verified answers have been submitted and saved.</Text>}<Text style={[s.small,{marginTop:12}]}>Repeat accuracy is a simple signal from repeated questions, not a formal memory-retention score.</Text></SurfaceCard>
           <SurfaceCard>
-            <View style={s.serviceHeading}><Text style={s.cardTitle}>Recent answer history</Text><TouchableOpacity accessibilityRole="button" onPress={() => { setScreen("Services"); checkService("history","/v1/attempts/history?exam_id=rrb_ntpc&limit=20&offset=0"); }}><Text style={s.crossLinkText}>Check API →</Text></TouchableOpacity></View>
+            <View style={s.serviceHeading}><Text style={s.cardTitle}>Recent answer history</Text></View>
             {historyLoading ? <ActivityIndicator color={C.teal} style={{marginTop:12}}/> : attemptHistory.length ? attemptHistory.slice(0,10).map((attempt,index)=><View key={attempt.question_id + "-" + index} style={s.historyRow}>
               <View style={s.serviceHeading}><Text style={[s.historyResult,{color:attempt.is_correct?C.teal:C.red}]}>{attempt.is_correct?"CORRECT":"REVIEW"}</Text><Text style={s.small}>{attempt.elapsed_ms==null?"—":(attempt.elapsed_ms/1000).toFixed(1)+"s"}</Text></View>
               <Text style={s.cardTitle}>{attempt.topic}</Text>
@@ -926,7 +927,7 @@ function AppContent() {
         </>}
         {screen === "Revision" && <>
           <PageHeader eyebrow="REVISION WORKSPACE" title="Make weak areas stronger." description="Use recorded performance to choose what to revisit." compact={compactWidth} />
-          <SurfaceCard><Text style={s.tag}>CURRENT PRIORITY</Text><Text style={s.cardTitle}>{summary?.weakest_topic?summary.weakest_topic.topic:"Build a reliable baseline"}</Text><Text style={s.body}>{summary?.weakest_topic?`Tracked accuracy: ${summary.weakest_topic.accuracy_pct}% across ${summary.weakest_topic.attempts} attempts. Review worked solutions and practise again after a short gap.`:"Answer verified questions first. Once enough attempts are recorded, this page highlights your lowest-accuracy topic."}</Text><ActionButton label="Start revision practice" onPress={startNewTest} variant="primary" /><ActionButton label="See topic analytics →" onPress={() => setScreen("Progress")} variant="secondary" /></SurfaceCard>
+          <SurfaceCard><Text style={s.tag}>CURRENT PRIORITY</Text><Text style={s.cardTitle}>{summary?.weakest_topic?summary.weakest_topic.topic:"Build a reliable baseline"}</Text><Text style={s.body}>{summary?.weakest_topic?`Tracked accuracy: ${summary.weakest_topic.accuracy_pct}% across ${summary.weakest_topic.attempts} attempts. Review worked solutions and practise again after a short gap.`:"Answer verified questions first. Once enough attempts are recorded, this page highlights your lowest-accuracy topic."}</Text><ActionButton label={learnerServicesEnabled ? "Open saved revision practice" : "Open mixed practice"} onPress={() => setScreen("Practice")} variant="primary" /><ActionButton label="See topic analytics →" onPress={() => setScreen("Progress")} variant="secondary" /></SurfaceCard>
           <SurfaceCard><Text style={s.cardTitle}>Revision routine</Text><Text style={s.body}>1. Re-read solution steps after a mistake.</Text><Text style={s.body}>2. Attempt another verified question without looking.</Text><Text style={s.body}>3. Return after a gap and compare accuracy and time.</Text><Text style={s.small}>This is a study workflow, not a claim that formal retention is already measured.</Text></SurfaceCard><ActionButton label="Go to practice workspace →" onPress={() => setScreen("Practice")} variant="secondary" />
         </>}
         {screen === "Services" && <>
@@ -935,7 +936,7 @@ function AppContent() {
             await signOut();
             setAuthMessage("Request received: " + receipt.request_id + ". Status: " + receipt.status + ". This is not confirmation of completed recovery or deletion.");
           }} />}
-          <PageHeader eyebrow="SERVICE CENTRE" title="Learning services." description="Check endpoints when something feels stuck." compact={compactWidth} />
+          {__DEV__ && <><PageHeader eyebrow="SERVICE CENTRE" title="Learning services." description="Check endpoints when something feels stuck." compact={compactWidth} />
           <SurfaceCard><Text style={s.cardTitle}>Backend API</Text><Text style={s.body}>{API_BASE_URL}</Text><Text style={s.small}>Prometheus metrics are restricted to authorized monitoring scrapers and are not exposed in the app.</Text><TouchableOpacity accessibilityRole="button" disabled={serviceCheckLoading} onPress={checkAllServices} style={s.primaryButton}>{serviceCheckLoading?<ActivityIndicator color={C.bg}/>:<Text style={s.primaryButtonText}>Test core service checks</Text>}</TouchableOpacity></SurfaceCard>
           {[
             {key:"health",label:"Liveness",path:"/health",description:"Is the API process responding?"},
@@ -945,11 +946,12 @@ function AppContent() {
             {key:"summary",label:"Analytics summary",path:"/v1/attempts/summary?exam_id=rrb_ntpc",description:"Can the API retrieve this user's exam-specific analytics?"},
             {key:"history",label:"Attempt history",path:"/v1/attempts/history?exam_id=rrb_ntpc&limit=5&offset=0",description:"Can the API retrieve recent saved answers for this user?"},
           ].map(item=>{const result=serviceChecks[item.key];return <SurfaceCard key={item.key}><View style={s.serviceHeading}><Text style={s.cardTitle}>{item.label}</Text><Text style={[s.serviceBadge,{color:result?.status==="online"?C.teal:result?.status==="attention"?C.red:C.muted}]}>{result?.status==="online"?"ONLINE":result?.status==="attention"?"CHECK":result?.status==="checking"?"TESTING":"NOT TESTED"}</Text></View><Text style={s.body}>{item.description}</Text><Text style={s.endpoint}>{item.path}</Text>{result&&<Text style={s.small}>{result.detail}</Text>}<TouchableOpacity accessibilityRole="button" onPress={() => checkService(item.key,item.path)} style={s.secondaryButton}><Text style={s.secondaryButtonText}>Test endpoint ↻</Text></TouchableOpacity></SurfaceCard>})}
+          </>}
           <View style={s.crossLinks}><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Practice")} style={s.crossLink}><Text style={s.crossLinkText}>Back to practice →</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Progress")} style={s.crossLink}><Text style={s.crossLinkText}>Open analytics →</Text></TouchableOpacity></View>
         </>}
         <Text style={s.footer}>Small steps. Strong preparation. · Tayar.ai</Text>
       </ScreenContainer>
-    </Animated.View>
+    </View>
       <View style={[s.bottomBar,{paddingBottom:Math.max(12,insets.bottom,Math.round(8*fontScale)),paddingHorizontal:compactWidth?4:10}]}>{([{key:"Today",label:"Today",glyph:"⌂"},{key:"Learn",label:"Learn",glyph:"▤"},{key:"Practice",label:"Practice",glyph:"◎"},{key:"Progress",label:"Progress",glyph:"▥"}] as {key:AppScreen;label:string;glyph:string}[]).map(item=><TouchableOpacity key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected:screen===item.key}} onPress={()=>setScreen(item.key)} activeOpacity={0.78} style={[s.tabButton,{minWidth:layout.minimumTouchTarget,minHeight:layout.minimumTabHeight}]}><View style={[s.tabIconWrap,screen===item.key&&s.tabIconActive]}><Text style={[s.tabGlyph,screen===item.key&&s.tabGlyphActive]}>{item.glyph}</Text></View><Text style={[s.tabLabel,screen===item.key&&s.tabLabelActive]}>{item.label}</Text></TouchableOpacity>)}</View>
     </SafeAreaView>
   );
@@ -963,11 +965,10 @@ function percentWidth(value:number): `${number}%` {
   return `${Math.max(0, Math.min(100, value))}%`;
 }
 
-function HomeCourseRail({courses,onPractice,onLearn}:{courses:Course[],onPractice:()=>void,onLearn:()=>void}) {
-  const fallback = [{id:"rrb_ntpc",title:"RRB NTPC",subtitle:"Quantitative aptitude",description:"Source-verified practice",status:"published" as const,question_count:50,image_key:"study-notes"},{id:"ssc_cgl",title:"SSC CGL",subtitle:"Build your foundation",description:"Verified learning path coming soon",status:"catalogue" as const,question_count:0,image_key:"newspaper"},{id:"ssc_chsl",title:"SSC CHSL",subtitle:"Beginner-friendly path",description:"Verified question bank coming soon",status:"catalogue" as const,question_count:0,image_key:"reasoning"}];
-  const visibleCourses = courses.length ? courses : fallback;
+function HomeCourseRail({courses,onCourse}:{courses:Course[],onCourse:(course:Course)=>void}) {
+  const visibleCourses = courses;
   const imageFor = (key:string) => key === "newspaper" ? "https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=640&q=80" : key === "reasoning" ? "https://images.unsplash.com/photo-1509228468518-180dd4864904?w=640&q=80" : "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=640&q=80";
-  return <FlatList horizontal data={visibleCourses} keyExtractor={course=>course.id} showsHorizontalScrollIndicator={false} contentContainerStyle={s.courseRail} accessibilityLabel="Available courses" renderItem={({item:course})=><TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open ${course.title} course`} onPress={course.status === "published" ? onPractice : onLearn} activeOpacity={0.88} style={s.courseTile}>
+  return <FlatList horizontal data={visibleCourses} keyExtractor={course=>course.id} showsHorizontalScrollIndicator={false} contentContainerStyle={s.courseRail} accessibilityLabel="Available courses" renderItem={({item:course})=><TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open ${course.title} course`} onPress={() => onCourse(course)} activeOpacity={0.88} style={s.courseTile}>
       <Image source={{uri:imageFor(course.image_key)}} style={s.courseImage}/><View style={s.courseImageShade}/><View style={s.courseBadge}><Text style={s.courseBadgeText}>{course.status === "published"?"AVAILABLE":"CATALOGUE"}</Text></View>
       <View style={s.courseTileBody}><Text style={s.courseTileTitle}>{course.title}</Text><Text style={s.courseTileDetail}>{course.subtitle}</Text><View style={s.courseTileMeta}><Text style={s.courseTileMetaIcon}>◉</Text><Text style={s.courseTileMetaText}>{course.question_count ? `${course.question_count} verified questions` : "Details available"}</Text><Text style={s.courseTileArrow}>›</Text></View></View>
     </TouchableOpacity>} />;
@@ -981,21 +982,7 @@ function ServiceStatus({status}:{status:ApiStatus}) {
   return <View style={s.statusRow}><View style={[s.statusDot,{backgroundColor:status==="online"?C.teal:status==="offline"?C.red:C.amber}]}/><Text style={s.statusText}>{status==="online"?"Learning services connected":status==="offline"?"Service unavailable · retry later":"Connecting to learning services…"}</Text></View>;
 }
 function Metric({label,value,color}:{label:string,value:string,color:string}) {
-  const scale = useRef(new Animated.Value(0.94)).current;
-  const counter = useRef(new Animated.Value(0)).current;
-  const [count,setCount] = useState(0);
-  const numeric = /^-?\d+(?:\.\d+)?/.test(value) && value !== "—";
-  const suffix = numeric ? value.replace(/^-?\d+(?:\.\d+)?/,"") : "";
-  const target = numeric ? Number(value.match(/^-?\d+(?:\.\d+)?/)?.[0]) : 0;
-  useEffect(() => {
-    Animated.spring(scale,{toValue:1,friction:6,tension:90,useNativeDriver:true}).start();
-    if (!numeric) return;
-    counter.setValue(0);
-    const listener = counter.addListener(({value:current}) => setCount(current));
-    Animated.timing(counter,{toValue:target,duration:720,useNativeDriver:false}).start();
-    return () => counter.removeListener(listener);
-  },[value]);
-  return <Animated.View style={[s.metric,{transform:[{scale}]}]}><View style={{width:7,height:7,borderRadius:4,backgroundColor:color,marginBottom:10}}/><Text style={s.metricLabel}>{label}</Text><Text style={s.metricValue}>{numeric ? Math.round(count*10)/10 + suffix : value}</Text></Animated.View>;
+  return <View style={s.metric}><View style={{width:7,height:7,borderRadius:4,backgroundColor:color,marginBottom:10}}/><Text style={s.metricLabel}>{label}</Text><Text style={s.metricValue}>{value}</Text></View>;
 }
 
 const s=StyleSheet.create({
