@@ -23,6 +23,11 @@ on:
       - "mobile/babel.config.cjs"
       - "mobile/babel.audit.cjs"
   workflow_dispatch:
+    inputs:
+      require_authenticated:
+        description: Require authenticated acceptance using dedicated test credentials
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -136,8 +141,9 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           # Candidate PR runs must not sign in against the existing production app.
-          TEST_PHONE: ${{ github.event_name == 'workflow_dispatch' && secrets.TEST_PHONE || '' }}
-          TEST_OTP: ${{ github.event_name == 'workflow_dispatch' && secrets.TEST_OTP || '' }}
+          TEST_PHONE: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && secrets.TEST_PHONE || '' }}
+          TEST_OTP: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && secrets.TEST_OTP || '' }}
+          REQUIRE_AUTHENTICATED_E2E: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && 'true' || 'false' }}
         with:
           api-level: 35
           # These smoke flows do not use Play Services; the lean AOSP image avoids GMS startup contention.
@@ -163,6 +169,12 @@ jobs:
           printf 'candidate_sha=%s\nbuild_sha=%s\n' "$CANDIDATE_SHA" "$BUILD_SHA" > qa-artifacts/candidate-provenance.txt
           apk=mobile/android/app/build/outputs/apk/release/app-release.apk
           if [ -s "$apk" ]; then sha256sum "$apk" >> qa-artifacts/candidate-provenance.txt; fi
+
+      - name: Enforce authenticated acceptance evidence when requested
+        if: github.event_name == 'workflow_dispatch' && inputs.require_authenticated
+        env:
+          CANDIDATE_SHA: ${{ github.sha }}
+        run: node mobile/scripts/check-release-evidence.cjs qa-artifacts "$CANDIDATE_SHA"
 
       - name: Upload emulator QA evidence
         if: always()

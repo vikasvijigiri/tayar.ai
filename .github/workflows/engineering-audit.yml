@@ -81,7 +81,7 @@ jobs:
       - run: mkdir -p audit-reports/engineering
       - name: ESLint
         if: always()
-        run: audits/engineering/node_modules/.bin/eslint --config audits/engineering/eslint.config.mjs mobile/App.tsx mobile/src --format json --output-file audit-reports/engineering/eslint.json
+        run: audits/engineering/node_modules/.bin/eslint --config audits/engineering/eslint.config.mjs mobile/App.tsx mobile/src --max-warnings 0 --format json --output-file audit-reports/engineering/eslint.json
       - name: Dependency architecture
         if: always()
         run: audits/engineering/node_modules/.bin/depcruise --config audits/engineering/dependency-cruiser.cjs --output-type json mobile/App.tsx mobile/src > audit-reports/engineering/dependencies.json

@@ -1,3 +1,5 @@
 # Release evidence evaluation
 
-Run bash audits/engineering/evaluate-release.sh with an independently verified candidate evidence file. This evaluates OPA's existing fail-closed policy. It does not generate or attest evidence, deploy, or change protected branch settings. Never fill gates with assumed success. Production enforcement requires connecting trustworthy evidence producers and the protected deployment workflow. Do not treat this helper as an enforced release gate.
+The Mobile E2E manual workflow has an explicit require_authenticated input. Use it only with dedicated non-production Firebase credentials and a test backend. Missing credentials, skipped authenticated navigation, invalid JUnit or missing candidate provenance must fail. Automatic branch audits intentionally exclude authentication secrets.
+
+The OPA helper evaluates independently verified evidence: bash audits/engineering/evaluate-release.sh path/to/evidence.json. It does not generate evidence or deploy. Production enforcement still needs trusted evidence producers and protected deployment configuration. Do not mark any gate passed without actual evidence. Human approval of visual baselines remains mandatory.
