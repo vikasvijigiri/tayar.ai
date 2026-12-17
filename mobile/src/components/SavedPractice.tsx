@@ -4,12 +4,12 @@ import * as Crypto from "expo-crypto";
 import { ActionButton } from "./ActionButton";
 import { SurfaceCard } from "./SurfaceCard";
 import { colors } from "../theme/tokens";
+import { isQuestion, type Question } from "../domain/contracts";
 
 type Fetcher = (url: string, init?: Parameters<typeof fetch>[1]) => Promise<Response>;
 class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
-type Question = { id: string; question_text: string; options: string[] };
 type SavedSession = { id: string; expires_at: string; completed_at: string | null;
   questions: Question[]; answers: { question_id: string; is_correct: boolean }[];
   unavailable_question_count: number };
@@ -24,7 +24,7 @@ export function SavedPractice({ baseUrl, fetcher, initialSessionId }: { baseUrl:
   const [now, setNow] = useState(Date.now());
   const active = useRef(true);
   const pendingCreate = useRef<{ id: string; mode: string } | null>(null);
-  const pendingAnswer = useRef<{ key: string; question_id: string; answer_given: string; elapsed_ms: number } | null>(null);
+  const pendingAnswer = useRef<{ key: string; session_id: string; question_id: string; answer_given: string; elapsed_ms: number } | null>(null);
   const started = useRef(Date.now());
   const textStyle = { color: colors.textPrimary, marginTop: 10 };
 
@@ -38,12 +38,12 @@ export function SavedPractice({ baseUrl, fetcher, initialSessionId }: { baseUrl:
     const body = await request("/v1/practice-sessions/" + id);
     if (!body || body.id !== id || !Array.isArray(body.questions) || !Array.isArray(body.answers)
       || !Number.isFinite(Date.parse(body.expires_at))
-      || !body.questions.every((q: Question) => typeof q.id === "string" && typeof q.question_text === "string"
-        && Array.isArray(q.options) && q.options.length === 4 && q.options.every(o => typeof o === "string"))) {
+      || !body.questions.every(isQuestion)
+      || !body.answers.every((a: { question_id?: unknown; is_correct?: unknown }) => a && typeof a.question_id === "string" && typeof a.is_correct === "boolean")) {
       throw new Error("Saved practice returned an invalid session.");
     }
     if (active.current) {
-      if (body.answers.some((a: { question_id: string }) => a.question_id === pendingAnswer.current?.question_id)) {
+      if (body.answers.some((a: { question_id: string }) => id === pendingAnswer.current?.session_id && a.question_id === pendingAnswer.current?.question_id)) {
         pendingAnswer.current = null;
       }
       setSession(body); setSelected(""); started.current = Date.now();
@@ -94,9 +94,9 @@ export function SavedPractice({ baseUrl, fetcher, initialSessionId }: { baseUrl:
   const seconds = session ? Math.max(0, Math.ceil((Date.parse(session.expires_at) - now) / 1000)) : 0;
   const answer = (value: string) => perform(async () => {
     if (!question || !session) return;
-    const pending = pendingAnswer.current || { key: Crypto.randomUUID(), question_id: question.id,
+    const pending = pendingAnswer.current || { key: Crypto.randomUUID(), session_id: session.id, question_id: question.id,
       answer_given: value, elapsed_ms: Math.min(3600000, Math.max(0, Date.now() - started.current)) };
-    if (pending.question_id !== question.id || pending.answer_given !== value) {
+    if (pending.session_id !== session.id || pending.question_id !== question.id || pending.answer_given !== value) {
       throw new Error("Retry the same answer to confirm the previous submission first.");
     }
     pendingAnswer.current = pending;
@@ -140,7 +140,7 @@ export function SavedPractice({ baseUrl, fetcher, initialSessionId }: { baseUrl:
       {session.unavailable_question_count > 0 && <Text style={textStyle}>Some questions have been withdrawn and cannot be answered.</Text>}
       {question && !session.completed_at && (seconds > 0 || pendingAnswer.current) ? <>
         <Text style={textStyle}>{question.question_text}</Text>
-        {question.options.map((option, i) => <ActionButton key={i} label={option}
+        {question.options.map((option, i) => <ActionButton key={i} label={typeof option === "string" ? option : option.text || option.value || option.label || option.key || ""}
           onPress={() => setSelected("ABCD"[i])} disabled={busy || !!pendingAnswer.current} variant={selected === "ABCD"[i] ? "primary" : "secondary"} />)}
         <ActionButton label={pendingAnswer.current ? "Retry same answer" : "Submit selected answer"} onPress={() => answer(pendingAnswer.current?.answer_given || selected)} disabled={!selected && !pendingAnswer.current} loading={busy} />
       </> : <Text style={textStyle}>Session finished. {session.answers.filter(a => a.is_correct).length} correct answers.</Text>}

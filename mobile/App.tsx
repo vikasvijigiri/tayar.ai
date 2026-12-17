@@ -88,6 +88,7 @@ function AppContent() {
   const refreshInFlight = useRef<Promise<{ accessToken: string | null; permanent: boolean }> | null>(null);
   const firebaseOnboardedUid = useRef<string | null>(null);
   const sessionEpoch = useRef(0);
+  const learnerEpoch = sessionEpoch.current;
   const sessionVault = useRef(new SessionVault(SecureStore));
   const [sessionLoading, setSessionLoading] = useState(true);
   const [phone, setPhone] = useState("+91 ");
@@ -373,23 +374,24 @@ function AppContent() {
   ): Promise<Response> => {
     const requestEpoch = sessionEpoch.current;
     const currentToken = tokenRef.current;
-    if (!currentToken) return apiFetch(url, init, timeoutMs);
+    if (!currentToken) throw new Error("Your session has ended. Sign in again.");
     const withToken = (accessToken: string) => {
       const headers = new Headers(init.headers);
       headers.set("Authorization", "Bearer " + accessToken);
       return { ...init, headers };
     };
     const response = await apiFetch(url, withToken(currentToken), timeoutMs);
+    if (requestEpoch !== sessionEpoch.current) throw new Error("Your session has changed.");
     if (response.status !== 401) return response;
-    if (requestEpoch !== sessionEpoch.current) return response;
     const refreshed = await refreshSession();
     if (!refreshed.accessToken) {
       if (refreshed.permanent && requestEpoch === sessionEpoch.current) await signOut();
       return response;
     }
-    if (requestEpoch !== sessionEpoch.current) return response;
+    if (requestEpoch !== sessionEpoch.current) throw new Error("Your session has changed.");
     const retried = await apiFetch(url, withToken(refreshed.accessToken), timeoutMs);
-    if (retried.status === 401 && requestEpoch === sessionEpoch.current) await signOut();
+    if (requestEpoch !== sessionEpoch.current) throw new Error("Your session has changed.");
+    if (retried.status === 401) await signOut();
     return retried;
   };
 
@@ -427,7 +429,7 @@ function AppContent() {
     };
     loadQuestions();
     return () => { active = false; };
-  }, [Boolean(token)]);
+  }, [Boolean(token), learnerEpoch]);
 
   useEffect(() => {
     if (!token) { setTodayHome(null); setTodayError(""); return; }
@@ -451,7 +453,7 @@ function AppContent() {
     };
     loadToday();
     return () => { active = false; };
-  }, [Boolean(token), todayRetry]);
+  }, [Boolean(token), learnerEpoch, todayRetry]);
 
   useEffect(() => {
     if (!token) return;
@@ -471,7 +473,7 @@ function AppContent() {
     };
     loadSummary();
     return () => { active = false; };
-  }, [Boolean(token)]);
+  }, [Boolean(token), learnerEpoch]);
 
   useEffect(() => {
     if (!token) { setAttemptHistory([]); return; }
@@ -495,12 +497,12 @@ function AppContent() {
     };
     loadHistory();
     return () => { active = false; };
-  }, [Boolean(token), screen]);
+  }, [Boolean(token), learnerEpoch, screen]);
 
   useEffect(() => {
     sessionDeadline.current = null;
     setRemainingSeconds(480);
-  }, [Boolean(token)]);
+  }, [Boolean(token), learnerEpoch]);
 
   useEffect(() => {
     if (!token || questions.length === 0 || screen !== "Practice") return;
@@ -517,7 +519,7 @@ function AppContent() {
     tick();
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
-  }, [Boolean(token), questions.length, screen]);
+  }, [Boolean(token), learnerEpoch, questions.length, screen]);
 
   useEffect(() => {
     hintRequestId.current += 1;

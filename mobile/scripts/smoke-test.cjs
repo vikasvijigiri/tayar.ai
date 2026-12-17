@@ -152,3 +152,5 @@ if (!app.includes("Alert.alert(\"Start a new set?\"")) throw new Error("Restart 
 
 if (!app.includes("clearLearnerState()") || !app.includes("observedUid.current !== uid")) throw new Error("Provider changes must clear learner state");
 if (!app.includes("key={screen} style={s.contentScroll}")) throw new Error("Screen changes must reset scroll position");
+
+if (!app.includes("Your session has changed.") || !app.includes("learnerEpoch")) throw new Error("Learner requests must be invalidated on identity changes");

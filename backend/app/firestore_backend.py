@@ -184,6 +184,9 @@ async def save_attempt(*, user_id: str, question_id: str, idempotency_key: str,
 
         @firestore.transactional
         def write(tx):
+            user_ref = _user_ref(client, user_id)
+            user = user_ref.get(transaction=tx)
+            enforce_active_access(user.to_dict() or {})
             snapshot = ref.get(transaction=tx)
             if snapshot.exists:
                 existing = snapshot.to_dict() or {}
@@ -195,17 +198,16 @@ async def save_attempt(*, user_id: str, question_id: str, idempotency_key: str,
                     raise ValueError("Idempotency-Key was already used for a different answer.")
                 return {"id": ref.id, **existing}, False
             if session_id is not None:
-                user_ref = _user_ref(client, user_id)
-                user = user_ref.get(transaction=tx)
-                enforce_active_access(user.to_dict() or {})
                 session_ref = user_ref.collection("practice_sessions").document(session_id)
                 session_snapshot = session_ref.get(transaction=tx)
+                if not session_snapshot.exists:
+                    raise LookupError("Session or question not found")
                 session = session_snapshot.to_dict() or {}
+                if question_id not in session.get("question_ids", []):
+                    raise LookupError("Session or question not found")
                 expires = session.get("expires_at")
                 if not isinstance(expires, datetime) or expires.tzinfo is None or expires <= datetime.now(timezone.utc) or session.get("completed_at"):
                     raise ValueError("This practice session has ended.")
-                if question_id not in session.get("question_ids", []):
-                    raise ValueError("Question is not in this session.")
                 answered = list(session.get("answered_question_ids", []))
                 if question_id in answered:
                     raise ValueError("Question was already answered.")
@@ -318,6 +320,8 @@ async def create_practice_session(*, user_id: str, session_id: str, exam_id: str
     ref = user_ref.collection("practice_sessions").document(session_id)
 
     def existing():
+        user = user_ref.get()
+        enforce_active_access(user.to_dict() or {})
         snapshot = ref.get()
         return snapshot.to_dict() if snapshot.exists else None
 
@@ -394,9 +398,8 @@ async def get_practice_session(*, user_id: str, session_id: str) -> dict[str, An
 
 async def submit_practice_answer(*, user_id: str, session_id: str, question_id: str,
                                  idempotency_key: str, answer_given: str, elapsed_ms: int) -> dict[str, Any]:
-    session = await get_practice_session(user_id=user_id, session_id=session_id)
-    if not session or question_id not in [str(x) for x in session.get("question_ids", [])]:
-        raise LookupError("Session or question not found")
+    # Membership and expiry are enforced atomically in save_attempt; do not load
+    # all questions and historical attempts for every answer submission.
     question = await get_question(question_id)
     if not question or question.get("answer_key") not in {"A", "B", "C", "D"}:
         raise LookupError("Verified question not found")
