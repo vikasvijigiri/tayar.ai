@@ -11,12 +11,14 @@ def evaluate(report, status):
     alerts = []
     for site in report["site"]:
         for alert in site["alerts"]:
-            if int(alert["riskcode"]) == 0:
+            # ZAP baseline promotes some informational alerts to WARN in its CLI.
+            # Keep the specific reviewed rule even when its JSON risk is informational.
+            if int(alert["riskcode"]) == 0 and str(alert["pluginid"]) != "10049":
                 continue
             urls = [urlsplit(item["uri"]) for item in alert.get("instances", [])]
             accepted = (
                 str(alert["pluginid"]) == "10049"
-                and int(alert["riskcode"]) == 1
+                and int(alert["riskcode"]) in (0, 1)
                 and bool(urls)
                 and all(url.scheme == "http" and url.hostname == "127.0.0.1" and url.port == 8000
                         and url.path in ("", "/", "/robots.txt", "/sitemap.xml")

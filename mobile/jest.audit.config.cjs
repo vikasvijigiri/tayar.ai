@@ -1,5 +1,5 @@
 module.exports = {
-  preset: "jest-expo",
+  preset: "@react-native/jest-preset",
   testMatch: ["<rootDir>/audit-tests/**/*.test.js"],
   collectCoverageFrom: ["src/components/ActionButton.tsx"],
   coverageDirectory: "../audit-reports/engineering/component-coverage",

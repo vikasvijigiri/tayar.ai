@@ -11,6 +11,8 @@ class ExceptionTests(unittest.TestCase):
 
     def test_only_reviewed_warning_accepted(self):
         self.assertTrue(evaluate(self.report(), 2)[1])
+        self.assertTrue(evaluate(self.report(risk="0"), 2)[1])
+        self.assertFalse(evaluate(self.report(uri="http://127.0.0.1:8000/v1/me", risk="0"), 2)[1])
         self.assertFalse(evaluate(self.report(rule="10020"), 2)[1])
         self.assertFalse(evaluate(self.report(risk="2"), 2)[1])
         self.assertFalse(evaluate(self.report(uri="http://127.0.0.1:8000/v1/me"), 2)[1])

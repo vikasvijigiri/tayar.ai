@@ -127,11 +127,12 @@ jobs:
         working-directory: mobile
         run: |
           npm ci --no-audit --no-fund
-          npm install --no-save --package-lock=false --no-audit --no-fund jest@29.7.0 jest-expo@57.0.0 @testing-library/react-native@13.3.3 react-test-renderer@19.2.3
+          npm install --no-save --package-lock=false --no-audit --no-fund jest@29.7.0 @react-native/jest-preset@0.86.3 @testing-library/react-native@13.3.3 react-test-renderer@19.2.3
       - name: Rendered component tests and coverage
         working-directory: mobile
         run: |
           mkdir -p ../audit-reports/engineering
+          npm ls jest @react-native/jest-preset @testing-library/react-native react-test-renderer
           npx --no-install jest --config jest.audit.config.cjs --runInBand --coverage --json --outputFile=../audit-reports/engineering/component-tests.json
       - uses: actions/upload-artifact@v4
         if: always()
