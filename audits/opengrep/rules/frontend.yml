@@ -1,0 +1,20 @@
+rules:
+  - id: tayar-js-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Avoid dynamic evaluation of JavaScript.
+    pattern: eval(...)
+  - id: tayar-js-function
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Review dynamically constructed functions.
+    pattern: new Function(...)
+  - id: tayar-js-http
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Review cleartext network requests; development endpoints may be legitimate.
+    patterns:
+      - pattern: fetch($URL, ...)
+      - metavariable-regex:
+          metavariable: $URL
+          regex: ^["']http://

@@ -1,0 +1,114 @@
+rules:
+  - id: tayar-js-hardcoded-secret
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Review literal credential assignment."
+    metadata:
+      category: hardcoded-credentials
+    patterns:
+      - pattern: "const $NAME = $VALUE;"
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: "(?i)^(api_?key|secret|password|access_?token|private_?key|client_?secret)$"
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: "^[\"'][^\"']{8,}[\"']$"
+  - id: tayar-js-sensitive-log
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Review console logging of credential-bearing variables."
+    metadata:
+      category: sensitive-logging
+    patterns:
+      - pattern: "console.log($VALUE)"
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: "(?i)^(access_?token|refresh_?token|password|secret|otp|api_?key)$"
+  - id: tayar-js-token-storage
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Do not store credentials in ordinary local storage."
+    metadata:
+      category: token-storage
+    patterns:
+      - pattern: "AsyncStorage.setItem($KEY, ...)"
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: "(?i)^[\"'].*(token|password|secret|credential).*[\"']$"
+  - id: tayar-js-unchecked-json
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Review direct fetch-to-JSON chaining without status validation."
+    metadata:
+      category: api-response
+    pattern: "fetch(...).then($R => $R.json())"
+  - id: tayar-js-raw-fetch
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Review direct fetch calls outside centralized network client."
+    metadata:
+      category: request-timeouts
+    pattern: "fetch(...)"
+    paths:
+      exclude:
+        - "**/api/client.ts"
+  - id: tayar-js-weak-crypto
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Review Math.random for security identifiers."
+    metadata:
+      category: cryptography
+    patterns:
+      - pattern: "const $NAME = Math.random();"
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: "(?i)^(token|nonce|secret|password|session_?id|otp)$"
+  - id: tayar-js-untrusted-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Review raw HTML insertion."
+    metadata:
+      category: input-validation
+    pattern: "$ELEMENT.innerHTML = $VALUE"
+  - id: tayar-js-webview-origin
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Review wildcard WebView origin allowlist."
+    metadata:
+      category: react-native
+    pattern: "<WebView originWhitelist={[\"*\"]} ... />"
+  - id: tayar-js-empty-catch
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Review silently swallowed exceptions."
+    metadata:
+      category: error-handling
+    pattern: "try { ... } catch ($ERR) {}"
+  - id: tayar-js-debugger
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Remove debugger statements from production source."
+    metadata:
+      category: production-debug
+    pattern: "debugger;"
+  - id: tayar-js-auth-bypass
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Review hardcoded bearer authorization values."
+    metadata:
+      category: authentication-bypass
+    patterns:
+      - pattern: "{ Authorization: $VALUE, ... }"
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: "^[\"']Bearer [^\"']+[\"']$"
+  - id: tayar-js-frontend-boundary
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Review imports of native Firebase Auth outside the auth boundary."
+    metadata:
+      category: architecture
+    pattern: "import $X from '@react-native-firebase/auth'"
+    paths:
+      exclude:
+        - "**/auth/**"
