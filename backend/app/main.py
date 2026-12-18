@@ -35,7 +35,14 @@ from app.firestore_backend import (
 )
 from app.identity import resolve_app_user_id
 from app.learner import router as learner_router
+from app.learning_analytics import choose_question_strategy, summarize_attempt_rows
 from app.resilience import safe_get
+from app.upstream_contracts import (
+    _upstream_list,
+    _upstream_object as _upstream_object,
+    _validate_attempt_rows,
+    _validate_public_questions,
+)
 
 
 @asynccontextmanager
@@ -367,84 +374,6 @@ class AttemptIn(BaseModel):
 class HintIn(BaseModel):
     question_id: UUID
     hint_level: Literal["nudge", "method", "steps"] = "nudge"
-
-
-def _upstream_object(response, detail: str) -> dict:
-    try:
-        payload = response.json()
-    except (ValueError, json.JSONDecodeError) as exc:
-        raise HTTPException(status_code=502, detail=detail) from exc
-    if not isinstance(payload, dict):
-        raise HTTPException(status_code=502, detail=detail)
-    return payload
-
-
-def _upstream_list(response, detail: str) -> list[dict]:
-    try:
-        payload = response.json()
-    except (ValueError, json.JSONDecodeError) as exc:
-        raise HTTPException(status_code=502, detail=detail) from exc
-    if not isinstance(payload, list) or any(not isinstance(item, dict) for item in payload):
-        raise HTTPException(status_code=502, detail=detail)
-    return payload
-
-
-def _validate_public_questions(rows: list[dict], exam_id: str) -> None:
-    """Fail closed if the database returns HTTP 200 with malformed published questions."""
-    seen_ids: set[str] = set()
-    for row in rows:
-        question_id = row.get("id")
-        if not isinstance(question_id, str) or not question_id.strip():
-            raise HTTPException(status_code=502, detail="Question database returned a question without an ID.")
-        if question_id in seen_ids:
-            raise HTTPException(status_code=502, detail="Question database returned duplicate question IDs.")
-        seen_ids.add(question_id)
-        if row.get("exam_id") != exam_id:
-            raise HTTPException(status_code=502, detail="Question database returned a question for the wrong exam.")
-        if not isinstance(row.get("question_text"), str) or not row["question_text"].strip():
-            raise HTTPException(status_code=502, detail="Question database returned empty question wording.")
-        options = row.get("options")
-        if (
-            not isinstance(options, list)
-            or len(options) != 4
-            or any(not isinstance(option, str) or not option.strip() for option in options)
-        ):
-            raise HTTPException(status_code=502, detail="Question database returned invalid multiple-choice options.")
-        if not isinstance(row.get("source_document"), str) or not row["source_document"].strip():
-            raise HTTPException(status_code=502, detail="Question database returned missing source attribution.")
-        if not isinstance(row.get("source_page"), (str, int)) or not str(row["source_page"]).strip():
-            raise HTTPException(status_code=502, detail="Question database returned missing source-page attribution.")
-
-
-def _validate_attempt_rows(rows: list[dict], require_history_details: bool = False) -> None:
-    """Validate database attempt rows before analytics/history code can misreport or crash."""
-    for row in rows:
-        if not isinstance(row.get("question_id"), str) or not row["question_id"].strip():
-            raise HTTPException(status_code=502, detail="Attempt database returned an attempt without a question ID.")
-        if type(row.get("is_correct")) is not bool:
-            raise HTTPException(status_code=502, detail="Attempt database returned an invalid correctness value.")
-        elapsed = row.get("elapsed_ms")
-        if type(elapsed) is not int or elapsed < 0:
-            raise HTTPException(status_code=502, detail="Attempt database returned an invalid elapsed time.")
-        question = row.get("questions")
-        if question is not None and not isinstance(question, dict):
-            raise HTTPException(status_code=502, detail="Attempt database returned invalid question metadata.")
-        if require_history_details:
-            if row.get("answer_given") not in {"A", "B", "C", "D"}:
-                raise HTTPException(status_code=502, detail="Attempt history returned an invalid submitted answer.")
-            if not isinstance(row.get("created_at"), str) or not row["created_at"].strip():
-                raise HTTPException(status_code=502, detail="Attempt history returned an invalid timestamp.")
-            if not isinstance(question, dict):
-                raise HTTPException(status_code=502, detail="Attempt history is missing question metadata.")
-            if not isinstance(question.get("question_text"), str) or not question["question_text"].strip():
-                raise HTTPException(status_code=502, detail="Attempt history returned empty question wording.")
-            if not isinstance(question.get("source_document"), str) or not question["source_document"].strip():
-                raise HTTPException(status_code=502, detail="Attempt history is missing source attribution.")
-            if not isinstance(question.get("source_page"), (str, int)) or not str(question["source_page"]).strip():
-                raise HTTPException(status_code=502, detail="Attempt history is missing source-page attribution.")
-            topic = question.get("topics")
-            if topic is not None and not isinstance(topic, dict):
-                raise HTTPException(status_code=502, detail="Attempt history returned invalid topic metadata.")
 
 
 @app.get("/", include_in_schema=False)
@@ -1176,14 +1105,6 @@ class QuestionAnswerIn(BaseModel):
     confidence: int | None = Field(default=None, ge=1, le=5)
 
 
-def choose_question_strategy(weakest_topic: dict | None, topic_question_count: int, limit: int) -> tuple[str, str]:
-    if not weakest_topic:
-        return "baseline", "baseline_not_established"
-    if topic_question_count >= limit:
-        return "weak_topic_focus", "sufficient_verified_topic_coverage"
-    return "mixed_baseline", "insufficient_verified_questions_for_full_set"
-
-
 @app.get("/v1/questions")
 async def list_verified_questions(
     request: Request,
@@ -1594,58 +1515,6 @@ async def answer_verified_question(
         "solution_steps": solution_steps,
         "source_document": source_document,
         "source_page": str(source_page),
-    }
-
-
-def summarize_attempt_rows(rows: list[dict]) -> dict:
-    total = len(rows)
-    correct = sum(1 for row in rows if row.get("is_correct") is True)
-    last_five = rows[:5]
-    last_five_correct = sum(1 for row in last_five if row.get("is_correct") is True)
-    average_elapsed_ms = round(sum(int(row.get("elapsed_ms") or 0) for row in rows) / total) if total else None
-
-    topic_stats = {}
-    seen_questions = set()
-    repeat_rows = []
-    for row in rows:
-        question_id = row.get("question_id")
-        if question_id:
-            if question_id in seen_questions:
-                repeat_rows.append(row)
-            else:
-                seen_questions.add(question_id)
-        question = row.get("questions") or {}
-        topic = question.get("topics") or {}
-        topic_slug = topic.get("slug") or str(question.get("topic_id") or "unclassified")
-        topic_name = topic.get("name") or ("Unclassified" if topic_slug == "unclassified" else topic_slug)
-        stats = topic_stats.setdefault(topic_slug, {"topic": topic_name, "attempts": 0, "correct": 0, "elapsed_ms": 0})
-        stats["attempts"] += 1
-        stats["correct"] += 1 if row.get("is_correct") is True else 0
-        stats["elapsed_ms"] += int(row.get("elapsed_ms") or 0)
-
-    topic_performance = []
-    for slug, stats in topic_stats.items():
-        topic_performance.append({
-            "slug": slug,
-            "topic": stats["topic"],
-            "attempts": stats["attempts"],
-            "accuracy_pct": round(stats["correct"] * 100 / stats["attempts"], 1),
-            "average_time_seconds": round(stats["elapsed_ms"] / stats["attempts"] / 1000, 1),
-        })
-    topic_performance.sort(key=lambda item: (item["accuracy_pct"], -item["attempts"]))
-    eligible_weak_topics = [topic for topic in topic_performance if topic["attempts"] >= 3]
-    repeat_correct = sum(1 for row in repeat_rows if row.get("is_correct") is True)
-
-    return {
-        "total_attempts": total,
-        "overall_accuracy_pct": round(correct * 100 / total, 1) if total else None,
-        "last_5_accuracy_pct": round(last_five_correct * 100 / len(last_five), 1) if last_five else None,
-        "average_time_seconds": round(average_elapsed_ms / 1000, 1) if average_elapsed_ms is not None else None,
-        "repeat_accuracy_pct": round(repeat_correct * 100 / len(repeat_rows), 1) if repeat_rows else None,
-        "recent_attempts": len(last_five),
-        "weakest_topic": eligible_weak_topics[0] if eligible_weak_topics else None,
-        "topic_performance": topic_performance,
-        "data_window": "latest 1000 attempts",
     }
 
 
