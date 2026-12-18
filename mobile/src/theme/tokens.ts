@@ -5,18 +5,18 @@
  * Existing semantic color aliases are retained for a behavior-preserving migration.
  */
 export const colors = {
-  background: "#F5F7FA",
+  background: "#F8F5FF",
   surface: "#FFFFFF",
-  surfaceRaised: "#EEF3FB",
-  textPrimary: "#182230",
-  textSecondary: "#667085",
-  accentPrimary: "#2F6FED",
-  accentSecondary: "#3867D6",
-  accentWarm: "#B7791F",
-  border: "#E2E8F0",
-  danger: "#D14343",
-  success: "#16875A",
-  overlay: "rgba(24, 34, 48, 0.42)",
+  surfaceRaised: "#F0E9FF",
+  textPrimary: "#17132D",
+  textSecondary: "#59546C",
+  accentPrimary: "#6524C9",
+  accentSecondary: "#5420A9",
+  accentWarm: "#925414",
+  border: "#E6DDF5",
+  danger: "#B42335",
+  success: "#087A56",
+  overlay: "rgba(23, 19, 45, 0.42)",
 } as const;
 
 /** Backwards-compatible semantic aliases used by the existing screens. */
@@ -84,3 +84,5 @@ export const motion = {
 
 export type ColorToken = keyof typeof colors;
 export type SpacingToken = keyof typeof spacing;
+
+export const visual = { violet: "#6524C9", violetDeep: "#41208C", lilac: "#EDE3FF", peach: "#FFF0DC", sky: "#E1F2FF", mint: "#DCF7EB", rose: "#FCE5F1", white: "#FFFFFF" } as const;

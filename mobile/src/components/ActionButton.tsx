@@ -49,13 +49,13 @@ export function ActionButton({
 }
 
 const styles = StyleSheet.create({
-  base: { alignItems: "center", justifyContent: "center", borderRadius: radii.md, minHeight: 48 },
+  base: { alignItems: "center", justifyContent: "center", borderRadius: radii.lg, minHeight: 48 },
   primary: { backgroundColor: colors.accentPrimary, paddingVertical: 14, marginTop: 18 },
   secondary: { borderWidth: 1, borderColor: colors.border, paddingVertical: 12, paddingHorizontal: 14, marginTop: 12 },
-  danger: { borderWidth: 1, borderColor: "#75414B", paddingVertical: 13, marginTop: spacing.lg },
+  danger: { borderWidth: 1, borderColor: colors.danger, paddingVertical: 13, marginTop: spacing.lg },
   label: { fontSize: 12, fontWeight: "800" },
-  primaryLabel: { color: colors.background, fontSize: 14, fontWeight: "900" },
+  primaryLabel: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
   secondaryLabel: { color: colors.accentPrimary },
-  dangerLabel: { color: "#FF9BA3", fontWeight: "900" },
+  dangerLabel: { color: colors.danger, fontWeight: "900" },
   disabled: { opacity: 0.65 },
 });
