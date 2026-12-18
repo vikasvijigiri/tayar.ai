@@ -52,7 +52,10 @@ async def rpc(ctx: Learner, name: str, payload: dict):
                                      json={**payload, "p_user_id": ctx.user_id})
     if response.status_code >= 400:
         try:
-            code = response.json().get("code")
+            payload_error = response.json()
+            code = payload_error.get("code") if isinstance(payload_error, dict) else None
+            if not isinstance(code, str):
+                code = None
         except (ValueError, AttributeError):
             code = None
         errors = {"PT403": (403, "Account access restricted."),

@@ -69,4 +69,4 @@ jobs:
       - name: Confirm checkout is not shallow
         run: test "$(git rev-parse --is-shallow-repository)" = false
       - name: Scan full reachable candidate history
-        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 git --redact=100 /repo
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854 git --redact=100 /repo

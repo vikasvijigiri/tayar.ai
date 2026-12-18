@@ -142,6 +142,11 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
+      - name: Verify and provision required Android NDK
+        timeout-minutes: 14
+        working-directory: .
+        run: bash audits/native/ensure-ndk.sh
+
       - name: Build x86_64 release APK with embedded JavaScript bundle
         working-directory: mobile
         run: |
