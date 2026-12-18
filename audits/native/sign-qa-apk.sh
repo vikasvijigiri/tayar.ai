@@ -80,6 +80,11 @@ else
 fi
 if [[ ! -s "$keystore" ]]; then echo "QA keystore missing or empty" >&2; exit 1; fi
 
+if ! keytool -exportcert -keystore "$keystore" -alias "$alias" -storepass:env TAYAR_QA_STORE_PASS -file "$tmp/qa-cert.der" >/dev/null 2>&1 || [[ ! -s "$tmp/qa-cert.der" ]]; then
+  echo "Cannot export QA keystore certificate" >&2
+  exit 1
+fi
+expected_fingerprint="$(sha256sum "$tmp/qa-cert.der" | cut -d " " -f 1)"
 fingerprint=""
 for apk in "$@"; do
   if ! "$apksigner" sign --ks "$keystore" --ks-key-alias "$alias" \
@@ -122,7 +127,7 @@ for apk in "$@"; do
   fi
   # SDK releases can label a single signer without a numeric index.
   extract_fingerprints() {
-    python3 -c 'import re,sys; data=sys.stdin.read(); pattern=r"(?im)^\s*(?:V[23](?:\.\d+)?\s+)?Signer(?:\s*#\d+)?\s+certificate\s+SHA[- ]?256(?:\s+(?:digest|fingerprint))?\s*:\s*([0-9a-f:]{64,95})\s*$"; print("\n".join(x.replace(":", "").lower() for x in re.findall(pattern,data)),end="")'
+    python3 -c 'import re,sys; data=sys.stdin.read(); pattern=r"(?im)^\s*(?:V[23](?:\.\d+)?\s+)?Signer(?:\s*#\d+)?\s*:?\s+certificate\s+SHA[- ]?256(?:\s+(?:digest|fingerprint))?\s*:\s*([0-9a-f:]{64,95})\s*$"; print("\n".join(x.replace(":", "").lower() for x in re.findall(pattern,data)),end="")'
   }
   mapfile -t certs < <(extract_fingerprints <<<"$report")
   if (( ${#certs[@]} != 1 )) || [[ ! "${certs[0]}" =~ ^[a-fA-F0-9]{64}$ ]]; then
@@ -131,6 +136,10 @@ for apk in "$@"; do
     exit 1
   fi
   current="${certs[0],,}"
+  if [[ "$current" != "$expected_fingerprint" ]]; then
+    echo "APK signer differs from QA keystore certificate" >&2
+    exit 1
+  fi
   mapfile -t v2_certs < <(extract_fingerprints <<<"$v2_report")
   if (( ${#v2_certs[@]} != 1 )) || [[ "${v2_certs[0],,}" != "$current" ]]; then
     echo "V2 and V3 signer fingerprints differ" >&2

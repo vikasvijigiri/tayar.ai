@@ -83,9 +83,7 @@ jobs:
       # Maestro evidence still runs in this same delivery job afterwards.
       - name: Install Maestro CLI
         run: |
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          "$HOME/.maestro/bin/maestro" --version
+          bash .github/scripts/install-maestro.sh
 
       - name: Enable KVM hardware acceleration
         run: |

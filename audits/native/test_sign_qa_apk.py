@@ -4,6 +4,7 @@ No Android APK is signed by these tests; the hosted emulator workflow performs
 actual signing/verification with the Android SDK.
 """
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -24,7 +25,10 @@ from pathlib import Path
 assert os.environ["TAYAR_QA_STORE_PASS"]
 assert os.environ["TAYAR_QA_KEY_PASS"]
 assert "-storepass:env" in sys.argv
-Path(sys.argv[sys.argv.index("-keystore") + 1]).write_bytes(b"fake ephemeral keystore")
+if "-exportcert" in sys.argv:
+    Path(sys.argv[sys.argv.index("-file") + 1]).write_bytes(b"fixture certificate")
+else:
+    Path(sys.argv[sys.argv.index("-keystore") + 1]).write_bytes(b"fake ephemeral keystore")
 '''
 APKSIGNER = '''#!/usr/bin/env python3
 import os, sys
@@ -47,8 +51,10 @@ else:
     mismatched = os.getenv("MOCK_MISMATCH") and "test.apk" in sys.argv[-1]
     label = "Signer certificate" if os.getenv("MOCK_UNNUMBERED") else "Signer #1 certificate"
     if os.getenv("MOCK_SCHEME_PREFIX"):
-        label = ("V2" if v2 else "V3.0") + " " + label
-    print(label + " SHA-256 digest: " + ("b" if mismatched else "a") * 64)
+        label = ("V2" if v2 else "V3.0") + " Signer: certificate"
+    import hashlib
+    digest = hashlib.sha256(b"fixture certificate").hexdigest()
+    print(label + " SHA-256 digest: " + ("b" * 64 if mismatched or os.getenv("MOCK_WRONG_KEY") else digest))
 '''
 
 
@@ -88,7 +94,7 @@ class QaSignerTests(unittest.TestCase):
         path = self.root / "qa-artifacts" / "qa-signing-provenance.json"
         evidence = json.loads(path.read_text())
         self.assertEqual(evidence["mode"], "ephemeral")
-        self.assertEqual(evidence["certificate_sha256"], "a" * 64)
+        self.assertEqual(evidence["certificate_sha256"], hashlib.sha256(b"fixture certificate").hexdigest())
         self.assertEqual(len(evidence["apks"]), 2)
 
     def test_smoke_rejects_any_persistent_qa_credential(self):
@@ -123,7 +129,7 @@ class QaSignerTests(unittest.TestCase):
         self.assertFalse((self.root / "qa-artifacts/qa-signing-provenance.json").exists())
 
     def test_debug_or_different_certificates_fail(self):
-        for flag in ("MOCK_DEBUG", "MOCK_MISMATCH"):
+        for flag in ("MOCK_DEBUG", "MOCK_MISMATCH", "MOCK_WRONG_KEY"):
             with self.subTest(flag=flag):
                 result = self.run_signer(**{flag: "true"})
                 self.assertNotEqual(result.returncode, 0)

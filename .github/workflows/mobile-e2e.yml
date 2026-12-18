@@ -175,9 +175,7 @@ jobs:
 
       - name: Install Maestro CLI
         run: |
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          "$HOME/.maestro/bin/maestro" --version
+          bash .github/scripts/install-maestro.sh
 
       - name: Install isolated Appium Android driver
         run: |

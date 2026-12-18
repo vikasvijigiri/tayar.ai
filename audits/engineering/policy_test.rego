@@ -89,8 +89,9 @@ test_wrong_step_revision_denied if {
 
 
 test_missing_signing_or_upload_denied if {
-  some step in ["Sign QA app and instrumentation APKs with one verified QA key", "Upload installable Android APK"]
-  checks := [check | some check in fixture.gates.native.checks; check.step != step]
-  candidate := json.patch(fixture, [{"op":"replace","path":"/gates/native/checks","value":checks}])
-  not allow with input as candidate
+  every step in ["Sign QA app and instrumentation APKs with one verified QA key", "Upload installable Android APK"] {
+    checks := [check | some check in fixture.gates.native.checks; check.step != step]
+    candidate := json.patch(fixture, [{"op":"replace","path":"/gates/native/checks","value":checks}])
+    not allow with input as candidate
+  }
 }
