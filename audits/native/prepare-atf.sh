@@ -15,6 +15,22 @@ android {
     }
 }
 
+// Restrict the alternate Maven Central endpoint to the failing JUnit group.
+// Do not broaden repository trust to arbitrary mirrors.
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "TayarJUnitCentral"
+                url = uri("https://repo1.maven.org/maven2/")
+            }
+        }
+        filter {
+            includeModule("junit", "junit")
+        }
+    }
+}
+
 dependencies {
     androidTestImplementation "androidx.test:runner:1.6.2"
     androidTestImplementation "androidx.test.ext:junit:1.2.1"
