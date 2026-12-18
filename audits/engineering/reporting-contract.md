@@ -1,0 +1,3 @@
+# Engineering evidence reporting
+
+Owner requirement: present numerical metrics exactly as emitted by engineering frameworks, GitHub Actions or deployment services. Do not compute aggregate readiness, completion or integration percentages, invent numerical estimates, or equate configured tools with successful execution. Cite the source run, job, candidate revision and scope. Missing, skipped, pending, failed or unverified results must remain explicit. A successful tool execution does not imply its findings are resolved. Production promotion must be verified separately against the deployed revision.

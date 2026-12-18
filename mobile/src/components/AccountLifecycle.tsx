@@ -71,7 +71,10 @@ export function AccountLifecycle({ baseUrl, token, onAccepted }: {
       await SecureStore.setItemAsync(storageKey, key);
       const receipt = await submitLifecycleRequest(baseUrl, fresh, action, key, confirmation);
       // Receipt storage failure must not undo a server-confirmed access restriction.
-      try { await SecureStore.setItemAsync(storageKey + "_receipt", JSON.stringify(receipt)); } catch { /* show receipt in sign-out screen */ }
+      await SecureStore.setItemAsync(storageKey + "_receipt", JSON.stringify(receipt)).catch(() => {
+        // Server acceptance is authoritative; receipt remains available to the sign-out screen.
+        setMessage("Request accepted. Local receipt storage is unavailable.");
+      });
       await onAccepted(receipt);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Request not confirmed.");

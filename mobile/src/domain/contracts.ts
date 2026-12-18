@@ -199,3 +199,10 @@ export function isAnswerFeedback(value: unknown): value is AnswerFeedback {
     && typeof value.source_document === "string" && value.source_document.trim().length > 0
     && (value.source_page === undefined || value.source_page === null || typeof value.source_page === "string" || typeof value.source_page === "number" && Number.isSafeInteger(value.source_page) && value.source_page > 0);
 }
+
+/** Firestore is the active backend; a legacy database must never satisfy readiness. */
+export function isFirestoreReadiness(value: unknown): boolean {
+  return isRecord(value) && value.status === "ready" && isRecord(value.dependencies)
+    && value.dependencies.firestore === "connected"
+    && value.dependencies.question_bank === "available";
+}

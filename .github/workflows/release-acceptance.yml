@@ -1,0 +1,54 @@
+name: Release acceptance evidence
+on:
+  workflow_dispatch:
+    inputs:
+      engineering_run:
+        description: Engineering Audit run ID for this exact commit
+        required: true
+        type: string
+      security_run:
+        description: Dependency audit run ID for this exact commit
+        required: true
+        type: string
+      opengrep_run:
+        description: Opengrep Static Analysis run ID for this exact commit
+        required: true
+        type: string
+      mobile_run:
+        description: Manual Mobile E2E run ID with authenticated and visual acceptance
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Collect trusted workflow evidence
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ENGINEERING_RUN: ${{ inputs.engineering_run }}
+          SECURITY_RUN: ${{ inputs.security_run }}
+          OPENGREP_RUN: ${{ inputs.opengrep_run }}
+          MOBILE_RUN: ${{ inputs.mobile_run }}
+        run: |
+          python3 audits/engineering/collect-release-evidence.py \
+            --engineering-run "$ENGINEERING_RUN" \
+            --security-run "$SECURITY_RUN" \
+            --opengrep-run "$OPENGREP_RUN" \
+            --mobile-run "$MOBILE_RUN" \
+            --output release-evidence.json
+      - name: Enforce OPA release policy without deploying
+        run: bash audits/engineering/evaluate-release.sh release-evidence.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: trusted-release-evidence
+          path: release-evidence.json
+          if-no-files-found: error

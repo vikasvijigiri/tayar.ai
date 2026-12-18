@@ -9,8 +9,8 @@ export const colors = {
   surface: "#FFFFFF",
   surfaceRaised: "#EEF3FB",
   textPrimary: "#182230",
-  textSecondary: "#667085",
-  accentPrimary: "#2F6FED",
+  textSecondary: "#626D80",
+  accentPrimary: "#2863D8",
   accentSecondary: "#3867D6",
   accentWarm: "#B7791F",
   border: "#E2E8F0",
@@ -84,3 +84,4 @@ export const motion = {
 
 export type ColorToken = keyof typeof colors;
 export type SpacingToken = keyof typeof spacing;
+

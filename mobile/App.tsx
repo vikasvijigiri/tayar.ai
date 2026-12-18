@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
@@ -62,6 +62,7 @@ import {
   type TopicPerformance,
   type TodayHome,
   type Course,
+  isFirestoreReadiness,
 } from "./src/domain/contracts";
 
 function AppContent() {
@@ -83,6 +84,8 @@ function AppContent() {
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
   const [learnerServicesEnabled, setLearnerServicesEnabled] = useState(false);
   const [token, setToken] = useState<string | null>(null);
+  const signedIn = token !== null;
+  const [learnerEpoch, setLearnerEpoch] = useState(0);
   const tokenRef = useRef<string | null>(null);
   tokenRef.current = token;
   const refreshInFlight = useRef<Promise<{ accessToken: string | null; permanent: boolean }> | null>(null);
@@ -132,7 +135,8 @@ function AppContent() {
   activeQuestionIdRef.current = questions[questionIndex]?.id ?? null;
 
   const observedUid = useRef<string | null>(null);
-  const clearLearnerState = () => {
+  const clearLearnerState = useCallback(() => {
+    setLearnerEpoch(value => value + 1);
     // Clear account-scoped state before returning to the sign-in screen.
     setQuestions([]);
     setQuestionIndex(0);
@@ -168,7 +172,21 @@ function AppContent() {
     questionBusy.current = false;
     activeQuestionIdRef.current = null;
 
-  };
+  }, []);
+
+  const onboardFirebase = useCallback(async (idToken: string, uid: string, epoch: number) => {
+    if (!uid || getFirebaseUser()?.uid !== uid || sessionEpoch.current !== epoch) throw new Error("Sign-in session changed.");
+    const response = await apiFetch(API_BASE_URL + "/v1/auth/onboard", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + idToken, "Content-Type": "application/json" },
+      body: "{}",
+    }, 15000);
+    if (!response.ok) throw new Error("Could not create your learner profile.");
+    const data = await response.json().catch(() => ({}));
+    if (typeof data.learner_id !== "string") throw new Error("Learner profile response was invalid.");
+    if (getFirebaseUser()?.uid !== uid || sessionEpoch.current !== epoch) throw new Error("Sign-in session changed.");
+    firebaseOnboardedUid.current = uid;
+  }, []);
 
   // Firebase persists its native session independently of SecureStore. On
   // relaunch, reconnect it to the stable learner identity before showing data.
@@ -213,7 +231,7 @@ function AppContent() {
       try {
         const idToken = await user.getIdToken(false);
         if (!idToken || !active || getFirebaseUser()?.uid !== uid || epoch !== sessionEpoch.current) return;
-        if (firebaseOnboardedUid.current !== uid) await onboardFirebase(idToken);
+        if (firebaseOnboardedUid.current !== uid) await onboardFirebase(idToken, uid, epoch);
         // Do not let a slow onboarding request for an old account install its
         // token after the user has switched accounts.
         if (active && getFirebaseUser()?.uid === uid && epoch === sessionEpoch.current) {
@@ -227,7 +245,7 @@ function AppContent() {
     const existing = getFirebaseUser();
     if (existing) void sync(existing);
     return () => { active = false; unsubscribe(); };
-  }, []);
+  }, [clearLearnerState, onboardFirebase]);
 
   useEffect(() => {
     let active = true;
@@ -252,17 +270,7 @@ function AppContent() {
   }, []);
 
 
-  const onboardFirebase = async (idToken: string) => {
-    const response = await apiFetch(API_BASE_URL + "/v1/auth/onboard", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + idToken, "Content-Type": "application/json" },
-      body: "{}",
-    }, 15000);
-    if (!response.ok) throw new Error("Could not create your learner profile.");
-    const data = await response.json().catch(() => ({}));
-    if (typeof data.learner_id !== "string") throw new Error("Learner profile response was invalid.");
-    firebaseOnboardedUid.current = getFirebaseUser()?.uid ?? null;
-  };
+
 
   const sendOtp = async () => {
     setAuthMessage(""); setAuthError(false);
@@ -287,7 +295,7 @@ function AppContent() {
     const normalizedOtp = otp.trim();
     if (!/^\d{4,10}$/.test(normalizedOtp)) { setAuthError(true); setAuthMessage("Enter the SMS code."); return; }
     setAuthLoading(true);
-    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); await onboardFirebase(idToken); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== result.user.uid) return; setToken(idToken); tokenRef.current = idToken; setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
+    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); await onboardFirebase(idToken, result.user.uid, epoch); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== result.user.uid) return; setToken(idToken); tokenRef.current = idToken; setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
     catch (error) { setAuthError(true); setAuthMessage(firebaseAuthErrorMessage(error, "Code verification failed.")); }
     finally { setAuthLoading(false); }
   };
@@ -300,7 +308,7 @@ function AppContent() {
     try {
       const firebaseUser = await firebaseGoogleSignIn();
       const firebaseToken = await firebaseUser.user.getIdToken(true);
-      await onboardFirebase(firebaseToken); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== firebaseUser.user.uid) return; setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
+      await onboardFirebase(firebaseToken, firebaseUser.user.uid, epoch); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== firebaseUser.user.uid) return; setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
       /* Legacy Supabase OAuth fallback retained below until Firebase rollout is enabled. */
       /*
       const cfg = await authConfig();
@@ -325,7 +333,7 @@ function AppContent() {
     finally { setAuthLoading(false); }
   };
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     sessionEpoch.current += 1;
     const epoch = sessionEpoch.current;
     refreshInFlight.current = null;
@@ -343,13 +351,16 @@ function AppContent() {
     setAuthMessage(cleanup.some((result) => result.status === "rejected")
       ? "Signed out in this session, but secure storage cleanup failed. Restart the app before switching accounts."
       : "");
-  };
+  }, [clearLearnerState]);
 
-  const refreshSession = async (): Promise<{ accessToken: string | null; permanent: boolean }> => {
+  const refreshSession = useCallback(async (): Promise<{ accessToken: string | null; permanent: boolean }> => {
     if (refreshInFlight.current) return refreshInFlight.current;
     const epoch = sessionEpoch.current;
+    const uid = getFirebaseUser()?.uid;
     const pending = (async () => {
+      if (!uid) return { accessToken: null, permanent: true };
       const firebaseToken = await getFirebaseSessionToken(true).catch(() => null);
+      if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== uid) return { accessToken: null, permanent: false };
       if (firebaseToken) {
         // Keep the in-memory bearer synchronized with Firebase's rotated token;
         // otherwise every request would retry with an already-expired token.
@@ -364,9 +375,9 @@ function AppContent() {
     } finally {
       if (refreshInFlight.current === pending) refreshInFlight.current = null;
     }
-  };
+  }, []);
 
-  const authenticatedFetch = async (
+  const authenticatedFetch = useCallback(async (
     url: string,
     init: Parameters<typeof fetch>[1] = {},
     timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
@@ -391,7 +402,7 @@ function AppContent() {
     const retried = await apiFetch(url, withToken(refreshed.accessToken), timeoutMs);
     if (retried.status === 401 && requestEpoch === sessionEpoch.current) await signOut();
     return retried;
-  };
+  }, [refreshSession, signOut]);
 
   useEffect(() => {
     if (!token || screen === "Today") return;
@@ -400,17 +411,19 @@ function AppContent() {
   }, [screen, token]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!signedIn) return;
     let active = true;
+    const epoch = sessionEpoch.current;
+    const current = () => active && epoch === sessionEpoch.current;
     const loadQuestions = async () => {
       setQuestionLoading(true);
       setQuestionError("");
       try {
-        const response = await authenticatedFetch(API_BASE_URL + "/v1/questions?exam_id=rrb_ntpc&limit=10&offset=0", { headers: { Authorization: "Bearer " + token } });
+        const response = await authenticatedFetch(API_BASE_URL + "/v1/questions?exam_id=rrb_ntpc&limit=10&offset=0", {});
         const data: unknown = await response.json().catch(() => null);
         if (!response.ok) throw new Error(isRecord(data) && typeof data.detail === "string" ? data.detail : "Unable to load verified questions.");
         if (!isQuestionPage(data)) throw new Error("Question API returned an invalid payload or incomplete source attribution.");
-        if (active) {
+        if (current()) {
           setQuestions(data.questions);
           setQuestionIndex(0);
           setTestOffset(0);
@@ -420,90 +433,90 @@ function AppContent() {
           setFocusTopic(data.focus_topic);
         }
       } catch (error) {
-        if (active) setQuestionError(error instanceof Error ? error.message : "Unable to load verified questions.");
+        if (current()) setQuestionError(error instanceof Error ? error.message : "Unable to load verified questions.");
       } finally {
-        if (active) setQuestionLoading(false);
+        if (current()) setQuestionLoading(false);
       }
     };
     loadQuestions();
     return () => { active = false; };
-  }, [Boolean(token)]);
+  }, [signedIn, learnerEpoch, authenticatedFetch]);
 
   useEffect(() => {
-    if (!token) { setTodayHome(null); setTodayError(""); return; }
+    if (!signedIn) { setTodayHome(null); setTodayError(""); return; }
     let active = true;
+    const epoch = sessionEpoch.current;
+    const current = () => active && epoch === sessionEpoch.current;
     const loadToday = async () => {
       setTodayLoading(true);
       setTodayError("");
       try {
-        const response = await authenticatedFetch(API_BASE_URL + "/v1/today?exam_id=rrb_ntpc", {
-          headers: { Authorization: "Bearer " + token },
-        });
+        const response = await authenticatedFetch(API_BASE_URL + "/v1/today?exam_id=rrb_ntpc", {});
         const data: unknown = await response.json().catch(() => null);
         if (!response.ok) throw new Error(isRecord(data) && typeof data.detail === "string" ? data.detail : "Today’s plan is temporarily unavailable.");
         if (!isTodayHome(data)) throw new Error("Today API returned an invalid plan.");
-        if (active) setTodayHome(data);
+        if (current()) setTodayHome(data);
       } catch (error) {
-        if (active) setTodayError(error instanceof Error ? error.message : "Today’s plan is temporarily unavailable.");
+        if (current()) setTodayError(error instanceof Error ? error.message : "Today’s plan is temporarily unavailable.");
       } finally {
-        if (active) setTodayLoading(false);
+        if (current()) setTodayLoading(false);
       }
     };
     loadToday();
     return () => { active = false; };
-  }, [Boolean(token), todayRetry]);
+  }, [signedIn, learnerEpoch, authenticatedFetch, todayRetry]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!signedIn) return;
     let active = true;
+    const epoch = sessionEpoch.current;
+    const current = () => active && epoch === sessionEpoch.current;
     const loadSummary = async () => {
       try {
-        const response = await authenticatedFetch(API_BASE_URL + "/v1/attempts/summary", {
-          headers: { Authorization: "Bearer " + token },
-        });
+        const response = await authenticatedFetch(API_BASE_URL + "/v1/attempts/summary", {});
         if (!response.ok) throw new Error("Attempt summary is not available yet.");
         const data: unknown = await response.json().catch(() => null);
         if (!isAttemptSummary(data)) throw new Error("Analytics API returned an invalid summary payload.");
-        if (active) setSummary(data);
+        if (current()) setSummary(data);
       } catch {
-        if (active) setSummary(null);
+        if (current()) setSummary(null);
       }
     };
     loadSummary();
     return () => { active = false; };
-  }, [Boolean(token)]);
+  }, [signedIn, learnerEpoch, authenticatedFetch]);
 
   useEffect(() => {
-    if (!token) { setAttemptHistory([]); return; }
+    if (!signedIn) { setAttemptHistory([]); return; }
     if (screen !== "Progress") return;
     let active = true;
+    const epoch = sessionEpoch.current;
+    const current = () => active && epoch === sessionEpoch.current;
     const loadHistory = async () => {
       setHistoryLoading(true);
       try {
-        const response = await authenticatedFetch(API_BASE_URL + "/v1/attempts/history?exam_id=rrb_ntpc&limit=20&offset=0", {
-          headers: { Authorization: "Bearer " + token },
-        });
+        const response = await authenticatedFetch(API_BASE_URL + "/v1/attempts/history?exam_id=rrb_ntpc&limit=20&offset=0", {});
         if (!response.ok) throw new Error("Attempt history is not available.");
         const data: unknown = await response.json().catch(() => null);
         if (!isAttemptHistory(data)) throw new Error("History API returned an invalid payload.");
-        if (active) setAttemptHistory(data.attempts);
+        if (current()) setAttemptHistory(data.attempts);
       } catch {
-        if (active) setAttemptHistory([]);
+        if (current()) setAttemptHistory([]);
       } finally {
-        if (active) setHistoryLoading(false);
+        if (current()) setHistoryLoading(false);
       }
     };
     loadHistory();
     return () => { active = false; };
-  }, [Boolean(token), screen]);
+  }, [signedIn, learnerEpoch, authenticatedFetch, screen]);
 
   useEffect(() => {
     sessionDeadline.current = null;
     setRemainingSeconds(480);
-  }, [Boolean(token)]);
+  }, [signedIn, learnerEpoch]);
 
   useEffect(() => {
-    if (!token || questions.length === 0 || screen !== "Practice") return;
+    if (!signedIn || questions.length === 0 || screen !== "Practice") return;
     if (sessionDeadline.current === null) {
       sessionDeadline.current = Date.now() + 8 * 60 * 1000;
       setRemainingSeconds(480);
@@ -517,7 +530,7 @@ function AppContent() {
     tick();
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
-  }, [Boolean(token), questions.length, screen]);
+  }, [signedIn, learnerEpoch, questions.length, screen]);
 
   useEffect(() => {
     hintRequestId.current += 1;
@@ -530,13 +543,13 @@ function AppContent() {
 
 
   if (sessionLoading) {
-    return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content" backgroundColor={C.bg}/><View style={s.loadingScreen}><ActivityIndicator color={C.teal} size="large"/><Text style={s.statusText}>Preparing your secure session…</Text></View></SafeAreaView>;
+    return <SafeAreaView style={s.safe}><StatusBar barStyle="dark-content" backgroundColor={C.bg}/><View style={s.loadingScreen}><ActivityIndicator color={C.teal} size="large"/><Text style={s.statusText}>Preparing your secure session…</Text></View></SafeAreaView>;
   }
 
   if (!token) {
     return (
       <SafeAreaView style={s.safe}>
-        <StatusBar barStyle="light-content" backgroundColor={C.bg}/>
+        <StatusBar barStyle="dark-content" backgroundColor={C.bg}/>
         <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScreenContainer contentContainerStyle={[s.authPage,{paddingHorizontal:pageGutter,paddingTop:pageTopInset,width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
             <View style={s.minimalAuth}>
@@ -544,15 +557,15 @@ function AppContent() {
               <SurfaceCard>
                 {!otpSent ? <>
                   <FormField value={phone} onChangeText={(value) => { const digits = value.replace(/\D/g, "").replace(/^91/, "").slice(0, 10); setPhone(`+91 ${digits}`); }} placeholder="Phone number" keyboardType="phone-pad" textContentType="telephoneNumber" accessibilityLabel="Indian phone number" editable={!authLoading} onSubmitEditing={sendOtp} returnKeyType="next"/>
-                  <TouchableOpacity onPress={sendOtp} disabled={authLoading} accessibilityRole="button" style={[s.primaryButton,authLoading&&s.dimmed]}>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Continue</Text>}</TouchableOpacity>
+                  <TouchableOpacity onPress={sendOtp} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.primaryButton,authLoading&&s.dimmed]}>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Continue</Text>}</TouchableOpacity>
                 </> : <>
                   <FormField value={otp} onChangeText={(value) => setOtp(value.replace(/\D/g, "").slice(0,10))} placeholder="SMS code" keyboardType="number-pad" textContentType="oneTimeCode" accessibilityLabel="SMS verification code" editable={!authLoading} onSubmitEditing={verifyOtp} returnKeyType="done"/>
-                  <TouchableOpacity onPress={verifyOtp} disabled={authLoading} accessibilityRole="button" style={[s.primaryButton,authLoading&&s.dimmed]}>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Verify</Text>}</TouchableOpacity>
+                  <TouchableOpacity onPress={verifyOtp} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Verify" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.primaryButton,authLoading&&s.dimmed]}>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Verify</Text>}</TouchableOpacity>
                   <TouchableOpacity onPress={sendOtp} disabled={authLoading} style={s.modeSwitch} accessibilityRole="button"><Text style={s.modeText}>Resend code</Text></TouchableOpacity>
                   <TouchableOpacity accessibilityRole="button" onPress={() => {setOtpSent(false);setOtp("");setAuthMessage("");setAuthError(false);}} style={s.modeSwitch}><Text style={s.modeText}>Change number</Text></TouchableOpacity>
                 </>}
                 <View style={s.authDivider}><View style={s.authDividerLine}/><Text style={s.authDividerText}>OR</Text><View style={s.authDividerLine}/></View>
-                <TouchableOpacity onPress={signInWithGoogle} disabled={authLoading} accessibilityRole="button" style={[s.googleButton,authLoading&&s.dimmed]}><Text style={s.googleButtonText}>Continue with Google</Text></TouchableOpacity>
+                <TouchableOpacity onPress={signInWithGoogle} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.googleButton,authLoading&&s.dimmed]}><Text style={s.googleButtonText}>Continue with Google</Text></TouchableOpacity>
                 {authMessage !== "" && <Text accessibilityRole="alert" style={[s.authMessage,{color:authError?C.red:C.teal}]}>{authMessage}</Text>}
               </SurfaceCard>
             </View>
@@ -634,7 +647,8 @@ function AppContent() {
           if (requestEpoch === sessionEpoch.current && isAttemptHistory(historyData)) setAttemptHistory(historyData.attempts);
         }
       } catch {
-        // Keep the last known summary if analytics are temporarily unavailable.
+        // Keep saved answer feedback; surface a safe retry hint without exposing errors.
+        if (requestEpoch === sessionEpoch.current) setTodayRetry(v => v + 1);
       }
     } catch (error) {
       if (requestEpoch === sessionEpoch.current && activeQuestionIdRef.current === question.id) {
@@ -774,29 +788,30 @@ function AppContent() {
             ? "HTTP 503 · dependency readiness check failed"
             : `HTTP ${response.status} · endpoint contract failed`;
       } else {
-        const body: any = await response.json().catch(() => null);
+        const payload: unknown = await response.json().catch(() => null);
+        const body = isRecord(payload) ? payload : {};
+        const dependencies = isRecord(body.dependencies) ? body.dependencies : {};
         if (key === "health") {
           healthy = body?.status === "ok" && body?.service === "tayar-ai-api";
           detail = healthy ? "HTTP 200 · liveness payload validated" : "HTTP 200 · unexpected liveness payload";
         } else if (key === "ready") {
-          const databaseReady = body?.dependencies?.supabase === "connected" || body?.dependencies?.firestore === "connected";
-          healthy = body?.status === "ready" && databaseReady && body?.dependencies?.question_bank === "available";
+          healthy = isFirestoreReadiness(body);
           detail = healthy
-            ? body?.dependencies?.ai_provider_configured === false
+            ? dependencies.ai_provider_configured === false
               ? "HTTP 200 · database ready; no AI provider configured"
               : "HTTP 200 · database readiness payload validated"
             : "HTTP 200 · readiness contract failed or dependencies are not ready";
         } else if (key === "config") {
           const exams = body?.supported_exams;
           const metrics = body?.adaptive_metrics;
-          healthy = Array.isArray(exams) && exams.some((exam: any) => exam?.id === "rrb_ntpc")
+          healthy = Array.isArray(exams) && exams.some((exam: unknown) => isRecord(exam) && exam.id === "rrb_ntpc")
             && Array.isArray(metrics) && metrics.length > 0
             && body?.data_backend === "firestore";
           detail = healthy ? "HTTP 200 · exam, adaptive metrics and auth configuration validated" : "HTTP 200 · required exam or auth configuration is missing";
         } else if (key === "questions") {
           const questions = body?.questions;
           healthy = body?.exam_id === "rrb_ntpc" && Array.isArray(questions) && questions.length === 1
-            && Number.isInteger(body?.total_count) && body.total_count >= 1
+            && typeof body.total_count === "number" && Number.isInteger(body.total_count) && body.total_count >= 1
             && typeof questions[0]?.question_text === "string" && questions[0].question_text.length > 0
             && typeof questions[0]?.source_document === "string" && questions[0].source_document.length > 0
             && !!questions[0]?.source_page && !("answer_key" in questions[0]);
@@ -810,9 +825,9 @@ function AppContent() {
           const attempts = body?.attempts;
           healthy = body?.exam_id === "rrb_ntpc" && Array.isArray(attempts)
             && Number.isInteger(body?.limit) && Number.isInteger(body?.offset)
-            && attempts.every((attempt: any) => typeof attempt?.question_text === "string"
+            && attempts.every((attempt: unknown) => isRecord(attempt) && typeof attempt.question_text === "string"
               && typeof attempt?.is_correct === "boolean" && !("answer_key" in attempt));
-          detail = healthy ? `HTTP 200 · history schema validated (${attempts.length} rows)` : "HTTP 200 · history payload or answer-key protection failed";
+          detail = healthy ? `HTTP 200 · history schema validated (${Array.isArray(attempts) ? attempts.length : 0} rows)` : "HTTP 200 · history payload or answer-key protection failed";
         }
       }
 
@@ -886,3 +901,4 @@ export default function App() {
 function ServiceStatus({status}:{status:ApiStatus}) {
   return <View style={s.statusRow}><View style={[s.statusDot,{backgroundColor:status==="online"?C.teal:status==="offline"?C.red:C.amber}]}/><Text style={s.statusText}>{status==="online"?"Learning services connected":status==="offline"?"Service unavailable · retry later":"Connecting to learning services…"}</Text></View>;
 }
+
