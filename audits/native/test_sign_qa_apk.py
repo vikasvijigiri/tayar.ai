@@ -40,7 +40,8 @@ if sys.argv[1] == "sign":
     assert not any(k.startswith("QA_ANDROID_KEY") for k in os.environ)
 else:
     print("Verified using v1 scheme (JAR signing): false")
-    print("Verified using v2 scheme (APK Signature Scheme v2): true")
+    v2 = "--max-sdk-version" in sys.argv
+    print("Verified using v2 scheme (APK Signature Scheme v2): " + ("true" if v2 and not os.getenv("MOCK_NO_V2") else "false"))
     print("Verified using v3 scheme (APK Signature Scheme v3): true")
     print("Signer #1 certificate DN: " + ("CN=Android Debug" if os.getenv("MOCK_DEBUG") else "CN=QA Candidate"))
     mismatched = os.getenv("MOCK_MISMATCH") and "test.apk" in sys.argv[-1]
@@ -104,6 +105,11 @@ class QaSignerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         evidence = json.loads((self.root / "qa-artifacts/qa-signing-provenance.json").read_text())
         self.assertEqual(evidence["mode"], "dedicated_staging")
+
+    def test_missing_independent_v2_fails(self):
+        result = self.run_signer(MOCK_NO_V2="true")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / "qa-artifacts/qa-signing-provenance.json").exists())
 
     def test_debug_or_different_certificates_fail(self):
         for flag in ("MOCK_DEBUG", "MOCK_MISMATCH"):

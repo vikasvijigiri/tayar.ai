@@ -100,7 +100,13 @@ for apk in "$@"; do
     printf '%s\n' "$report" | grep '^Verified using ' || true
     exit 1
   fi
-  if ! grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<<"$report"; then
+  # Modern SDK verification may prefer v3 and report v2 as unused.
+  # Independently verify the APK on the v2-only Android API 27 range.
+  if ! v2_report="$("$apksigner" verify --min-sdk-version 27 --max-sdk-version 27 --verbose --print-certs "$apk" 2>/dev/null)"; then
+    echo "Independent API 27 signature verification failed" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<<"$v2_report"; then
     echo "Required signature scheme check failed: Verified using v2 scheme (APK Signature Scheme v2): true" >&2
     printf '%s\n' "$report" | grep '^Verified using ' || true
     exit 1
@@ -120,6 +126,11 @@ for apk in "$@"; do
     exit 1
   fi
   current="${certs[0],,}"
+  mapfile -t v2_certs < <(awk '/^Signer #[0-9]+ certificate SHA-256 digest: /{print $NF}' <<<"$v2_report")
+  if (( ${#v2_certs[@]} != 1 )) || [[ "${v2_certs[0],,}" != "$current" ]]; then
+    echo "V2 and V3 signer fingerprints differ" >&2
+    exit 1
+  fi
   if [[ -n "$fingerprint" && "$current" != "$fingerprint" ]]; then
     echo "App and instrumentation APK signing fingerprints differ" >&2
     exit 1
