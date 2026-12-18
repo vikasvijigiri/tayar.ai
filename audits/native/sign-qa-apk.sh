@@ -120,13 +120,18 @@ for apk in "$@"; do
     echo "Debug certificate is not permitted on QA candidates" >&2
     exit 1
   fi
-  mapfile -t certs < <(awk '/^Signer #[0-9]+ certificate SHA-256 digest: /{print $NF}' <<<"$report")
+  # SDK releases can label a single signer without a numeric index.
+  extract_fingerprints() {
+    sed -nE 's/^[[:space:]]*Signer( #[0-9]+)? certificate SHA-256 digest:[[:space:]]*([[:xdigit:]]{64})[[:space:]]*$/\2/p'
+  }
+  mapfile -t certs < <(extract_fingerprints <<<"$report")
   if (( ${#certs[@]} != 1 )) || [[ ! "${certs[0]}" =~ ^[a-fA-F0-9]{64}$ ]]; then
     echo "Expected exactly one valid SHA-256 QA signer fingerprint" >&2
+    printf '%s\n' "$report" | sed -nE 's/^([^:]*SHA-256[^:]*):.*/\1: [redacted]/p' >&2
     exit 1
   fi
   current="${certs[0],,}"
-  mapfile -t v2_certs < <(awk '/^Signer #[0-9]+ certificate SHA-256 digest: /{print $NF}' <<<"$v2_report")
+  mapfile -t v2_certs < <(extract_fingerprints <<<"$v2_report")
   if (( ${#v2_certs[@]} != 1 )) || [[ "${v2_certs[0],,}" != "$current" ]]; then
     echo "V2 and V3 signer fingerprints differ" >&2
     exit 1

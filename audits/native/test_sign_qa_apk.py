@@ -45,7 +45,8 @@ else:
     print("Verified using v3 scheme (APK Signature Scheme v3): true")
     print("Signer #1 certificate DN: " + ("CN=Android Debug" if os.getenv("MOCK_DEBUG") else "CN=QA Candidate"))
     mismatched = os.getenv("MOCK_MISMATCH") and "test.apk" in sys.argv[-1]
-    print("Signer #1 certificate SHA-256 digest: " + ("b" if mismatched else "a") * 64)
+    label = "Signer certificate" if os.getenv("MOCK_UNNUMBERED") else "Signer #1 certificate"
+    print(label + " SHA-256 digest: " + ("b" if mismatched else "a") * 64)
 '''
 
 
@@ -105,6 +106,10 @@ class QaSignerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         evidence = json.loads((self.root / "qa-artifacts/qa-signing-provenance.json").read_text())
         self.assertEqual(evidence["mode"], "dedicated_staging")
+
+    def test_unnumbered_signer_report(self):
+        result = self.run_signer(MOCK_UNNUMBERED="true")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_missing_independent_v2_fails(self):
         result = self.run_signer(MOCK_NO_V2="true")
