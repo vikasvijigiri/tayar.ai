@@ -122,7 +122,7 @@ for apk in "$@"; do
   fi
   # SDK releases can label a single signer without a numeric index.
   extract_fingerprints() {
-    python3 -c 'import re,sys; data=sys.stdin.read(); pattern=r"(?im)^\s*Signer(?:\s*#\d+)?\s+certificate\s+SHA[- ]?256(?:\s+(?:digest|fingerprint))?\s*:\s*([0-9a-f:]{64,95})\s*$"; print("\n".join(x.replace(":", "").lower() for x in re.findall(pattern,data)),end="")'
+    python3 -c 'import re,sys; data=sys.stdin.read(); pattern=r"(?im)^\s*(?:V[23](?:\.\d+)?\s+)?Signer(?:\s*#\d+)?\s+certificate\s+SHA[- ]?256(?:\s+(?:digest|fingerprint))?\s*:\s*([0-9a-f:]{64,95})\s*$"; print("\n".join(x.replace(":", "").lower() for x in re.findall(pattern,data)),end="")'
   }
   mapfile -t certs < <(extract_fingerprints <<<"$report")
   if (( ${#certs[@]} != 1 )) || [[ ! "${certs[0]}" =~ ^[a-fA-F0-9]{64}$ ]]; then

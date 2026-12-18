@@ -33,6 +33,16 @@ required_checks := {
     [
       ".github/workflows/mobile-e2e.yml",
       "Android emulator UI regression",
+      "Sign QA app and instrumentation APKs with one verified QA key"
+    ],
+    [
+      ".github/workflows/mobile-e2e.yml",
+      "Android emulator UI regression",
+      "Upload installable Android APK"
+    ],
+    [
+      ".github/workflows/mobile-e2e.yml",
+      "Android emulator UI regression",
       "Run Maestro flows on hosted Android emulator"
     ],
     [
