@@ -1,13 +1,9 @@
 name: Quality Gates
 
 on:
+  # Required PR checks must be emitted even for documentation-only changes.
   pull_request:
     branches: [main]
-    paths:
-      - "backend/**"
-      - "mobile/**"
-      - ".github/workflows/quality-gates.yml"
-      - ".github/workflows/mobile-cd.yml"
   push:
     branches: [main]
     paths:

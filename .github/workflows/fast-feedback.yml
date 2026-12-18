@@ -5,12 +5,8 @@ name: Fast feedback
 # release/nightly gates, while this workflow can return a useful answer in a
 # fresh GitHub runner in roughly a few minutes (and much faster with caches).
 on:
+  # Required PR checks must be emitted even for documentation-only changes.
   pull_request:
-    paths:
-      - "mobile/**"
-      - "backend/**"
-      - ".maestro/**"
-      - ".github/workflows/fast-feedback.yml"
   workflow_dispatch:
 
 permissions:
