@@ -543,13 +543,13 @@ function AppContent() {
 
 
   if (sessionLoading) {
-    return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content" backgroundColor={C.bg}/><View style={s.loadingScreen}><ActivityIndicator color={C.teal} size="large"/><Text style={s.statusText}>Preparing your secure session…</Text></View></SafeAreaView>;
+    return <SafeAreaView style={s.safe}><StatusBar barStyle="dark-content" backgroundColor={C.bg}/><View style={s.loadingScreen}><ActivityIndicator color={C.teal} size="large"/><Text style={s.statusText}>Preparing your secure session…</Text></View></SafeAreaView>;
   }
 
   if (!token) {
     return (
       <SafeAreaView style={s.safe}>
-        <StatusBar barStyle="light-content" backgroundColor={C.bg}/>
+        <StatusBar barStyle="dark-content" backgroundColor={C.bg}/>
         <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScreenContainer contentContainerStyle={[s.authPage,{paddingHorizontal:pageGutter,paddingTop:pageTopInset,width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
             <View style={s.minimalAuth}>
@@ -557,15 +557,15 @@ function AppContent() {
               <SurfaceCard>
                 {!otpSent ? <>
                   <FormField value={phone} onChangeText={(value) => { const digits = value.replace(/\D/g, "").replace(/^91/, "").slice(0, 10); setPhone(`+91 ${digits}`); }} placeholder="Phone number" keyboardType="phone-pad" textContentType="telephoneNumber" accessibilityLabel="Indian phone number" editable={!authLoading} onSubmitEditing={sendOtp} returnKeyType="next"/>
-                  <TouchableOpacity onPress={sendOtp} disabled={authLoading} accessibilityRole="button" style={[s.primaryButton,authLoading&&s.dimmed]}>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Continue</Text>}</TouchableOpacity>
+                  <TouchableOpacity onPress={sendOtp} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.primaryButton,authLoading&&s.dimmed]}>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Continue</Text>}</TouchableOpacity>
                 </> : <>
                   <FormField value={otp} onChangeText={(value) => setOtp(value.replace(/\D/g, "").slice(0,10))} placeholder="SMS code" keyboardType="number-pad" textContentType="oneTimeCode" accessibilityLabel="SMS verification code" editable={!authLoading} onSubmitEditing={verifyOtp} returnKeyType="done"/>
-                  <TouchableOpacity onPress={verifyOtp} disabled={authLoading} accessibilityRole="button" style={[s.primaryButton,authLoading&&s.dimmed]}>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Verify</Text>}</TouchableOpacity>
+                  <TouchableOpacity onPress={verifyOtp} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Verify" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.primaryButton,authLoading&&s.dimmed]}>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Verify</Text>}</TouchableOpacity>
                   <TouchableOpacity onPress={sendOtp} disabled={authLoading} style={s.modeSwitch} accessibilityRole="button"><Text style={s.modeText}>Resend code</Text></TouchableOpacity>
                   <TouchableOpacity accessibilityRole="button" onPress={() => {setOtpSent(false);setOtp("");setAuthMessage("");setAuthError(false);}} style={s.modeSwitch}><Text style={s.modeText}>Change number</Text></TouchableOpacity>
                 </>}
                 <View style={s.authDivider}><View style={s.authDividerLine}/><Text style={s.authDividerText}>OR</Text><View style={s.authDividerLine}/></View>
-                <TouchableOpacity onPress={signInWithGoogle} disabled={authLoading} accessibilityRole="button" style={[s.googleButton,authLoading&&s.dimmed]}><Text style={s.googleButtonText}>Continue with Google</Text></TouchableOpacity>
+                <TouchableOpacity onPress={signInWithGoogle} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.googleButton,authLoading&&s.dimmed]}><Text style={s.googleButtonText}>Continue with Google</Text></TouchableOpacity>
                 {authMessage !== "" && <Text accessibilityRole="alert" style={[s.authMessage,{color:authError?C.red:C.teal}]}>{authMessage}</Text>}
               </SurfaceCard>
             </View>
@@ -901,3 +901,4 @@ export default function App() {
 function ServiceStatus({status}:{status:ApiStatus}) {
   return <View style={s.statusRow}><View style={[s.statusDot,{backgroundColor:status==="online"?C.teal:status==="offline"?C.red:C.amber}]}/><Text style={s.statusText}>{status==="online"?"Learning services connected":status==="offline"?"Service unavailable · retry later":"Connecting to learning services…"}</Text></View>;
 }
+

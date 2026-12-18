@@ -52,6 +52,11 @@ jobs:
           cp audit-reports/engineering/backend-junit.xml audit-reports/engineering/allure-input/
           npm install --prefix /tmp/tayar-allure --no-package-lock allure-commandline@2.34.1
           /tmp/tayar-allure/node_modules/.bin/allure generate audit-reports/engineering/allure-input --clean -o audit-reports/engineering/allure
+      - name: Validate Backstage catalog source contracts
+        if: always()
+        run: |
+          python3 audits/engineering/test-catalog.py
+          python3 audits/engineering/validate_catalog.py catalog-info.yaml
       - name: MkDocs build
         if: always()
         run: mkdocs build --strict -f audits/engineering/mkdocs.yml
@@ -102,11 +107,22 @@ jobs:
           status=$?
           set -e
           test "$status" -eq 1
+      - name: Build isolated Storybook web component catalog
+        run: |
+          npm ci --prefix audits/storybook --no-audit --no-fund
+          npm audit --prefix audits/storybook --audit-level=high
+          npm run build --prefix audits/storybook
       - name: Frontend audit summary
         if: always()
         run: python3 audits/engineering/summarize-frontend.py
       - name: Release evidence validator regression tests
         run: node --test mobile/scripts/release-evidence-test.cjs
+      - name: QA configuration preflight tests
+        run: python3 .github/scripts/test-prepare-auth-qa.py
+      - name: Native audit evidence and QA signing regression tests
+        run: python3 -m unittest discover -s audits/native -p 'test_*.py' -v
+      - name: Visual acceptance regression tests
+        run: node --test audits/engineering/visual-acceptance.test.mjs
       - name: Existing mobile tests
         if: always()
         run: npm run typecheck --prefix mobile && npm test --prefix mobile
@@ -114,7 +130,9 @@ jobs:
         if: always()
         with:
           name: frontend-engineering-evidence
-          path: audit-reports/engineering/frontend-summary.json
+          path: |
+            audit-reports/engineering/frontend-summary.json
+            audit-reports/engineering/storybook
   component-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -174,14 +192,42 @@ jobs:
         if: matrix.tool == 'scorecard'
         env:
           GITHUB_AUTH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          set -euo pipefail
           mkdir -p audit-reports/engineering
-          docker run --rm -e GITHUB_AUTH_TOKEN ghcr.io/ossf/scorecard:v5.3.0 --repo=https://github.com/${{ github.repository }} --format=json --show-details | tee audit-reports/engineering/scorecard.json
+          python3 audits/engineering/test-scorecard-evidence.py
+          docker run --rm -e GITHUB_AUTH_TOKEN ghcr.io/ossf/scorecard:v5.3.0 --repo="https://github.com/$GITHUB_REPOSITORY" --format=json --show-details > audit-reports/engineering/scorecard.json
+          python3 audits/engineering/scorecard_evidence.py --input audit-reports/engineering/scorecard.json --output audit-reports/engineering/scorecard-repository-summary.json --scope repository --repository "$GITHUB_REPOSITORY" --candidate-sha "$CANDIDATE_SHA"
+          cat audit-reports/engineering/scorecard-repository-summary.json
+      - name: Scorecard candidate commit checks
+        if: matrix.tool == 'scorecard' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GITHUB_AUTH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          docker run --rm -e GITHUB_AUTH_TOKEN ghcr.io/ossf/scorecard:v5.3.0 --repo="https://github.com/$GITHUB_REPOSITORY" --commit="$CANDIDATE_SHA" --checks=Dangerous-Workflow,Pinned-Dependencies,Security-Policy,Vulnerabilities --format=json --show-details > audit-reports/engineering/scorecard-candidate.json
+          python3 audits/engineering/scorecard_evidence.py --input audit-reports/engineering/scorecard-candidate.json --output audit-reports/engineering/scorecard-candidate-summary.json --scope candidate --repository "$GITHUB_REPOSITORY" --candidate-sha "$CANDIDATE_SHA"
+          cat audit-reports/engineering/scorecard-candidate-summary.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: matrix.tool == 'scorecard' && always()
         with:
           name: scorecard-repository-evidence
-          path: audit-reports/engineering/scorecard.json
+          path: |
+            audit-reports/engineering/scorecard.json
+            audit-reports/engineering/scorecard-repository-summary.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.tool == 'scorecard' && always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        with:
+          name: scorecard-candidate-evidence
+          path: |
+            audit-reports/engineering/scorecard-candidate.json
+            audit-reports/engineering/scorecard-candidate-summary.json
+          if-no-files-found: error
+      - name: Trusted release evidence collector tests
+        if: matrix.tool == 'opa'
+        run: python3 -m unittest discover -s audits/engineering -p 'test_release_evidence.py'
       - name: OPA release policy tests
         if: matrix.tool == 'opa'
         run: docker run --rm -v "$PWD/audits/engineering:/policy:ro" openpolicyagent/opa:1.10.1 test /policy/policy.rego /policy/policy_test.rego -v

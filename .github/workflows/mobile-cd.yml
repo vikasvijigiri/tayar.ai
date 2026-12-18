@@ -99,8 +99,8 @@ jobs:
       - name: Run Maestro flows on hosted Android emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
-          TEST_PHONE: ${{ secrets.TEST_PHONE }}
-          TEST_OTP: ${{ secrets.TEST_OTP }}
+          # Main preview is smoke-only. Full auth acceptance is isolated in Mobile E2E.
+          REQUIRE_AUTHENTICATED_E2E: "false"
         with:
           api-level: 35
           target: default

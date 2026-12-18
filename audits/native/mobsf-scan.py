@@ -29,5 +29,16 @@ report = response.json()
 if not report or report.get("error") or not report.get("appsec"):
     raise SystemExit("Missing MobSF report")
 args.output.parent.mkdir(parents=True, exist_ok=True)
-args.output.write_text(json.dumps(report["appsec"], indent=2))
-print(json.dumps({"status": "report_received", "security_score": report["appsec"].get("security_score"), "package": report.get("package_name")}))
+# Keep this on the private temp filesystem only. The public summary is generated
+# separately from whitelisted fields, without titles or detailed descriptions.
+manifest = report.get("manifest_analysis", {})
+if not isinstance(manifest, dict) or not isinstance(manifest.get("manifest_findings"), list):
+    raise SystemExit("Missing Android manifest analysis")
+manifest_findings = manifest["manifest_findings"]
+args.output.write_text(json.dumps({
+    "appsec": report["appsec"],
+    "manifest_findings": manifest_findings,
+}, indent=2))
+if report.get("package_name") != "ai.tayar.adaptive":
+    raise SystemExit("Unexpected Android package in MobSF report")
+print(json.dumps({"status": "report_received", "package": "ai.tayar.adaptive"}))

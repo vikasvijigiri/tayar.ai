@@ -11,6 +11,12 @@ on:
     paths:
       - "mobile/**"
       - ".maestro/**"
+      - "audits/native/**"
+      - "audits/engineering/baselines/**"
+      - "audits/engineering/visual-acceptance*"
+      - "audits/engineering/verify-baseline-review.mjs"
+      - ".github/scripts/prepare-auth-qa.py"
+      - ".github/scripts/run-native-audits.sh"
       - ".github/workflows/mobile-e2e.yml"
       - ".github/workflows/mobile-cd.yml"
       - ".github/scripts/run-mobile-e2e.sh"
@@ -20,6 +26,10 @@ on:
       - ".github/workflows/mobile-e2e.yml"
       - ".github/scripts/run-native-audits.sh"
       - "audits/native/**"
+      - "audits/engineering/visual-acceptance*"
+      - "audits/engineering/verify-baseline-review.mjs"
+      - "audits/engineering/baselines/**"
+      - ".github/scripts/prepare-auth-qa.py"
       - "mobile/**"
       - ".maestro/**"
       - ".github/scripts/run-mobile-e2e.sh"
@@ -29,9 +39,14 @@ on:
         description: Require authenticated acceptance using dedicated test credentials
         type: boolean
         default: false
+      require_visual:
+        description: Require a reviewed login screenshot baseline
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: mobile-e2e-${{ github.workflow }}-${{ github.ref }}
@@ -49,8 +64,11 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - name: Restore Firebase Android client configuration
+      - name: Restore Firebase Android client configuration (unauthenticated smoke)
+        if: github.event_name != 'workflow_dispatch' || !inputs.require_authenticated
         env:
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
         shell: bash
@@ -58,6 +76,14 @@ jobs:
           set -euo pipefail
           test -n "$GOOGLE_SERVICES_JSON_B64"
           printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > mobile/google-services.json
+
+      - name: Restore dedicated non-production Firebase and API configuration
+        if: github.event_name == 'workflow_dispatch' && inputs.require_authenticated
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+          QA_GOOGLE_SERVICES_JSON_B64: ${{ secrets.QA_GOOGLE_SERVICES_JSON_B64 }}
+          QA_API_BASE_URL: ${{ vars.QA_API_BASE_URL }}
+        run: python3 .github/scripts/prepare-auth-qa.py
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -101,6 +127,9 @@ jobs:
         working-directory: mobile
         run: npx expo prebuild --platform android --non-interactive
 
+      - name: Prepare Android Accessibility Test Framework instrumentation
+        run: bash audits/native/prepare-atf.sh
+
       - name: Cache Gradle dependencies
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -116,7 +145,19 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew --no-daemon --parallel --console=plain assembleRelease -PreactNativeArchitectures=x86_64
+          ./gradlew --no-daemon --parallel --console=plain assembleRelease :app:assembleReleaseAndroidTest -PreactNativeArchitectures=x86_64
+
+      - name: Sign QA app and instrumentation APKs with one verified QA key
+        env:
+          REQUIRE_AUTHENTICATED_E2E: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && 'true' || 'false' }}
+          QA_ANDROID_KEYSTORE_BASE64: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && secrets.QA_ANDROID_KEYSTORE_BASE64 || '' }}
+          QA_ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && secrets.QA_ANDROID_KEYSTORE_PASSWORD || '' }}
+          QA_ANDROID_KEY_ALIAS: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && secrets.QA_ANDROID_KEY_ALIAS || '' }}
+          QA_ANDROID_KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && secrets.QA_ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          bash audits/native/sign-qa-apk.sh \
+            mobile/android/app/build/outputs/apk/release/app-release.apk \
+            mobile/android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
 
       - name: Upload installable Android APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -125,6 +166,9 @@ jobs:
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Install Perfetto trace analysis
+        run: python3 -m pip install perfetto==0.59.1
 
       - name: Install Maestro CLI
         run: |
@@ -142,8 +186,8 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           # Candidate PR runs must not sign in against the existing production app.
-          TEST_PHONE: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && secrets.TEST_PHONE || '' }}
-          TEST_OTP: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && secrets.TEST_OTP || '' }}
+          TEST_PHONE: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && secrets.QA_TEST_PHONE || '' }}
+          TEST_OTP: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && secrets.QA_TEST_OTP || '' }}
           REQUIRE_AUTHENTICATED_E2E: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && 'true' || 'false' }}
         with:
           api-level: 35
@@ -170,6 +214,34 @@ jobs:
           printf 'candidate_sha=%s\nbuild_sha=%s\n' "$CANDIDATE_SHA" "$BUILD_SHA" > qa-artifacts/candidate-provenance.txt
           apk=mobile/android/app/build/outputs/apk/release/app-release.apk
           if [ -s "$apk" ]; then sha256sum "$apk" >> qa-artifacts/candidate-provenance.txt; fi
+
+      - name: Check whether native login screenshot is available
+        id: native_screen
+        if: always() && !cancelled()
+        run: |
+          if [ -s qa-artifacts/native/login.png ] && [ -s qa-artifacts/candidate-provenance.txt ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "Native visual evidence not available." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Install visual comparison tools
+        if: always() && !cancelled() && steps.native_screen.outputs.available == 'true'
+        working-directory: audits/engineering
+        run: npm install --no-save --package-lock=false --no-audit --no-fund pixelmatch@7.1.0 pngjs@7.0.0
+
+      - name: Compare native login screenshot against reviewed baseline
+        if: always() && !cancelled() && steps.native_screen.outputs.available == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node audits/engineering/visual-acceptance.mjs qa-artifacts/native/login.png qa-artifacts/native
+
+      - name: Enforce approved visual baseline when requested
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.require_visual
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node audits/engineering/visual-acceptance.mjs qa-artifacts/native/login.png qa-artifacts/native --require-approved
 
       - name: Enforce authenticated acceptance evidence when requested
         if: github.event_name == 'workflow_dispatch' && inputs.require_authenticated

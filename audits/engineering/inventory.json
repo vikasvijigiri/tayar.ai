@@ -12,7 +12,7 @@
   {
     "id": 3,
     "tool": "ESLint",
-    "status": "verified with warnings"
+    "status": "verified zero-warning ESLint gate on 152f6c3"
   },
   {
     "id": 4,
@@ -37,52 +37,52 @@
   {
     "id": 8,
     "tool": "pytest",
-    "status": "verified"
+    "status": "347 passing tests on 152f6c3 CI; new local suite 361 passed, 1 emulator-only skipped; isolated actual Firebase emulator suite 17 passed; candidate CI pending"
   },
   {
     "id": 9,
     "tool": "coverage.py",
-    "status": "verified measurement; target unmet"
+    "status": "61% CI line coverage on 152f6c3; new local 72.71% full-app line coverage and 70% regression floor; candidate CI pending"
   },
   {
     "id": 10,
     "tool": "Jest",
-    "status": "verified rendered component tests on c1825bf"
+    "status": "verified rendered component tests on 152f6c3"
   },
   {
     "id": 11,
     "tool": "React Native Testing Library",
-    "status": "verified rendered component tests on c1825bf"
+    "status": "verified rendered component tests on 152f6c3"
   },
   {
     "id": 12,
     "tool": "Maestro",
-    "status": "verified smoke and auth validation on c1825bf; authenticated navigation not run"
+    "status": "verified unauthenticated smoke and input validation on 152f6c3; dedicated staging acceptance not run"
   },
   {
     "id": 13,
     "tool": "Appium",
-    "status": "verified native login assertions on c1825bf"
+    "status": "verified native login assertions on 152f6c3"
   },
   {
     "id": 14,
     "tool": "Pixelmatch",
-    "status": "verified comparator; candidate screenshot captured; approved baseline pending"
+    "status": "verified comparator and real candidate screenshot on 152f6c3; reviewed-baseline enforcement implemented, baseline approval pending"
   },
   {
     "id": 15,
     "tool": "Storybook",
-    "status": "pending"
+    "status": "isolated Storybook web catalog of actual React Native components built locally; hosted CI and on-device Storybook not verified"
   },
   {
     "id": 16,
     "tool": "Android Accessibility Test Framework",
-    "status": "device prerequisite"
+    "status": "real instrumented ATF login test implemented; new device run pending"
   },
   {
     "id": 17,
     "tool": "MobSF",
-    "status": "scanner client configured; actual APK scan pending"
+    "status": "scan executed on 152f6c3 (score 43, high findings certificate/manifest); candidate signing and SDK remediation pending rescan"
   },
   {
     "id": 18,
@@ -97,7 +97,7 @@
   {
     "id": 20,
     "tool": "OpenSSF Scorecard",
-    "status": "verified scanner; repository findings unresolved"
+    "status": "repository/default branch scan on 152f6c3 workflow scored 3.2, findings unresolved; candidate-specific check implemented, new result pending"
   },
   {
     "id": 21,
@@ -122,7 +122,7 @@
   {
     "id": 25,
     "tool": "Perfetto",
-    "status": "verified trace collection on c1825bf; performance analysis pending"
+    "status": "verified trace collection on 152f6c3; scheduler/FrameTimeline analyzer implemented, new run and approved performance budget pending"
   },
   {
     "id": 26,
@@ -162,7 +162,7 @@
   {
     "id": 33,
     "tool": "Backstage",
-    "status": "server prerequisite"
+    "status": "catalog descriptor and validation implemented; service not provisioned"
   },
   {
     "id": 34,
@@ -172,6 +172,6 @@
   {
     "id": 35,
     "tool": "Open Policy Agent",
-    "status": "verified policy tests; production enforcement pending"
+    "status": "verified policy tests on 152f6c3; trusted run evidence gate implemented, protected deployment enforcement and rollback evidence pending"
   }
 ]

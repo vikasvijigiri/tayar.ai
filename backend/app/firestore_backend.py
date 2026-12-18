@@ -80,16 +80,25 @@ async def ensure_user(uid: str, *, provider: str = "firebase") -> dict[str, Any]
 
     def operation():
         ref = _user_ref(client, uid)
-        snapshot = ref.get()
-        if snapshot.exists:
-            data = snapshot.to_dict() or {}
-            if data.get("provider") not in (None, provider):
-                raise PermissionError("Firebase identity belongs to another provider")
-            enforce_active_access(data)
+        transaction = client.transaction()
+
+        @firestore.transactional
+        def onboard(tx):
+            # A stale first-login read must not overwrite an identity created
+            # and then locked by a concurrent lifecycle request. Firestore
+            # retries the transaction if this document changes before commit.
+            snapshot = ref.get(transaction=tx)
+            if snapshot.exists:
+                data = snapshot.to_dict() or {}
+                if data.get("provider") not in (None, provider):
+                    raise PermissionError("Firebase identity belongs to another provider")
+                enforce_active_access(data)
+                return {**data, "id": ref.id}
+            data = {"provider": provider, "access_state": "active", "access_version": 0}
+            tx.set(ref, data)
             return {"id": ref.id, **data}
-        data = {"provider": provider, "access_state": "active", "access_version": 0}
-        ref.set(data)
-        return {"id": ref.id, **data}
+
+        return onboard(transaction)
 
     return await asyncio.to_thread(operation)
 

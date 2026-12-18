@@ -5,7 +5,11 @@ module.exports = {
     "^.+\\.[jt]sx?$": ["babel-jest", { configFile: path.join(__dirname, "babel.audit.cjs"), babelrc: false }],
   },
   testMatch: ["<rootDir>/audit-tests/**/*.test.js"],
-  collectCoverageFrom: ["src/components/ActionButton.tsx"],
+  collectCoverageFrom: [
+    "src/components/ActionButton.tsx",
+    "src/components/FormField.tsx",
+    "src/components/PageHeader.tsx",
+  ],
   coverageDirectory: "../audit-reports/engineering/component-coverage",
   coverageReporters: ["text", "json-summary"],
   clearMocks: true,

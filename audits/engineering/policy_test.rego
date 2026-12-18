@@ -1,28 +1,82 @@
 package tayar.release
 import rego.v1
+
+# Synthetic unit-test data only; not release evidence.
+sha := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+repo := "example/tayar"
+fixture_runs := {
+  ".github/workflows/engineering-audit.yml": 101,
+  ".github/workflows/security.yml": 102,
+  ".github/workflows/opengrep.yml": 103,
+  ".github/workflows/mobile-e2e.yml": 104,
+  ".github/workflows/release-rollback.yml": 105,
+}
+fixture_check(requirement) := {
+  "workflow": requirement[0], "job": requirement[1], "step": requirement[2],
+  "status": "passed", "run_conclusion": "success",
+  "run_id": fixture_runs[requirement[0]],
+  "run_attempt": 1, "job_id": 100,
+  "candidate_sha": sha, "repository": repo, "ref": "main",
+  "event": fixture_event(requirement[0]),
+}
+
+fixture_event(workflow) := "workflow_dispatch" if {
+  workflow in [".github/workflows/mobile-e2e.yml", ".github/workflows/release-rollback.yml"]
+} else := "push"
+
+fixture := {
+  "schema_version": 2,
+  "candidate_sha": sha,
+  "tested_sha": sha,
+  "repository": repo,
+  "ref": "main",
+  "gates": {name: {"status": "passed", "checks": [fixture_check(requirement) | some requirement in required_checks[name]]} | some name in object.keys(required_checks)},
+}
+
+test_complete_evidence_allowed if {
+  allow with input as fixture
+}
 test_missing_evidence_denied if {
-  not allow with input as {"candidate_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","tested_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","gates":{}}
+  not allow with input as object.union(fixture, {"gates": {}})
+}
+test_legacy_passed_strings_denied if {
+  not allow with input as {"candidate_sha":sha,"tested_sha":sha,"gates":{"backend":"passed","native":"passed","authenticated_e2e":"passed","visual":"passed","security":"passed","rollback":"passed"}}
 }
 test_wrong_revision_denied if {
-  not allow with input as {"candidate_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","tested_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","gates":{"backend":"passed","native":"passed","authenticated_e2e":"passed","visual":"passed","security":"passed","rollback":"passed"}}
+  not allow with input as object.union(fixture, {"tested_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"})
 }
-test_complete_evidence_allowed if {
-  allow with input as {"candidate_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","tested_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","gates":{"backend":"passed","native":"passed","authenticated_e2e":"passed","visual":"passed","security":"passed","rollback":"passed"}}
+test_not_main_denied if {
+  not allow with input as object.union(fixture, {"ref": "feature/example"})
 }
-
-test_invalid_revision_denied if {
-  not allow with input as {"candidate_sha":"","tested_sha":"","gates":{"backend":"passed","native":"passed","authenticated_e2e":"passed","visual":"passed","security":"passed","rollback":"passed"}}
+test_unverified_rollback_denied if {
+  candidate := json.patch(fixture, [{"op": "replace", "path": "/gates/rollback", "value": {"status":"not_run","checks":[]}}])
+  not allow with input as candidate
 }
-
-test_failed_native_denied if {
-  not allow with input as {"candidate_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","tested_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","gates":{"backend":"passed","native":"failed","authenticated_e2e":"passed","visual":"passed","security":"passed","rollback":"passed"}}
+test_skipped_auth_step_denied if {
+  candidate := json.patch(fixture, [{"op": "replace", "path": "/gates/authenticated_e2e/checks/0/status", "value": "not_run"}])
+  not allow with input as candidate
 }
-test_skipped_authenticated_denied if {
-  not allow with input as {"candidate_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","tested_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","gates":{"backend":"passed","native":"passed","authenticated_e2e":"not_run","visual":"passed","security":"passed","rollback":"passed"}}
+test_push_auth_step_denied if {
+  candidate := json.patch(fixture, [{"op": "replace", "path": "/gates/authenticated_e2e/checks/0/event", "value": "push"}])
+  not allow with input as candidate
 }
-test_unapproved_visual_denied if {
-  not allow with input as {"candidate_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","tested_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","gates":{"backend":"passed","native":"passed","authenticated_e2e":"passed","visual":"pending","security":"passed","rollback":"passed"}}
+test_visual_smoke_denied if {
+  candidate := json.patch(fixture, [{"op": "replace", "path": "/gates/visual/checks/0/step", "value": "Pixelmatch comparator smoke"}])
+  not allow with input as candidate
 }
-test_unverified_security_denied if {
-  not allow with input as {"candidate_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","tested_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","gates":{"backend":"passed","native":"passed","authenticated_e2e":"passed","visual":"passed","security":"unverified","rollback":"passed"}}
+test_failed_workflow_denied if {
+  candidate := json.patch(fixture, [{"op": "replace", "path": "/gates/security/checks/0/run_conclusion", "value": "failure"}])
+  not allow with input as candidate
+}
+test_other_repository_denied if {
+  candidate := json.patch(fixture, [{"op": "replace", "path": "/gates/native/checks/0/repository", "value": "other/repo"}])
+  not allow with input as candidate
+}
+test_conflicting_attempt_denied if {
+  candidate := json.patch(fixture, [{"op": "replace", "path": "/gates/native/checks/1/run_attempt", "value": 2}])
+  not allow with input as candidate
+}
+test_wrong_step_revision_denied if {
+  candidate := json.patch(fixture, [{"op": "replace", "path": "/gates/visual/checks/0/candidate_sha", "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}])
+  not allow with input as candidate
 }
