@@ -27,7 +27,7 @@ export function ActionButton({
     <TouchableOpacity
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || label}
-      accessibilityState={{ disabled: disabled || loading }}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
       activeOpacity={0.82}
       onPress={onPress}
@@ -37,13 +37,8 @@ export function ActionButton({
         (disabled || loading) && styles.disabled,
       ]}
     >
-      {loading ? (
-        <ActivityIndicator color={spinnerColor} />
-      ) : (
-        <Text style={[styles.label, primary ? styles.primaryLabel : danger ? styles.dangerLabel : styles.secondaryLabel]}>
-          {label}
-        </Text>
-      )}
+      <Text style={[styles.label, primary ? styles.primaryLabel : danger ? styles.dangerLabel : styles.secondaryLabel, loading && { opacity: 0 }]}>{label}</Text>
+      {loading && <ActivityIndicator color={spinnerColor} style={StyleSheet.absoluteFill} />}
     </TouchableOpacity>
   );
 }
@@ -53,7 +48,7 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: colors.accentPrimary, paddingVertical: 14, marginTop: 18 },
   secondary: { borderWidth: 1, borderColor: colors.border, paddingVertical: 12, paddingHorizontal: 14, marginTop: 12 },
   danger: { borderWidth: 1, borderColor: colors.danger, paddingVertical: 13, marginTop: spacing.lg },
-  label: { fontSize: 12, fontWeight: "800" },
+  label: { fontSize: 15, fontWeight: "700" },
   primaryLabel: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
   secondaryLabel: { color: colors.accentPrimary },
   dangerLabel: { color: colors.danger, fontWeight: "900" },

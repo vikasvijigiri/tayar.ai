@@ -340,6 +340,7 @@ async def observe_requests(request: Request, call_next):
     else:
         # Never let shared caches retain health, metrics or other non-public API responses.
         response.headers["Cache-Control"] = "no-store"
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("X-Frame-Options", "DENY")
@@ -494,6 +495,8 @@ async def readiness():
                 status_code=503,
                 detail={"status": "not_ready", "dependencies": {"firestore": "unavailable"}},
             ) from exc
+        if not isinstance(questions, list) or any(not isinstance(q, dict) or q.get("exam_id") != "rrb_ntpc" or not q.get("id") for q in questions):
+            raise HTTPException(503, detail={"status": "not_ready", "dependencies": {"question_bank": "invalid_response"}})
         if not questions:
             raise HTTPException(
                 status_code=503,
@@ -633,7 +636,9 @@ async def onboard_firebase_account(request: Request):
             raise HTTPException(403, "Account access restricted.") from exc
         except Exception as exc:
             raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
-        return JSONResponse({"learner_id": str(learner["id"])}, headers={"Cache-Control": "no-store"})
+        if not isinstance(learner, dict) or learner.get("id") != claims["uid"]:
+            raise HTTPException(502, "Firebase learner identity is invalid.")
+        return JSONResponse({"learner_id": claims["uid"]}, headers={"Cache-Control": "no-store"})
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     if not base_url or not service_key:
@@ -812,8 +817,13 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
         user_id = await resolve_app_user_id(None, token, "", "", "")
         attempts = await list_attempts(user_id=user_id, limit=200)
         rows: list[dict] = []
+        unique_ids = list(dict.fromkeys(str(attempt.get("question_id")) for attempt in attempts))
+        questions_by_id = {}
+        for offset in range(0, len(unique_ids), 10):
+            batch = unique_ids[offset:offset + 10]
+            questions_by_id.update(zip(batch, await asyncio.gather(*(get_question(qid) for qid in batch)), strict=True))
         for attempt in attempts:
-            question = await get_question(str(attempt.get("question_id")))
+            question = questions_by_id.get(str(attempt.get("question_id")))
             if not question or question.get("exam_id") != exam_id:
                 continue
             rows.append({
@@ -825,6 +835,15 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
             })
         summary = summarize_attempt_rows(rows)
         question_count = await count_published_questions(exam_id=exam_id)
+        active_session = None
+        if os.getenv("LEARNER_SERVICES_ENABLED", "false").lower() == "true":
+            from app.firestore_backend import list_practice_sessions
+
+            sessions = await list_practice_sessions(user_id=user_id, limit=20)
+            current = datetime.now(timezone.utc)
+            active_session = next((session for session in sessions if session.get("exam_id") == exam_id
+                                   and not session.get("completed_at") and isinstance(session.get("expires_at"), datetime)
+                                   and session["expires_at"].tzinfo is not None and session["expires_at"] > current), None)
     except HTTPException:
         raise
     except Exception as exc:
@@ -861,10 +880,10 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
             "timezone": "Asia/Kolkata",
         },
         "primary_action": {
-            "type": "continue_practice" if today_count else "start_practice",
-            "label": "Continue practice" if today_count else "Start 10 questions",
-            "reason": "Complete today’s 10-question set",
-            "session_id": None,
+            "type": "continue_practice" if active_session else "start_practice",
+            "label": "Resume saved practice" if active_session else "Open practice",
+            "reason": "Continue your active saved session" if active_session else "Work toward today’s practice goal",
+            "session_id": active_session["id"] if active_session else None,
         },
         "recommendation": recommendation,
         "revision": {"due_count": 0, "oldest_due_at": None, "available": False},
@@ -1017,6 +1036,8 @@ async def get_hint(payload: HintIn, request: Request):
         raise HTTPException(status_code=503, detail="Verified solution service is temporarily unreachable.")
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Verified solution service returned an invalid response.") from exc
+    except Exception as exc:
+        raise HTTPException(503, "Verified solution service is temporarily unavailable.") from exc
 
     cache_key = _build_hint_cache_key(str(payload.question_id), payload.hint_level, steps, topic)
     # Reserve the lock before awaiting it so queued waiters cannot lose their lock.
@@ -1172,6 +1193,13 @@ async def list_verified_questions(
 ):
     """Return only active, source-verified questions and optionally focus on a weak topic."""
     if firestore_enabled():
+        authorization = request.headers.get("authorization", "").strip()
+        user_id = None
+        if authorization:
+            scheme, _, supplied = authorization.partition(" ")
+            if scheme.lower() != "bearer" or not supplied.strip():
+                raise HTTPException(401, "A valid Bearer access token is required.")
+            user_id = await resolve_app_user_id(None, supplied.strip(), "", "", "")
         try:
             questions = await get_published_questions(exam_id=exam_id, limit=limit, offset=offset)
         except ValueError as exc:
@@ -1184,10 +1212,39 @@ async def list_verified_questions(
             total_count = await count_published_questions(exam_id=exam_id)
         except Exception as exc:
             raise HTTPException(503, "Question database is temporarily unavailable.") from exc
+        if type(total_count) is not int or total_count < 0:
+            raise HTTPException(502, "Question database returned invalid count metadata.")
+        if not isinstance(questions, list) or any(not isinstance(q, dict) for q in questions):
+            raise HTTPException(502, "Question database returned invalid records.")
+        _validate_public_questions(questions, exam_id)
+        strategy, reason, focus_topic = "baseline", "baseline_not_established", None
+        if user_id is not None:
+            try:
+                attempts = await list_attempts(user_id=user_id, limit=200)
+                _validate_attempt_rows(attempts)
+                history = []
+                for qid in dict.fromkeys(row["question_id"] for row in attempts):
+                    item = await get_question(qid)
+                    if item and item.get("exam_id") == exam_id:
+                        history.extend({**row, "questions": {"topic_id": item.get("topic_id"),
+                            "topics": {"name": item.get("topic_name"), "slug": item.get("topic_id")}}}
+                            for row in attempts if row["question_id"] == qid)
+                focus_topic = summarize_attempt_rows(history).get("weakest_topic")
+                if focus_topic:
+                    focused_count = await count_published_questions(exam_id=exam_id, topic_id=focus_topic["slug"])
+                    strategy, reason = choose_question_strategy(focus_topic, focused_count, limit + offset)
+                    if strategy == "weak_topic_focus":
+                        questions = await get_published_questions(exam_id=exam_id, limit=limit, offset=offset, topic_id=focus_topic["slug"])
+                        _validate_public_questions(questions, exam_id)
+                        total_count = focused_count
+            except HTTPException:
+                raise
+            except Exception as exc:
+                raise HTTPException(503, "Adaptive question service is temporarily unavailable.") from exc
         return {"exam_id": exam_id, "questions": [{k: q[k] for k in public_fields if k in q} for q in questions],
                 "limit": limit, "offset": offset, "total_count": total_count,
-                "strategy": "baseline", "strategy_reason": "firestore_migration",
-                "focus_topic": None}
+                "strategy": strategy, "strategy_reason": reason,
+                "focus_topic": focus_topic}
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -1195,7 +1252,7 @@ async def list_verified_questions(
         raise HTTPException(status_code=503, detail="Verified question service is not configured.")
 
     authorization = request.headers.get("authorization", "").strip()
-    token = ""
+    token = ""  # nosec B105 - empty optional authorization sentinel, not a credential
     if authorization:
         scheme, _, supplied_token = authorization.partition(" ")
         if scheme.lower() != "bearer" or not supplied_token.strip():
@@ -1377,10 +1434,12 @@ async def answer_verified_question(
                     "source_page": str(question.get("source_page"))}
         except HTTPException:
             raise
+        except PermissionError as exc:
+            raise HTTPException(403, "Account access restricted.") from exc
         except ValueError as exc:
-            raise HTTPException(409, str(exc)) from exc
+            raise HTTPException(409, "Idempotency-Key was already used for a different answer.") from exc
         except Exception as exc:
-            raise HTTPException(503, "Question or attempt service is temporarily unavailable.") from exc
+            raise HTTPException(503, "Attempt save could not be confirmed; retry safely.") from exc
 
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
@@ -1611,6 +1670,7 @@ async def attempts_history(
             raise
         except Exception as exc:
             raise HTTPException(503, "Attempt history service is temporarily unavailable.") from exc
+        _validate_attempt_rows(rows)
         history = []
         for row in rows:
             question = await get_question(str(row.get("question_id")))
@@ -1698,6 +1758,7 @@ async def attempts_summary(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb
             raise
         except Exception as exc:
             raise HTTPException(503, "Attempt summary service is temporarily unavailable.") from exc
+        _validate_attempt_rows(attempts)
         rows = []
         for attempt in attempts:
             question = await get_question(str(attempt.get("question_id")))

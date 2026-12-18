@@ -8,7 +8,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 const palettes=[visual.lilac,visual.peach,visual.sky,visual.mint,visual.rose];
 const glyphs=["▤","✦","◎","↗","▣"];
-export function CourseDiscovery({courses,compact=false,onPractice}:{courses:Course[];compact?:boolean;onPractice:()=>void}) {
+export function CourseDiscovery({courses,compact=false,onPractice}:{courses:Course[];compact?:boolean;onPractice:(course:Course)=>void}) {
   const [query,setQuery]=useState("");
   const [selected,setSelected]=useState<Course|null>(null);
   const {width,fontScale}=useWindowDimensions();
@@ -27,7 +27,7 @@ export function CourseDiscovery({courses,compact=false,onPractice}:{courses:Cour
       <SafeAreaView style={s.modal} edges={["top","bottom"]}><ScrollView contentContainerStyle={s.modalBody}>
         <ActionButton label="← Back to courses" variant="secondary" onPress={()=>setSelected(null)}/>
         {selected&&<><MentorBanner title={selected.title} description={selected.subtitle}/><View style={s.empty}><VisualTile glyph="▤" tone={visual.sky}/><Text accessibilityRole="header" style={s.title}>Course overview</Text><Text style={s.body}>{selected.description}</Text><Text style={s.meta}>{selected.status==="published"?selected.question_count+" source-verified questions":"Not yet available for enrolment"}</Text></View>
-          {selected.status==="published"?<ActionButton label="Start verified practice →" onPress={()=>{setSelected(null);onPractice();}}/>:<Text style={s.body}>Practice will become available after the source-verified question bank is published.</Text>}
+          {selected.status==="published"&&selected.id==="rrb_ntpc"?<ActionButton label="Start verified practice →" onPress={()=>{setSelected(null);onPractice(selected);}}/>:<Text style={s.body}>Practice will become available after the source-verified question bank is published.</Text>}
         </>}
       </ScrollView></SafeAreaView>
     </Modal>

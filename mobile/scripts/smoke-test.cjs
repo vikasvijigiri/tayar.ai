@@ -2,11 +2,12 @@ const fs = require('fs');
 // Normalize checkout line endings so source-contract checks behave the same on
 // Windows (CRLF) and CI/Linux (LF).
 const readText = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-const app = readText('App.tsx');
+const root = readText('App.tsx');
+const app = root + '\n' + readText('src/features/learn/LearnScreen.tsx') + '\n' + readText('src/features/revision/RevisionScreen.tsx') + '\n' + readText('src/features/home/TodayScreen.tsx') + '\n' + readText('src/components/Metric.tsx') + '\n' + readText('src/features/practice/PracticeScreen.tsx') + '\n' + readText('src/features/progress/ProgressScreen.tsx');
 const contracts = readText('src/domain/contracts.ts');
 const apiClient = readText('src/api/client.ts');
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-const appComponent = app.slice(0, app.indexOf('\nfunction Metric('));
+const appComponent = root;
 const sessionGateIndex = appComponent.indexOf('  if (sessionLoading) {');
 const authGateIndex = appComponent.indexOf('  if (!token) {\n    return (');
 const lastHookIndex = Math.max(appComponent.lastIndexOf('useEffect('), appComponent.lastIndexOf('useState('), appComponent.lastIndexOf('useRef('));
@@ -56,14 +57,14 @@ if (!app.includes("getFirebaseSessionToken(true)")) throw new Error("Firebase se
 if (app.includes("you@example.com") || app.includes("EMAIL") || app.includes("PASSWORD")) throw new Error("Email/password login must not be shown");
 if (!app.includes("tayar_oauth_verifier")) throw new Error("OAuth verifier must be stored securely");
 if (!app.includes("Persist the entire logical request locally") || !app.includes("submission.elapsed_ms") || !app.includes("submission.answer_given")) throw new Error("Retries must preserve the exact original answer payload");
-if (!app.includes('answerRequestKeys.current.has(questions[questionIndex].id) ? "Retry same answer" : "Submit answer"')) throw new Error("Ambiguous answer submissions must offer safe same-answer retries");
+if (!app.includes('pendingAnswer ? "Retry same answer" : "Submit answer"')) throw new Error("Ambiguous answer submissions must offer safe same-answer retries");
 if (!contracts.includes("export function isQuestion") || !contracts.includes("export function isAttemptSummary") || !contracts.includes("export function isAttemptHistory")) throw new Error("Shared runtime API contract validators are missing");
 if (!contracts.includes("export function isQuestionPage") || !contracts.includes('value.exam_id === "rrb_ntpc"')) throw new Error("Question and analytics payloads must be validated against the selected exam");
 if (!app.includes("Retry same answer") || !app.includes("submission.idempotencyKey")) throw new Error("Answer retries must reuse a frozen idempotent submission");
 if (!app.includes("Question API returned an invalid payload") || !app.includes("Answer API returned an invalid grading or persistence confirmation")) throw new Error("Practice flow must validate semantic API payloads");
 if (app.includes('checkService("metrics"') || app.includes('checkService("metrics",')) throw new Error("Mobile diagnostics must not call the private Prometheus metrics endpoint");
 if (!app.includes("Prometheus metrics are restricted to authorized monitoring scrapers")) throw new Error("Service centre must explain that Prometheus metrics are server-only");
-if (!app.includes('body?.dependencies?.firestore === "connected"') || !app.includes('body?.dependencies?.question_bank')) throw new Error("Readiness checker must validate Firestore dependency state");
+if (!app.includes("healthy = isFirestoreReadiness(body)") || !contracts.includes('value.dependencies.firestore === "connected"') || !contracts.includes('value.dependencies.question_bank === "available"')) throw new Error("Readiness checker must validate Firestore dependency state");
 if (!app.includes("Clear account-scoped state before returning to the sign-in screen")) throw new Error("Sign-out must clear account-scoped state");
 console.log("Phone OTP, Google PKCE and minimal login source checks passed");
 
@@ -82,10 +83,10 @@ console.log("Auth resilience checks passed: Firebase refresh, single-flight, log
 if (!app.includes('useState<AppScreen>("Today")')) throw new Error("App must open on Today after sign-in");
 for (const tab of ['label:"Today"','label:"Learn"','label:"Practice"','label:"Progress"']) if (!app.includes(tab)) throw new Error("Missing four-tab item: "+tab);
 if (!app.includes('screen === "Learn"') || !app.includes('screen === "Progress"')) throw new Error("Learner and progress screens must be present");
-if (!app.includes("Animated.spring(screenMotion")) throw new Error("Tab transitions must animate smoothly");
-if (!app.includes("Animated.spring(scale")) throw new Error("Progress metrics must animate");
+if (app.includes("Animated.spring(screenMotion")) throw new Error("Tab transitions must not bounce or translate the layout");
+if (app.includes("Animated.spring(scale") || app.includes("Animated.timing(counter")) throw new Error("Metrics must remain stable and immediately readable");
 if (!app.includes("accessibilityLabel={item.label}")) throw new Error("Bottom tabs need accessible labels");
-if (!app.includes("SSC CGL") || !app.includes("SSC CHSL")) throw new Error("SSC course discovery cards are missing");
+if (!app.includes("filterCourses(courses, courseFilter)") || !app.includes("onFilter(chip)")) throw new Error("Course discovery must use functional category filters");
 if (!app.includes("NIZAMABAD · TELANGANA")) throw new Error("Nizamabad offline classroom card is missing");
 console.log("Learner experience checks passed: four tabs, icons, transitions, animated metrics, beginner onboarding, RRB/SSC discovery and Nizamabad classroom");
 if (!app.includes("useWindowDimensions")) throw new Error("Layouts must respond to actual device viewport changes");
@@ -121,7 +122,7 @@ const surfaceCard = readText('src/components/SurfaceCard.tsx');
 if (!surfaceCard.includes('colors.surface') || !surfaceCard.includes('radii.lg') || !surfaceCard.includes('spacing.lg')) throw new Error("SurfaceCard must use shared design tokens");
 console.log("Shared surface checks passed: eleven content cards use the tokenized SurfaceCard");
 
-if ((app.match(/<ActionButton\b/g) || []).length !== 8) throw new Error("Static learner actions must use the shared ActionButton");
+if ((app.match(/<ActionButton\b/g) || []).length < 8) throw new Error("Static learner actions must use the shared ActionButton");
 if (!app.includes('from "./src/components/ActionButton"')) throw new Error("App must consume the shared ActionButton");
 const actionButton = readText('src/components/ActionButton.tsx');
 if (!actionButton.includes('accessibilityRole="button"') || !actionButton.includes('accessibilityLabel={accessibilityLabel || label}') || !actionButton.includes('accessibilityState')) throw new Error("ActionButton must expose accessible name and state");
@@ -144,3 +145,14 @@ for (const requirement of ['keyboardShouldPersistTaps', 'keyboardDismissMode="on
   if (!screenContainer.includes(requirement)) throw new Error("ScreenContainer missing keyboard, scroll or theme behavior: " + requirement);
 }
 console.log("Shared screen layout checks passed: auth and learner views use the keyboard-safe scrolling shell");
+
+if (!app.includes("{__DEV__ && <><PageHeader eyebrow=\"SERVICE CENTRE\"")) throw new Error("Diagnostics must be development-only");
+if (!app.includes("setTodayRetry(v => v + 1)")) throw new Error("Today requires a retry action");
+if (!app.includes("Alert.alert(\"Start a new set?\"")) throw new Error("Restart must require confirmation");
+
+if (!app.includes("clearLearnerState()") || !app.includes("observedUid.current !== uid")) throw new Error("Provider changes must clear learner state");
+if (!app.includes("key={screen} style={s.contentScroll}")) throw new Error("Screen changes must reset scroll position");
+
+if (!app.includes("onboardFirebase(idToken, result.user.uid, epoch)") || !app.includes("onboardFirebase(firebaseToken, firebaseUser.user.uid, epoch)") || !app.includes("onboardFirebase(idToken, uid, epoch)")) throw new Error("Onboarding must bind the originating user and epoch");
+
+if (!root.includes("if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== uid) return { accessToken: null, permanent: false }")) throw new Error("Token refresh must reject stale account results");

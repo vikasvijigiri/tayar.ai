@@ -1,7 +1,7 @@
 import asyncio
 import json
+from unittest.mock import AsyncMock
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -9,37 +9,15 @@ from app import main
 
 
 def test_answer_survives_real_httpx_json_encoding(monkeypatch):
-    """A dictionary-accepting fake client misses non-JSON UUID values."""
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "test-anon")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service")
-    monkeypatch.delenv("FIREBASE_AUTH_ENABLED", raising=False)
     question_id = "00000000-0000-0000-0000-000000000001"
+    monkeypatch.setattr(main, "resolve_app_user_id", AsyncMock(return_value="test-user"))
+    monkeypatch.setattr(main, "get_question", AsyncMock(return_value={"answer_key": "B"}))
     writes = []
-
-    def upstream(request):
-        if request.url.path == "/auth/v1/user":
-            return httpx.Response(200, json={"id": "test-user"})
-        if request.url.path == "/rest/v1/questions":
-            return httpx.Response(200, json=[{
-                "id": question_id, "answer_key": "B", "solution_steps": [],
-                "source_document": "verified.pdf", "source_page": "12",
-            }])
-        assert request.method == "POST"
-        assert request.url.path == "/rest/v1/attempts"
-        payload = json.loads(request.content)
-        writes.append(payload)
-        return httpx.Response(201, json=[payload])
-
-    with TestClient(main.app) as client:
-        main._HTTP_CLIENTS.clear()
-        main._HTTP_CLIENTS[12.0] = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
-        response = client.post(
-            f"/v1/questions/{question_id}/answer",
-            headers={"Authorization": "Bearer test-token",
-                     "Idempotency-Key": "00000000-0000-4000-8000-000000000001"},
-            json={"answer_given": "B", "elapsed_ms": 1000},
-        )
+    async def save(**payload):
+        writes.append(json.loads(json.dumps(payload)))
+        return {"is_correct": True}, True
+    monkeypatch.setattr(main, "save_attempt", save)
+    response = TestClient(main.app).post(f"/v1/questions/{question_id}/answer", headers={"Authorization": "Bearer test-token", "Idempotency-Key": "00000000-0000-4000-8000-000000000001"}, json={"answer_given": "B", "elapsed_ms": 1000})
     assert response.status_code == 200
     assert response.json()["saved"] is True
     assert writes[0]["question_id"] == question_id

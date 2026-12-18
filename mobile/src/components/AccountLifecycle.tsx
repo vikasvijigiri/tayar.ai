@@ -8,6 +8,7 @@ import { colors } from "../theme/tokens";
 import { ActionButton } from "./ActionButton";
 import { FormField } from "./FormField";
 import { SurfaceCard } from "./SurfaceCard";
+import { VisualTile } from "./PremiumVisuals";
 
 export function AccountLifecycle({ baseUrl, token, onAccepted }: {
   baseUrl: string; token: string; onAccepted: (receipt: LifecycleReceipt) => Promise<void>;
@@ -71,7 +72,10 @@ export function AccountLifecycle({ baseUrl, token, onAccepted }: {
       await SecureStore.setItemAsync(storageKey, key);
       const receipt = await submitLifecycleRequest(baseUrl, fresh, action, key, confirmation);
       // Receipt storage failure must not undo a server-confirmed access restriction.
-      try { await SecureStore.setItemAsync(storageKey + "_receipt", JSON.stringify(receipt)); } catch { /* show receipt in sign-out screen */ }
+      await SecureStore.setItemAsync(storageKey + "_receipt", JSON.stringify(receipt)).catch(() => {
+        // Server acceptance is authoritative; receipt remains available to the sign-out screen.
+        setMessage("Request accepted. Local receipt storage is unavailable.");
+      });
       await onAccepted(receipt);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Request not confirmed.");
@@ -80,6 +84,7 @@ export function AccountLifecycle({ baseUrl, token, onAccepted }: {
     }
   };
   return <SurfaceCard>
+    <VisualTile glyph="⚙"/>
     <Text style={{color: colors.textPrimary, fontWeight:"800"}}>Account recovery and deletion</Text>
     <Text style={{color: colors.textSecondary}}>Confirm your identity with your linked sign-in provider before requesting a change. Recovery requires review; deletion requests suspend access before erasure.</Text>
     <ActionButton label="View saved request receipts" variant="secondary" disabled={busy} onPress={readReceipts} />

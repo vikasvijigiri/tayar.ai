@@ -1,7 +1,4 @@
 """Nonempty independent learner histories through actual ASGI routes."""
-from contextlib import asynccontextmanager
-
-import httpx
 from fastapi.testclient import TestClient
 
 from app import identity, main
@@ -16,7 +13,7 @@ def test_populated_history_and_summary_are_scoped_to_verified_subject(monkeypatc
         monkeypatch.setenv(key, value)
     def verify(token, check_revoked):
         assert check_revoked is True
-        return {"uid": {"token-a": "subject-a", "token-b": "subject-b"}[token]}
+        return {"uid": {"token-a": A, "token-b": B}[token]}
     monkeypatch.setattr(identity, "verify_firebase_id_token", verify)
     rows = {}
     for owner, correct, elapsed, answer, question in [(A, True, 1000, "A", A), (B, False, 4000, "B", B)]:
@@ -26,21 +23,17 @@ def test_populated_history_and_summary_are_scoped_to_verified_subject(monkeypatc
                                       "source_document": "Synthetic", "source_page": "1",
                                       "topics": {"name": "Arithmetic", "slug": "arithmetic"}}}]
     seen = []
-    def handler(request):
-        if request.url.path == "/rest/v1/user_identities":
-            subject = request.url.params["provider_subject"]
-            assert request.url.params["provider"] == "eq.firebase"
-            return httpx.Response(200, json=[{"app_user_id": {"eq.subject-a": A, "eq.subject-b": B}[subject]}])
-        assert request.url.path == "/rest/v1/attempts"
-        owner = request.url.params["user_id"].removeprefix("eq.")
-        seen.append(owner)
-        assert request.url.params["questions.exam_id"] == "eq.rrb_ntpc"
-        return httpx.Response(200, json=rows[owner])
-    @asynccontextmanager
-    async def pool(timeout):
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            yield client
-    monkeypatch.setattr(main, "pooled_http_client", pool)
+    async def ensure(uid):
+        return {"id": uid}
+    monkeypatch.setattr(identity, "ensure_user", ensure)
+    async def read(*, user_id, limit, offset=0):
+        seen.append(user_id)
+        return rows[user_id]
+    monkeypatch.setattr(main, "list_attempts", read)
+    async def get_question(qid):
+        item = rows[qid][0]["questions"]
+        return {**item, "topic_name": "Arithmetic", "topic_id": "arithmetic"}
+    monkeypatch.setattr(main, "get_question", get_question)
     with TestClient(main.app) as client:
         for token, owner, other, accuracy, elapsed, answer in [
             ("token-a", A, B, 100.0, 1.0, "A"), ("token-b", B, A, 0.0, 4.0, "B")

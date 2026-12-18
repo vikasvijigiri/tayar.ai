@@ -1,0 +1,76 @@
+# Backstage descriptor only. Import after approving a catalog instance and owner provider.
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: tayar
+  title: Tayar.ai
+  description: Adaptive exam preparation system
+  links:
+    - url: https://github.com/vikasvijigiri/tayar.ai
+      title: Source repository
+    - url: https://github.com/vikasvijigiri/tayar.ai/actions
+      title: Build and test evidence
+spec:
+  owner: user:default/vikasvijigiri
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: tayar-api
+  title: Tayar.ai backend
+  description: FastAPI backend for learner identity, verified questions and adaptive practice
+  links:
+    - url: https://github.com/vikasvijigiri/tayar.ai/tree/main/backend
+      title: Backend source
+    - url: https://github.com/vikasvijigiri/tayar.ai/tree/main/docs/architecture
+      title: Architecture
+spec:
+  type: service
+  lifecycle: experimental
+  owner: user:default/vikasvijigiri
+  system: tayar
+  dependsOn:
+    - resource:default/tayar-firestore
+    - resource:default/tayar-firebase-auth
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: tayar-android
+  title: Tayar.ai Android app
+  description: Expo React Native exam preparation and practice client
+  links:
+    - url: https://github.com/vikasvijigiri/tayar.ai/tree/main/mobile
+      title: Mobile source
+    - url: https://github.com/vikasvijigiri/tayar.ai/actions
+      title: Android build and test evidence
+spec:
+  type: mobile-app
+  lifecycle: experimental
+  owner: user:default/vikasvijigiri
+  system: tayar
+  dependsOn:
+    - component:default/tayar-api
+    - resource:default/tayar-firebase-auth
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tayar-firestore
+  title: Firestore data store
+  description: Configured server-side Firestore data backend
+spec:
+  type: database
+  owner: user:default/vikasvijigiri
+  system: tayar
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tayar-firebase-auth
+  title: Firebase Authentication
+  description: Native mobile identity provider and backend token verification boundary
+spec:
+  type: identity-provider
+  owner: user:default/vikasvijigiri
+  system: tayar
