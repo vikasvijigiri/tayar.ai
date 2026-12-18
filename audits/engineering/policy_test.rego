@@ -37,7 +37,13 @@ test_complete_evidence_allowed if {
   allow with input as fixture
 }
 test_missing_evidence_denied if {
-  not allow with input as object.union(fixture, {"gates": {}})
+  # object.union recursively merges objects, so use an actual replacement.
+  candidate := json.patch(fixture, [{"op": "replace", "path": "/gates", "value": {}}])
+  not allow with input as candidate
+}
+test_missing_single_gate_denied if {
+  candidate := json.patch(fixture, [{"op": "remove", "path": "/gates/backend"}])
+  not allow with input as candidate
 }
 test_legacy_passed_strings_denied if {
   not allow with input as {"candidate_sha":sha,"tested_sha":sha,"gates":{"backend":"passed","native":"passed","authenticated_e2e":"passed","visual":"passed","security":"passed","rollback":"passed"}}

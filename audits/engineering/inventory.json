@@ -37,22 +37,22 @@
   {
     "id": 8,
     "tool": "pytest",
-    "status": "347 passing tests on 152f6c3 CI; new local suite 361 passed, 1 emulator-only skipped; isolated actual Firebase emulator suite 17 passed; candidate CI pending"
+    "status": "verified 361 passed, 1 skipped on 5264cad; Firebase emulator acceptance 17 passed"
   },
   {
     "id": 9,
     "tool": "coverage.py",
-    "status": "61% CI line coverage on 152f6c3; new local 72.71% full-app line coverage and 70% regression floor; candidate CI pending"
+    "status": "verified 72.71% full-app line coverage on 5264cad; 70% regression gate passed"
   },
   {
     "id": 10,
     "tool": "Jest",
-    "status": "verified rendered component tests on 152f6c3"
+    "status": "verified 19 rendered component tests on 5264cad"
   },
   {
     "id": 11,
     "tool": "React Native Testing Library",
-    "status": "verified rendered component tests on 152f6c3"
+    "status": "verified 19 rendered component tests on 5264cad"
   },
   {
     "id": 12,
@@ -72,7 +72,7 @@
   {
     "id": 15,
     "tool": "Storybook",
-    "status": "isolated Storybook web catalog of actual React Native components built locally; hosted CI and on-device Storybook not verified"
+    "status": "isolated Storybook web catalog build verified in CI on 5264cad; native-device Storybook not verified"
   },
   {
     "id": 16,
@@ -97,7 +97,7 @@
   {
     "id": 20,
     "tool": "OpenSSF Scorecard",
-    "status": "repository/default branch scan on 152f6c3 workflow scored 3.2, findings unresolved; candidate-specific check implemented, new result pending"
+    "status": "5264cad candidate selected score 5.3/10 (workflow 10, pins 5, policy 4, vulnerabilities 0); repository main score 3.2/10; direct pin and reporting guidance remediation awaiting rescan"
   },
   {
     "id": 21,
@@ -162,7 +162,7 @@
   {
     "id": 33,
     "tool": "Backstage",
-    "status": "catalog descriptor and validation implemented; service not provisioned"
+    "status": "5-entity catalog source descriptor and validation verified in CI; Backstage runtime not provisioned"
   },
   {
     "id": 34,
@@ -172,6 +172,6 @@
   {
     "id": 35,
     "tool": "Open Policy Agent",
-    "status": "verified policy tests on 152f6c3; trusted run evidence gate implemented, protected deployment enforcement and rollback evidence pending"
+    "status": "trusted run evidence collector tests passed on 5264cad; 12/13 OPA tests passed; fixture correction pending rerun; protected release enforcement and rollback evidence pending"
   }
 ]

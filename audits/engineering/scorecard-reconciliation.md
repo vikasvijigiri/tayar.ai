@@ -22,6 +22,41 @@ The `--repo` invocation did **not** scan the checked-out audit branch. The succe
 
 These are candidate dependency-audit results, **not** proof that the default-branch Scorecard finding is resolved. Different scanners and manifests can also yield different findings for the same commit.
 
+## Verified candidate scan, 2026-12-18
+
+[Engineering Audit run 50226935607, Scorecard job 154907585267](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50226935607/job/154907585267) produced candidate and repository artifacts separately. The candidate summary validated both the scanned revision and candidate SHA as `5264cad34f692f258d500b8595cdb7b852867434` (`revision_matches_candidate=true`).
+
+| Selected check | Scorecard v5.3.0 result | Exact scanner assessment |
+| --- | --- | --- |
+| Dangerous-Workflow | 10/10 | No dangerous workflow patterns detected |
+| Pinned-Dependencies | 5/10 | Dependencies not pinned by hash detected |
+| Security-Policy | 4/10 | Security policy file and disclosure text present; linked content missing |
+| Vulnerabilities | 0/10 | 17 existing vulnerabilities detected |
+
+The emitted selected-check aggregate is **5.3/10**. It is not comparable to the full repository aggregate 3.2/10. The scanner's successful execution is not a finding-free security result.
+
+All 17 vulnerability findings in this artifact are Python advisories, represented by PYSEC identifiers (the prior default-branch npm semver advisory was not reported for this candidate). Direct candidate dependency audits passed, but direct resolved-environment results do not establish that all permitted versions in the source requirements are safe; the Scorecard Python findings remain unresolved pending manifest reconciliation and a new exact-revision scan.
+
+### Pinning evidence and work remaining
+
+The scanner emitted these exact pin counts for the candidate:
+
+| Dependency category | Pinned | Detected |
+| --- | ---: | ---: |
+| GitHub-owned actions | 76 | 76 |
+| Third-party GitHub actions | 4 | 4 |
+| Download-then-run | 0 | 3 |
+| pip commands | 0 | 14 |
+| npm commands | 11 | 16 |
+
+The report flagged these locations; line numbers refer to the scanned candidate, not a later revision:
+
+- **Download-then-run:** `.github/workflows/mobile-cd.yml:86`, `.github/workflows/mobile-e2e.yml:175`, and `.github/workflows/physical-android.yml:50`. Replace network installer execution with a reviewed versioned release artifact and independently verified SHA-256 (or an equivalent immutable, verified distribution). Validate the installer and existing device workflows; never substitute a fabricated digest or disable verification.
+- **pip commands:** `.devcontainer/post-create.sh:6,7`; `.github/workflows/backend-ci.yml:59`; `.github/workflows/engineering-audit.yml:19,248`; `.github/workflows/fast-feedback.yml:57`; `.github/workflows/firebase-emulator.yml:26`; `.github/workflows/mobile-e2e.yml:172`; `.github/workflows/monitoring-ci.yml:21`; `.github/workflows/quality-gates.yml:41,42,43`; `.github/workflows/security.yml:18`; `.github/workflows/staging-load-test.yml:34`. Generate fully resolved lock requirements with verified package hashes per supported runtime/platform and enforce hash checking, including bootstrap tooling. Audit both locks and installed dependencies; rerun all affected workflows. Version bounds or top-level version pins alone do not establish verified transitive integrity.
+- **npm commands:** `.github/workflows/engineering-audit.yml:53,85,153` and `.github/workflows/mobile-e2e.yml:181,233`. Move ad hoc audit/driver/tool installation to dedicated committed lockfiles where practical, enforce npm ci and existing lock integrity, and retain test-tool/runtime separation. Validate Appium and native execution with the exact locked tools.
+
+The next security-policy iteration links authoritative private-reporting documentation and the repository advisory page; the reporting channel still needs owner confirmation. Do not assume a later Scorecard value until new CI runs.
+
 ## Evidence separation
 
 Keep the repository-level scan to capture history and current repository configuration. Also run a separate Scorecard invocation for the exact candidate SHA and selected commit-aware checks:
@@ -54,11 +89,11 @@ A fork PR may not expose its exact SHA through the base repository. In that case
 | Finding | Candidate evidence and remaining work |
 | --- | --- |
 | Dependency-Update-Tool | `.github/dependabot.yml` already schedules pip, npm and GitHub Actions. Dependabot requires its configuration on the default branch; verify actual update PR creation after merge. |
-| Dangerous-Workflow | Candidate mobile CD uses a trusted main ref and checks the expected workflow revision. Rescan the actual exact candidate and then the default branch after release acceptance/merge. |
-| Pinned-Dependencies | Candidate actions use pinned commits. Remaining package/image/installer pinning must be evaluated against the exact candidate report; do not mark the whole check resolved. |
+| Dangerous-Workflow | Candidate mobile CD uses a trusted main ref and checks the expected workflow revision. Candidate 5264cad scored 10/10; revalidate after subsequent edits and rescan the default branch after release acceptance/merge. |
+| Pinned-Dependencies | Candidate 5264cad has all reported action dependencies pinned, but installer and package-command pinning findings remain (see exact scan above). Do not mark the whole check resolved. |
 | Vulnerabilities | Reconcile candidate OSV/Scorecard findings against dependency manifests and direct audits. If a finding still applies, update and test the dependency; do not exclude findings just because another scanner is green. Re-run default-branch Scorecard after an approved merge. |
 | Branch-Protection, Code-Review | Repository settings and authentic independent reviewer approval; cannot simulate approval or infer it from a checked-in CODEOWNERS file. Require an authorized owner decision and eligible independent reviewer before changing rules to avoid locking out a solo maintainer. |
-| Security-Policy | Candidate security reporting policy exists; owner must confirm actual private reporting channel and support commitments. Do not invent an SLA or private email. |
+| Security-Policy | Candidate policy is being expanded with authoritative reporting references. Owner must still confirm actual private reporting channel and support commitments. Do not invent an SLA or private email. |
 | License, CII-Best-Practices | Owner must decide on licensing and truthful badge application. This project need not be made publicly licensed just to improve a metric. |
 | Maintained, Contributors, Fuzzing, Packaging, Signed-Releases | Repository history, genuine participation, supported fuzzing service, and intentional public packaging/release decisions; do not manufacture activity or releases for a better score. |
 
