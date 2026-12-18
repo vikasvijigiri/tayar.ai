@@ -107,6 +107,16 @@ class ReleaseEvidenceTests(unittest.TestCase):
         self.api.find_job("mobile", "MobSF local APK static analysis")["conclusion"] = "failure"
         self.assertEqual(self.evidence()["security"]["status"], "failed")
 
+    def test_missing_signing_evidence_rejected(self):
+        job = self.api.find_job("mobile", "Android emulator UI regression")
+        job["steps"] = [step for step in job["steps"] if not step["name"].startswith("Sign QA app")]
+        self.assertEqual(self.evidence()["native"]["status"], "unverified")
+
+    def test_skipped_apk_upload_rejected(self):
+        job = self.api.find_job("mobile", "Android emulator UI regression")
+        next(step for step in job["steps"] if step["name"] == "Upload installable Android APK")["conclusion"] = "skipped"
+        self.assertEqual(self.evidence()["native"]["status"], "not_run")
+
     def test_stale_attempt_rejected(self):
         self.api.find_job("engineering", "python")["run_attempt"] = 2
         self.assertEqual(self.evidence()["backend"]["status"], "unverified")
