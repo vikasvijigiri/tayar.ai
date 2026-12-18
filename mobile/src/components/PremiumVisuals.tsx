@@ -1,7 +1,7 @@
 import React from "react";
 import { Image, StyleSheet, Text, View, TouchableOpacity, useWindowDimensions } from "react-native";
 import { colors, visual } from "../theme/tokens";
-import { gradientArtwork, railwayArtwork, sscArtwork } from "../theme/artwork";
+import { gradientArtwork, railwayArtwork, sscArtwork, heroArtwork } from "../theme/artwork";
 
 // Locally embedded, optimized raster illustration derived from approved Tayar artwork.
 // Decorative only; meaningful content remains real accessible text.
@@ -28,7 +28,7 @@ export function VisualTile({glyph, tone=visual.lilac}: {glyph:string; tone?:stri
 export function MentorBanner({title, description, action, onPress}: {title:string; description:string; action?:string; onPress?:()=>void}) {
   const {width,fontScale}=useWindowDimensions();
   const stacked=width<360||fontScale>1.3;
-  return <View style={[s.banner,stacked&&{flexDirection:"column"}]}><GradientFill/><View style={s.bannerCopy}><Text style={s.bannerTitle}>{title}</Text><Text style={s.bannerText}>{description}</Text>{action&&onPress&&<TouchableOpacity accessibilityRole="button" onPress={onPress} style={s.cta}><Text style={s.ctaText}>{action}</Text></TouchableOpacity>}</View><Image accessible={false} source={{uri:mentorArtwork}} style={s.art} resizeMode="contain"/></View>;
+  return <View style={[s.banner,stacked&&{flexDirection:"column"}]}><GradientFill/><View style={s.bannerCopy}><Text style={s.bannerTitle}>{title}</Text><Text style={s.bannerText}>{description}</Text>{action&&onPress&&<TouchableOpacity accessibilityRole="button" onPress={onPress} style={s.cta}><Text style={s.ctaText}>{action}</Text></TouchableOpacity>}</View><Image accessible={false} source={{uri:heroArtwork}} style={[s.art,stacked&&{width:"100%",height:130}]} resizeMode="cover"/></View>;
 }
 const s=StyleSheet.create({
   welcome:{alignItems:"center",gap:12,marginBottom:16},
@@ -47,7 +47,7 @@ const s=StyleSheet.create({
   banner:{backgroundColor:visual.violetDeep,borderRadius:24,padding:18,marginBottom:20,flexDirection:"row",alignItems:"center",gap:8,overflow:"hidden"},
   bannerCopy:{flex:1,minWidth:0},bannerTitle:{color:visual.white,fontWeight:"900",fontSize:23,lineHeight:29},
   bannerText:{color:"#F0E9FF",fontSize:14,lineHeight:21,marginTop:8},
-  art:{width:126,height:144,alignSelf:"center"},
+  art:{width:"46%",minWidth:106,height:140,borderRadius:16,alignSelf:"center"},
   cta:{minHeight:48,justifyContent:"center",alignSelf:"flex-start",backgroundColor:visual.white,borderRadius:16,paddingHorizontal:14,marginTop:12},
   ctaText:{color:visual.violetDeep,fontWeight:"800",fontSize:13},
 });

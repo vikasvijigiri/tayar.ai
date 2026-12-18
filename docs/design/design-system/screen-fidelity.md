@@ -16,3 +16,5 @@ Original PNGs are saved in the owner's Tayar.ai / Design references folder, numb
 | 10 Profile | Services screen, account controls, profile nav, membership preview |
 
 Visual fidelity must be checked on the same viewport, OS, font scale and deterministic test data. The screenshots contain example ratings, names, prices, courses and metrics; do not fabricate these in production. Use one native navigation system. Use live text and controls; never embed a screenshot as a full screen. Accessibility and device adaptation take precedence over fixed pixels. Current iteration is not an exact-match claim: device screenshots and review of differences are still required. Billing and several mockup-only capabilities require additional backend/product implementation.
+
+Second fidelity increment: real reference-derived mentor image, separate daily-goal and streak cards, a responsive layout, recent-history accuracy chart, derived milestones, lowest-accuracy topic cards, and non-transactional checkout states. The original artwork is preserved; optimized crops are not pixel baselines.
