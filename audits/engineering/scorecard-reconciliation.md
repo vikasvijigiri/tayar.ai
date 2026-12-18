@@ -98,3 +98,23 @@ A fork PR may not expose its exact SHA through the base repository. In that case
 | Maintained, Contributors, Fuzzing, Packaging, Signed-Releases | Repository history, genuine participation, supported fuzzing service, and intentional public packaging/release decisions; do not manufacture activity or releases for a better score. |
 
 References: [Scorecard v5.3.0 CLI source](https://github.com/ossf/scorecard/blob/v5.3.0/options/flags.go), [official check definitions](https://github.com/ossf/scorecard/blob/v5.3.0/docs/checks.md), [Dependabot configuration scope](https://docs.github.com/en/code-security/concepts/supply-chain-security/about-the-dependabot-yml-file).
+
+## 2026-12-19 IST — exact latest comparison and immutable audit tools
+
+[Run 50370547478, Scorecard job 155395989011](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50370547478/job/155395989011) scanned candidate e4d69733afec5172f8ed60b069d67099710e1146: aggregate 9.1/10 selected checks, Dangerous-Workflow 10, Pinned-Dependencies 5, Security-Policy 10, Vulnerabilities 10. The previous ac2f5c5 scan emitted 9.3 with pinning 6. The new private visual-suite dependency installation added a duplicate package-install command; it is consolidated in this increment. The exact cause of the numeric change must still be checked in detailed scan output, not inferred solely from timing.
+
+Default main ed8e932ec4734c4bb4a1bd43e6c0727844b6344b remained 3.2. The candidate is not merged. The GitHub integration cannot read branch-protection configuration (403); repository settings have not been changed.
+
+Seven audit container images now use immutable registry digests copied from successful pulls in that exact run, preserving the tested image versions rather than selecting unknown new ones. Dependabot now covers the Storybook and Python engineering tool manifests as well. These changes require a fresh scan; pinning all container images does not imply all package installations are hash-locked. Keep registry digest updates reviewed and automated where supported; do not let security-tool images stagnate.
+
+| Container tag | Verified previous pull digest |
+| --- | --- |
+| ghcr.io/ossf/scorecard:v5.3.0 | sha256:291396d3e1891c89b892fc1bf3ce7b879bc5ed32f81175296010af951cda1f58 |
+| ghcr.io/gitleaks/gitleaks:v8.28.0 | sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854 |
+| anchore/syft:v1.38.0 | sha256:825cad3a952c87676a6d07e9a3bb05ac9c401d598360070e970aa46d54c1727e |
+| aquasec/trivy:0.67.2 | sha256:e2b22eac59c02003d8749f5b8d9bd073b62e30fefaef5b7c8371204e0a4b0c08 |
+| openpolicyagent/opa:1.10.1 | sha256:4715d0574ca2f8c5ecd65b4e5b0833a53aea0f79c31e52a93972b104bbd614fd |
+| grafana/k6:1.4.2 | sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7 |
+| ghcr.io/zaproxy/zaproxy:stable | sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c |
+
+Owner-dependent tasks: enforce PR reviews and status checks through GitHub rules; designate a genuinely independent reviewer; enable private vulnerability reporting and dependency security updates; choose a license only if appropriate for this commercial product; maintain real releases, signed artifacts and fuzz testing; re-scan main after accepted merge. Never fabricate contributors, reviews, badges, activity or release provenance for a higher score.

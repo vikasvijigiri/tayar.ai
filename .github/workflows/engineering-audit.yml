@@ -178,15 +178,15 @@ jobs:
           persist-credentials: false
       - name: Trivy filesystem
         if: matrix.tool == 'trivy'
-        run: docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.67.2 fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 /src
+        run: docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.67.2@sha256:e2b22eac59c02003d8749f5b8d9bd073b62e30fefaef5b7c8371204e0a4b0c08 fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 /src
       - name: Gitleaks redacted history scan
         if: matrix.tool == 'gitleaks'
-        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 git --redact=100 /repo
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854 git --redact=100 /repo
       - name: Syft software inventory
         if: matrix.tool == 'syft'
         run: |
           mkdir -p audit-reports/engineering
-          docker run --rm -v "$PWD:/src:ro" anchore/syft:v1.38.0 dir:/src -o cyclonedx-json > audit-reports/engineering/sbom.json
+          docker run --rm -v "$PWD:/src:ro" anchore/syft:v1.38.0@sha256:825cad3a952c87676a6d07e9a3bb05ac9c401d598360070e970aa46d54c1727e dir:/src -o cyclonedx-json > audit-reports/engineering/sbom.json
           python -c 'import json; r=json.load(open("audit-reports/engineering/sbom.json")); print("SBOM components:",len(r.get("components",[])))'
       - name: OpenSSF Scorecard
         if: matrix.tool == 'scorecard'
@@ -197,7 +197,7 @@ jobs:
           set -euo pipefail
           mkdir -p audit-reports/engineering
           python3 audits/engineering/test-scorecard-evidence.py
-          docker run --rm -e GITHUB_AUTH_TOKEN ghcr.io/ossf/scorecard:v5.3.0 --repo="https://github.com/$GITHUB_REPOSITORY" --format=json --show-details > audit-reports/engineering/scorecard.json
+          docker run --rm -e GITHUB_AUTH_TOKEN ghcr.io/ossf/scorecard:v5.3.0@sha256:291396d3e1891c89b892fc1bf3ce7b879bc5ed32f81175296010af951cda1f58 --repo="https://github.com/$GITHUB_REPOSITORY" --format=json --show-details > audit-reports/engineering/scorecard.json
           python3 audits/engineering/scorecard_evidence.py --input audit-reports/engineering/scorecard.json --output audit-reports/engineering/scorecard-repository-summary.json --scope repository --repository "$GITHUB_REPOSITORY" --candidate-sha "$CANDIDATE_SHA"
           cat audit-reports/engineering/scorecard-repository-summary.json
       - name: Scorecard candidate commit checks
@@ -207,7 +207,7 @@ jobs:
           CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          docker run --rm -e GITHUB_AUTH_TOKEN ghcr.io/ossf/scorecard:v5.3.0 --repo="https://github.com/$GITHUB_REPOSITORY" --commit="$CANDIDATE_SHA" --checks=Dangerous-Workflow,Pinned-Dependencies,Security-Policy,Vulnerabilities --format=json --show-details > audit-reports/engineering/scorecard-candidate.json
+          docker run --rm -e GITHUB_AUTH_TOKEN ghcr.io/ossf/scorecard:v5.3.0@sha256:291396d3e1891c89b892fc1bf3ce7b879bc5ed32f81175296010af951cda1f58 --repo="https://github.com/$GITHUB_REPOSITORY" --commit="$CANDIDATE_SHA" --checks=Dangerous-Workflow,Pinned-Dependencies,Security-Policy,Vulnerabilities --format=json --show-details > audit-reports/engineering/scorecard-candidate.json
           python3 audits/engineering/scorecard_evidence.py --input audit-reports/engineering/scorecard-candidate.json --output audit-reports/engineering/scorecard-candidate-summary.json --scope candidate --repository "$GITHUB_REPOSITORY" --candidate-sha "$CANDIDATE_SHA"
           cat audit-reports/engineering/scorecard-candidate-summary.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -230,7 +230,7 @@ jobs:
         run: python3 -m unittest discover -s audits/engineering -p 'test_release_evidence.py'
       - name: OPA release policy tests
         if: matrix.tool == 'opa'
-        run: docker run --rm -v "$PWD/audits/engineering:/policy:ro" openpolicyagent/opa:1.10.1 test /policy/policy.rego /policy/policy_test.rego -v
+        run: docker run --rm -v "$PWD/audits/engineering:/policy:ro" openpolicyagent/opa:1.10.1@sha256:4715d0574ca2f8c5ecd65b4e5b0833a53aea0f79c31e52a93972b104bbd614fd test /policy/policy.rego /policy/policy_test.rego -v
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: matrix.tool == 'syft' && always()
         with:
@@ -252,7 +252,7 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && exit 0; sleep 1; done
           exit 1
       - name: k6 health benchmark
-        run: docker run --rm --network host -e AUDIT_BASE_URL=http://127.0.0.1:8000 -v "$PWD/audits/engineering:/audit:ro" grafana/k6:1.4.2 run /audit/k6-health.js
+        run: docker run --rm --network host -e AUDIT_BASE_URL=http://127.0.0.1:8000 -v "$PWD/audits/engineering:/audit:ro" grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7 run /audit/k6-health.js
       - name: Verify cache exception policy
         run: python3 audits/engineering/test-zap.py
       - name: ZAP passive baseline with reviewed cache exception
@@ -261,7 +261,7 @@ jobs:
           mkdir -p audit-reports/engineering/zap
           chmod 777 audit-reports/engineering/zap
           set +e
-          docker run --rm --network host -v "$PWD/audit-reports/engineering/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:8000 -m 1 -J report.json
+          docker run --rm --network host -v "$PWD/audit-reports/engineering/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c zap-baseline.py -t http://127.0.0.1:8000 -m 1 -J report.json
           status=$?
           set -e
           python3 audits/engineering/check-zap.py audit-reports/engineering/zap/report.json "$status"

@@ -183,8 +183,7 @@ jobs:
           export APPIUM_HOME="$RUNNER_TEMP/tayar-appium-home"
           /tmp/tayar-appium/node_modules/.bin/appium driver install uiautomator2@4.2.9
           echo "APPIUM_HOME=$APPIUM_HOME" >> "$GITHUB_ENV"
-      - name: Install private authenticated visual comparison tools
-        if: github.event_name == 'workflow_dispatch' && inputs.require_authenticated
+      - name: Install visual comparison tools for native acceptance
         working-directory: audits/engineering
         run: npm install --no-save --package-lock=false --no-audit --no-fund pixelmatch@7.1.0 pngjs@7.0.0
 
@@ -233,11 +232,6 @@ jobs:
             echo "available=false" >> "$GITHUB_OUTPUT"
             echo "Native visual evidence not available." >> "$GITHUB_STEP_SUMMARY"
           fi
-
-      - name: Install visual comparison tools
-        if: always() && !cancelled() && steps.native_screen.outputs.available == 'true'
-        working-directory: audits/engineering
-        run: npm install --no-save --package-lock=false --no-audit --no-fund pixelmatch@7.1.0 pngjs@7.0.0
 
       - name: Compare native login screenshot against reviewed baseline
         if: always() && !cancelled() && steps.native_screen.outputs.available == 'true'
