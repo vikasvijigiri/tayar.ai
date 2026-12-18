@@ -174,10 +174,8 @@ function AppContent() {
 
   }, []);
 
-  const onboardFirebase = useCallback(async (idToken: string) => {
-    const uid = getFirebaseUser()?.uid;
-    const epoch = sessionEpoch.current;
-    if (!uid) throw new Error("No active Firebase user.");
+  const onboardFirebase = useCallback(async (idToken: string, uid: string, epoch: number) => {
+    if (!uid || getFirebaseUser()?.uid !== uid || sessionEpoch.current !== epoch) throw new Error("Sign-in session changed.");
     const response = await apiFetch(API_BASE_URL + "/v1/auth/onboard", {
       method: "POST",
       headers: { Authorization: "Bearer " + idToken, "Content-Type": "application/json" },
@@ -233,7 +231,7 @@ function AppContent() {
       try {
         const idToken = await user.getIdToken(false);
         if (!idToken || !active || getFirebaseUser()?.uid !== uid || epoch !== sessionEpoch.current) return;
-        if (firebaseOnboardedUid.current !== uid) await onboardFirebase(idToken);
+        if (firebaseOnboardedUid.current !== uid) await onboardFirebase(idToken, uid, epoch);
         // Do not let a slow onboarding request for an old account install its
         // token after the user has switched accounts.
         if (active && getFirebaseUser()?.uid === uid && epoch === sessionEpoch.current) {
@@ -297,7 +295,7 @@ function AppContent() {
     const normalizedOtp = otp.trim();
     if (!/^\d{4,10}$/.test(normalizedOtp)) { setAuthError(true); setAuthMessage("Enter the SMS code."); return; }
     setAuthLoading(true);
-    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); await onboardFirebase(idToken); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== result.user.uid) return; setToken(idToken); tokenRef.current = idToken; setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
+    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); await onboardFirebase(idToken, result.user.uid, epoch); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== result.user.uid) return; setToken(idToken); tokenRef.current = idToken; setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
     catch (error) { setAuthError(true); setAuthMessage(firebaseAuthErrorMessage(error, "Code verification failed.")); }
     finally { setAuthLoading(false); }
   };
@@ -310,7 +308,7 @@ function AppContent() {
     try {
       const firebaseUser = await firebaseGoogleSignIn();
       const firebaseToken = await firebaseUser.user.getIdToken(true);
-      await onboardFirebase(firebaseToken); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== firebaseUser.user.uid) return; setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
+      await onboardFirebase(firebaseToken, firebaseUser.user.uid, epoch); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== firebaseUser.user.uid) return; setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
       /* Legacy Supabase OAuth fallback retained below until Firebase rollout is enabled. */
       /*
       const cfg = await authConfig();
