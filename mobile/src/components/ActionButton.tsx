@@ -1,6 +1,7 @@
 import React from "react";
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity } from "react-native";
 import { colors, radii, spacing } from "../theme/tokens";
+import { GradientFill } from "./PremiumVisuals";
 
 type ActionButtonProps = {
   label: string;
@@ -37,6 +38,7 @@ export function ActionButton({
         (disabled || loading) && styles.disabled,
       ]}
     >
+      {primary && <GradientFill/>}
       <Text style={[styles.label, primary ? styles.primaryLabel : danger ? styles.dangerLabel : styles.secondaryLabel, loading && { opacity: 0 }]}>{label}</Text>
       {loading && <ActivityIndicator color={spinnerColor} style={StyleSheet.absoluteFill} />}
     </TouchableOpacity>
@@ -44,12 +46,12 @@ export function ActionButton({
 }
 
 const styles = StyleSheet.create({
-  base: { alignItems: "center", justifyContent: "center", borderRadius: radii.lg, minHeight: 48 },
+  base: { alignItems: "center", justifyContent: "center", borderRadius: radii.pill, minHeight: 52, overflow: "hidden" },
   primary: { backgroundColor: colors.accentPrimary, paddingVertical: 14, marginTop: 18 },
   secondary: { borderWidth: 1, borderColor: colors.border, paddingVertical: 12, paddingHorizontal: 14, marginTop: 12 },
   danger: { borderWidth: 1, borderColor: colors.danger, paddingVertical: 13, marginTop: spacing.lg },
   label: { fontSize: 15, fontWeight: "700" },
-  primaryLabel: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
+  primaryLabel: { color: "#FFFFFF", fontSize: 16, fontWeight: "900" },
   secondaryLabel: { color: colors.accentPrimary },
   dangerLabel: { color: colors.danger, fontWeight: "900" },
   disabled: { opacity: 0.65 },

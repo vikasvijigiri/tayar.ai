@@ -6,7 +6,8 @@ import { ActionButton } from "../../components/ActionButton";
 import { optionAnswerKey } from "../../domain/learnerInteractions";
 import type { Question, AnswerFeedback } from "../../domain/contracts";
 import { s } from "../../theme/appStyles";
-import { C } from "../../theme/tokens";
+import { C, colors, visual } from "../../theme/tokens";
+import { MentorBanner, VisualTile } from "../../components/PremiumVisuals";
 
 export function PracticeScreen({savedPractice,compactWidth,questions,questionIndex,questionStrategy,focusTopic,remainingSeconds,timerLabel,questionLoading,questionError,selectedAnswer,answerLoading,feedback,hint,hintLoading,pendingAnswer,onRestart,onHint,onSelect,onSubmit,onNext,onLoadMore,onProgress,onRevision}: {
   savedPractice?:ReactNode; compactWidth:boolean; questions:Question[]; questionIndex:number;
@@ -17,7 +18,8 @@ export function PracticeScreen({savedPractice,compactWidth,questions,questionInd
 }) {
   return (<>
           {savedPractice}
-        <PageHeader eyebrow="RRB NTPC · QUANTITATIVE APTITUDE" title="Practice with purpose." description="Timed sets · verified questions · worked solutions" compact={compactWidth} />
+        <PageHeader eyebrow="RRB NTPC · QUANTITATIVE APTITUDE" title="Practice / Quiz" description="Timed sets · verified questions · worked solutions" compact={compactWidth} />
+        {feedback&&<MentorBanner title={feedback.is_correct?"Correct!":"Keep learning"} description={feedback.is_correct?"Great job! Your answer is saved.":"Review the worked solution and try another question."}/>}
         <SurfaceCard>
           <Text style={s.tag}>SOURCE-VERIFIED CONTENT</Text>
           <Text style={s.small}>{questionStrategy === "weak_topic_focus" && focusTopic ? `Adaptive focus · ${focusTopic.topic} · ${focusTopic.accuracy_pct}% recent accuracy` : questionStrategy === "mixed_baseline" && focusTopic ? `Mixed set · ${focusTopic.topic} needs attention; the verified bank is still too small for a full focused set.` : "Mixed verified practice · question focus adapts as your attempt history grows."}</Text>
@@ -32,21 +34,22 @@ export function PracticeScreen({savedPractice,compactWidth,questions,questionInd
             questionError && questions.length === 0 ? <Text style={[s.body,{marginTop:12}]}>{questionError}</Text> :
             questions.length === 0 ? <Text style={[s.body,{marginTop:12}]}>No verified active questions are published yet. This workspace will only show questions verified against the uploaded railway PDFs.</Text> :
             <>
-              <Text style={s.small}>QUESTION {questionIndex + 1} OF {questions.length}</Text>
-              <Text style={s.cardTitle}>{questions[questionIndex].question_text}</Text>
+              <Text style={s.small}>QUESTION {questionIndex + 1} OF {questions.length}</Text><View accessibilityRole="progressbar" accessibilityValue={{min:0,max:questions.length,now:questionIndex+1}} style={s.goalTrack}><View style={[s.goalFill,{width:`${100*(questionIndex+1)/questions.length}%`}]}/></View>
+              <View style={{backgroundColor:visual.lilac,borderRadius:18,padding:14,marginTop:12}}><VisualTile glyph="◎"/><Text style={[s.cardTitle,{fontSize:20,lineHeight:28}]}>{questions[questionIndex].question_text}</Text></View>
               {!feedback && <TouchableOpacity accessibilityRole="button" onPress={onHint} disabled={hintLoading||!!hint||questionLoading||answerLoading||remainingSeconds===0} style={s.hintButton}>{hintLoading?<ActivityIndicator color={C.teal}/>:<Text style={s.hintButtonText}>{hint?"Hint used":"Need a hint?"}</Text>}</TouchableOpacity>}
               {hint!==""&&<View style={s.hintPanel}><Text style={s.tag}>HINT</Text><Text style={s.body}>{hint}</Text></View>}
               {(questions[questionIndex].options || []).map((option, idx) => {
                 const raw = typeof option === "string" ? option : (option.text || option.value || option.label || option.key || "");
                 const key = optionAnswerKey(idx);
-                return <TouchableOpacity accessibilityRole="button" key={idx} accessibilityState={{selected:selectedAnswer===key,disabled:!!feedback || answerLoading || questionLoading || pendingAnswer || remainingSeconds===0}} disabled={!!feedback || answerLoading || questionLoading || pendingAnswer || remainingSeconds===0} onPress={() => onSelect(key)} style={[s.option,selectedAnswer===key&&s.optionSelected]}>
-                  <Text style={[s.optionText,selectedAnswer===key&&s.optionTextSelected]}>{raw}</Text>
+                return <TouchableOpacity accessibilityRole="button" key={idx} accessibilityState={{selected:selectedAnswer===key,disabled:!!feedback || answerLoading || questionLoading || pendingAnswer || remainingSeconds===0}} disabled={!!feedback || answerLoading || questionLoading || pendingAnswer || remainingSeconds===0} onPress={() => onSelect(key)} style={[s.option,selectedAnswer===key&&s.optionSelected,feedback?.answer_key===key&&{backgroundColor:visual.mint,borderColor:colors.success}]}>
+                  <View style={{flexDirection:"row",alignItems:"center",gap:12}}><View style={{width:30,height:30,borderRadius:15,borderWidth:1,borderColor:C.blue,alignItems:"center",justifyContent:"center",backgroundColor:feedback?.answer_key===key?colors.success:visual.lilac}}><Text style={{color:feedback?.answer_key===key?"#FFFFFF":C.text,fontWeight:"800"}}>{feedback?.answer_key===key?"✓":key}</Text></View><Text style={[s.optionText,{flex:1,fontSize:15,lineHeight:22},selectedAnswer===key&&s.optionTextSelected]}>{raw}</Text></View>
                 </TouchableOpacity>;
               })}
-              {feedback && <View style={[s.feedback,{borderColor:feedback.is_correct?C.teal:C.red}]}>
-                <Text style={[s.feedbackTitle,{color:feedback.is_correct?C.teal:C.red}]}>{feedback.is_correct?"Correct answer":"Not quite — review the method"}</Text>
+              {!feedback&&<View style={{marginTop:14}}><MentorBanner title="Need a bit of help?" description="Use a hint to understand the key concept, without revealing the answer."/></View>}
+              {feedback && <View style={[s.feedback,{borderColor:feedback.is_correct?colors.success:C.red}]}>
+                <Text style={[s.feedbackTitle,{color:feedback.is_correct?colors.success:C.red}]}>{feedback.is_correct?"Correct answer":"Not quite — review the method"}</Text>
                 <Text style={s.body}>Answer: {feedback.answer_key}</Text>
-                {feedback.solution_steps?.map((step,i)=><Text key={i} style={s.body}>{i+1}. {step}</Text>)}
+                <Text accessibilityRole="header" style={s.cardTitle}>Step-by-step explanation</Text>{feedback.solution_steps?.map((step,i)=><View key={i} style={{flexDirection:"row",gap:10,alignItems:"flex-start",paddingVertical:8}}><VisualTile glyph={String(i+1)}/><Text style={[s.body,{flex:1}]}>{step}</Text></View>)}
                 <Text style={s.small}>Source: {feedback.source_document}{feedback.source_page?" · page "+feedback.source_page:""}</Text>
               </View>}
               {questionError!==""&&<Text style={[s.authMessage,{color:C.red}]}>{questionError}</Text>}

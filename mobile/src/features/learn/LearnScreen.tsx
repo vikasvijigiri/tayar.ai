@@ -7,7 +7,7 @@ import type { Course } from "../../domain/contracts";
 import { filterCourses } from "../../domain/learnerInteractions";
 import { s } from "../../theme/appStyles";
 import { CourseDiscovery } from "../../components/CourseDiscovery";
-import { VisualTile } from "../../components/PremiumVisuals";
+import { VisualTile, MentorBanner } from "../../components/PremiumVisuals";
 import { visual } from "../../theme/tokens";
 
 export function LearnScreen({courses, catalogueStatus, onCatalogueRetry, courseFilter, onFilter, onPractice, compactWidth}: {
@@ -17,6 +17,7 @@ export function LearnScreen({courses, catalogueStatus, onCatalogueRetry, courseF
   const visibleCourses = filterCourses(courses, courseFilter);
   return (<>
           <PageHeader eyebrow="EXAM LIBRARY" title="Choose your exam" description="Pick an exam goal and make every study session count." compact={compactWidth} />
+          <MentorBanner title="Choose your exam goal" description="Find a course, practise verified questions and build confidence." action="Find my starting level →" onPress={onPractice}/>
           <View style={s.chipRow}>{["All","SSC","RRB"].map(chip=><TouchableOpacity key={chip} accessibilityRole="button" accessibilityState={{selected:courseFilter===chip}} onPress={() => onFilter(chip)} style={[s.filterChip,{minHeight:48,justifyContent:"center"},courseFilter===chip&&s.filterChipActive]}><Text style={[s.filterChipText,courseFilter===chip&&s.filterChipTextActive]}>{chip}</Text></TouchableOpacity>)}</View>
           <Text style={s.examSectionTitle}>Railway & government exams</Text>
           <View style={s.learnHero}>

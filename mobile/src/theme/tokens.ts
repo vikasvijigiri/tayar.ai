@@ -10,8 +10,8 @@ export const colors = {
   surfaceRaised: "#F0E9FF",
   textPrimary: "#17132D",
   textSecondary: "#59546C",
-  accentPrimary: "#6524C9",
-  accentSecondary: "#5420A9",
+  accentPrimary: "#6417D8",
+  accentSecondary: "#4F18AA",
   accentWarm: "#925414",
   border: "#E6DDF5",
   danger: "#B42335",
@@ -85,4 +85,4 @@ export const motion = {
 export type ColorToken = keyof typeof colors;
 export type SpacingToken = keyof typeof spacing;
 
-export const visual = { violet: "#6524C9", violetDeep: "#41208C", lilac: "#EDE3FF", peach: "#FFF0DC", sky: "#E1F2FF", mint: "#DCF7EB", rose: "#FCE5F1", white: "#FFFFFF" } as const;
+export const visual = { violet: "#6417D8", violetDeep: "#41208C", lilac: "#EDE3FF", peach: "#FFF0DC", sky: "#E1F2FF", mint: "#DCF7EB", rose: "#FCE5F1", white: "#FFFFFF" } as const;

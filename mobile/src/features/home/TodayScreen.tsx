@@ -1,6 +1,6 @@
 import React from "react";
 import { Text, TouchableOpacity, View } from "react-native";
-import { MentorBanner } from "../../components/PremiumVisuals";
+import { MentorBanner, VisualTile } from "../../components/PremiumVisuals";
 import { CourseDiscovery } from "../../components/CourseDiscovery";
 import { PageHeader } from "../../components/PageHeader";
 import { ActionButton } from "../../components/ActionButton";
@@ -17,21 +17,21 @@ export function TodayScreen({compactWidth,todayHome,todayLoading,todayError,hasQ
   return (<>
         
         
-        <PageHeader eyebrow="YOUR STUDY SPACE" leadingContent={<Text style={s.greeting}>{new Date().getHours()<12?"Good morning":new Date().getHours()<17?"Good afternoon":"Good evening"} 👋</Text>} title="What will you practise today?" description="One focused set is enough to keep moving." compact={compactWidth} />
-        <MentorBanner title="Learn. Practise. Grow." description="Keep learning with source-verified questions and personalised revision." action="Explore courses →" onPress={onLearn}/>
+        <PageHeader eyebrow="YOUR STUDY SPACE" leadingContent={<Text style={s.greeting}>{new Date().getHours()<12?"Good morning":new Date().getHours()<17?"Good afternoon":"Good evening"} 👋</Text>} title="Your learning dashboard" description="One focused set is enough to keep moving." compact={compactWidth} />
+        <MentorBanner title="Your learning mentor is here" description="Keep learning with source-verified questions and personalised revision." action="Explore courses →" onPress={onLearn}/>
         <View style={s.examHero}>
           <View style={s.examHeroTop}><View style={s.examLogo}><Text style={s.examLogoText}>RRB</Text></View><View style={s.examHeroCopy}><Text style={s.examEyebrow}>PREPARING FOR</Text><Text style={s.examName}>RRB NTPC</Text></View></View>
         </View>
         {todayLoading && !todayHome ? <View style={s.todayStateCard}><View style={s.todaySkeleton}><View style={s.skeletonLineWide}/><View style={s.skeletonLine}/><View style={s.skeletonBlock}/></View></View> : todayError && !todayHome ? <View style={s.todayStateCard}><Text style={s.tag}>TODAY’S PLAN</Text><Text style={s.cardTitle}>Your plan is temporarily unavailable</Text><Text style={s.body}>{todayError}</Text><ActionButton label="Retry today’s plan" onPress={() => onRetry()} /><ActionButton label="Open practice" onPress={() => onPractice()} variant="secondary" /></View> : <>
-          <View style={s.todayGoalCard}>
-            <View style={s.todayCardHeader}><View><Text style={s.todayEyebrow}>TODAY’S GOAL</Text><Text style={s.todayGoalTitle}>{todayHome?.goal.completed_questions ?? 0} of {todayHome?.goal.target_questions ?? 10} questions</Text></View><View style={s.streakPill}><Text style={s.streakGlyph}>✦</Text><Text style={s.streakText}>{todayHome?.goal.streak_days ?? 0} day streak</Text></View></View>
+          <View style={s.todayGoalCard}><VisualTile glyph="◎"/>
+            <View style={s.todayCardHeader}><View><Text style={s.todayEyebrow}>TODAY’S GOAL</Text><Text style={s.todayGoalTitle}>{todayHome?.goal.completed_questions ?? 0} of {todayHome?.goal.target_questions ?? 10} questions</Text></View><View style={s.streakPill}><Text style={s.streakGlyph}>🔥</Text><Text style={s.streakText}>{todayHome?.goal.streak_days ?? 0} day streak</Text></View></View>
             <View style={s.goalTrack}><View style={[s.goalFill,{width:`${todayHome?.goal.progress_pct ?? 0}%`}]}/></View>
             <Text style={s.todayGoalDetail}>{todayHome?.goal.progress_pct ? `${todayHome.goal.progress_pct}% complete · keep your momentum.` : "A short verified set is ready when you are."}</Text>
             <Text style={s.todayContentMeta}>{todayHome ? `${todayHome.content.verified_question_count} verified questions · ${todayHome.content.bank_version}` : "Source-verified practice content"}</Text>
           </View>
           <Text style={s.section}>Your next best step</Text>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={primaryLabel} onPress={() => onPractice()} activeOpacity={0.86} style={s.continueCard}>
-            <View style={s.continueIcon}><Text style={s.continueGlyph}>▶</Text></View><View style={s.continueCopy}><Text style={s.continueEyebrow}>RECOMMENDED FOR YOU</Text><Text style={s.continueTitle}>{primaryLabel}</Text><Text style={s.continueDetail}>{primaryLabel === "Resume saved practice" ? "Return to your active saved session." : hasQuestions ? "Open your current practice workspace." : "Practice with source-verified questions."}</Text></View><Text style={s.continueArrow}>›</Text>
+            <VisualTile glyph="▶"/><View style={s.continueCopy}><Text style={s.continueEyebrow}>RECOMMENDED FOR YOU</Text><Text style={s.continueTitle}>{primaryLabel}</Text><Text style={s.continueDetail}>{primaryLabel === "Resume saved practice" ? "Return to your active saved session." : hasQuestions ? "Open your current practice workspace." : "Practice with source-verified questions."}</Text></View><Text style={s.continueArrow}>›</Text>
           </TouchableOpacity>
           <View style={s.recommendationCard}><View style={s.recommendationIcon}><Text style={s.recommendationGlyph}>↗</Text></View><View style={{flex:1}}><Text style={s.todayEyebrow}>SMART FOCUS</Text><Text style={s.recommendationTitle}>{todayHome?.recommendation.title || "Build your baseline"}</Text><Text style={s.recommendationDetail}>{todayHome?.recommendation.detail || "Your next recommendation will appear after a few answers."}</Text></View><TouchableOpacity accessibilityRole="button" onPress={() => todayHome?.recommendation.action === "start_practice" ? onPractice() : onRevision()} style={s.recommendationButton}><Text style={s.recommendationButtonText}>Open</Text></TouchableOpacity></View>
           <View style={s.sectionHeader}><Text style={s.section}>Your progress</Text><TouchableOpacity accessibilityRole="button" onPress={() => onProgress()} style={s.textAction}><Text style={s.seeAll}>View all ›</Text></TouchableOpacity></View>
@@ -45,6 +45,6 @@ export function TodayScreen({compactWidth,todayHome,todayLoading,todayError,hasQ
 }
 function Shortcut({title,detail,onPress}:{title:string,detail:string,onPress:()=>void}) {
   const icon = title === "Practice" ? "▶" : title === "Progress" ? "↗" : title === "Revision" ? "↺" : "▦";
-  return <TouchableOpacity accessibilityRole="button" onPress={onPress} style={s.shortcut}><View style={s.shortcutTop}><View style={s.shortcutIcon}><Text style={s.shortcutGlyph}>{icon}</Text></View><Text style={s.shortcutArrow}>›</Text></View><Text style={s.shortcutTitle}>{title}</Text><Text style={s.shortcutDetail}>{detail}</Text></TouchableOpacity>;
+  return <TouchableOpacity accessibilityRole="button" onPress={onPress} style={s.shortcut}><View style={s.shortcutTop}><VisualTile glyph={icon}/><Text style={s.shortcutArrow}>›</Text></View><Text style={s.shortcutTitle}>{title}</Text><Text style={s.shortcutDetail}>{detail}</Text></TouchableOpacity>;
 }
 
