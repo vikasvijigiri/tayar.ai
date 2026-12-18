@@ -39,10 +39,10 @@ from app.learning_analytics import choose_question_strategy, summarize_attempt_r
 from app.resilience import safe_get
 from app.upstream_contracts import (
     _upstream_list,
-    _upstream_object as _upstream_object,
     _validate_attempt_rows,
     _validate_public_questions,
 )
+from app.upstream_contracts import _upstream_object as _upstream_object
 
 
 @asynccontextmanager
