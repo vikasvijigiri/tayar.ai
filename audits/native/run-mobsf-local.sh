@@ -51,6 +51,11 @@ if report["high"]:
     allowed = {"certificate", "network", "manifest", "code", "binary", "permissions", "secrets", "trackers", "files", "firebase"}
     sections = sorted({item.get("section") if item.get("section") in allowed else "other" for item in report["high"] if isinstance(item, dict)})
     summary["high_risk_sections"] = sections
+    # Emit only recognized fixed diagnostic phrases, not arbitrary scanner text.
+    labels = {"debug certificate": "debug_certificate", "debuggable": "debuggable", "allowbackup": "allow_backup", "allow backup": "allow_backup", "exported": "exported_component", "cleartext": "cleartext_traffic", "janus": "janus_signature", "v1 signature": "v1_signature", "task hijacking": "task_hijacking", "testonly": "test_only"}
+    codes = sorted({code for item in report["high"] if isinstance(item, dict) for phrase, code in labels.items() if phrase in str(item.get("title", "")).lower()})
+    summary["recognized_high_risk_codes"] = codes
+    print(json.dumps({"recognized_high_risk_codes": codes}))
     Path("qa-artifacts/mobsf-summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps({"high_risk_sections": sections}))
     raise SystemExit("MobSF high-risk findings require review; not release-approved")
