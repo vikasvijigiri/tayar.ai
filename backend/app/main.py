@@ -10,7 +10,6 @@ from hashlib import sha256
 from time import monotonic, perf_counter
 from typing import Literal
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Query, Request
@@ -23,6 +22,7 @@ from starlette.routing import Match
 from app.account_lifecycle import router as account_lifecycle_router
 from app.ai_cache import validate_generated_result
 from app.circuit_breaker import CircuitBreaker
+from app.daily_learning import daily_learning_goal, daily_revision
 from app.firestore_backend import (
     count_published_questions,
     get_published_questions,
@@ -779,17 +779,8 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
         raise HTTPException(status_code=503, detail="Today service is temporarily unavailable.") from exc
 
     now = datetime.now(timezone.utc)
-    learner_today = now.astimezone(ZoneInfo("Asia/Kolkata")).date()
-    today_count = 0
-    for attempt in rows:
-        created_at = attempt.get("created_at")
-        if isinstance(created_at, datetime):
-            timestamp = created_at if created_at.tzinfo else created_at.replace(tzinfo=timezone.utc)
-            if timestamp.astimezone(ZoneInfo("Asia/Kolkata")).date() == learner_today:
-                today_count += 1
-
-    target_questions = 10
-    completed_questions = min(today_count, target_questions)
+    goal = daily_learning_goal(rows, now)
+    revision = daily_revision(rows, now, os.getenv("LEARNER_SERVICES_ENABLED", "false").lower() == "true")
     weakest = summary.get("weakest_topic")
     recommendation = {
         "type": "weak_topic" if weakest else "baseline",
@@ -801,13 +792,7 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
     return {
         "schema_version": "today.v1",
         "exam": {"id": exam_id, "name": "RRB NTPC"},
-        "goal": {
-            "target_questions": target_questions,
-            "completed_questions": completed_questions,
-            "progress_pct": round(completed_questions * 100 / target_questions),
-            "streak_days": 0,
-            "timezone": "Asia/Kolkata",
-        },
+        "goal": goal,
         "primary_action": {
             "type": "continue_practice" if active_session else "start_practice",
             "label": "Resume saved practice" if active_session else "Open practice",
@@ -815,7 +800,7 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
             "session_id": active_session["id"] if active_session else None,
         },
         "recommendation": recommendation,
-        "revision": {"due_count": 0, "oldest_due_at": None, "available": False},
+        "revision": revision,
         "metrics": {
             "overall_accuracy_pct": summary.get("overall_accuracy_pct"),
             "last_5_accuracy_pct": summary.get("last_5_accuracy_pct"),

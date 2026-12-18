@@ -7,6 +7,7 @@ real Firestore SDK transactions against a dedicated loopback demo project.
 import asyncio
 import os
 from copy import deepcopy
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
 from uuid import uuid4
@@ -18,7 +19,9 @@ from google.auth.credentials import AnonymousCredentials
 
 from app import deletion_worker
 from app import firestore_backend as repo
+from app.billing_ledger import ReceiptConflict, record_verified_receipt, revoke_recorded_receipt
 from app.content_cache import clear_content_caches
+from app.play_billing import VerifiedSubscription
 
 
 class Snapshot:
@@ -569,3 +572,48 @@ def test_real_firestore_sdk_transactions_in_isolated_emulator(monkeypatch):
         clear_content_caches()
         db.close()
         firebase_admin.delete_app(app)
+
+
+def test_billing_journal_atomic_owner_binding_and_no_raw_token_or_access(db):
+    seed_user(db, "learner-a")
+    seed_user(db, "learner-b")
+    now = datetime.now(timezone.utc)
+    receipt = VerifiedSubscription("pro.monthly", now + timedelta(days=30), False, "a" * 64)
+    def record(uid, item=receipt, at=now):
+        return exercise(record_verified_receipt(db, uid=uid, receipt=item, observed_at=at))
+    assert record("learner-a") == {"status": "recorded"}
+    assert record("learner-a") == {"status": "unchanged"}
+    with pytest.raises(ReceiptConflict):
+        record("learner-b")
+    with pytest.raises(ReceiptConflict):
+        record("learner-a", replace(receipt, acknowledged=True))
+    assert record("learner-a", replace(receipt, acknowledged=True), now + timedelta(seconds=1)) == {"status": "recorded"}
+    assert record("learner-a") == {"status": "stale"}
+    with pytest.raises(ReceiptConflict):
+        record("learner-a", receipt, now + timedelta(seconds=2))
+    stored = db.collection("billing_receipts").document(receipt.token_fingerprint).get().to_dict()
+    assert stored["owner"] == "learner-a"
+    assert stored["acknowledged"] is True
+    assert set(stored) == {"owner", "product_id", "expires_at", "acknowledged", "observed_at", "revoked"}
+    assert "entitlement" not in db.collection("users").document("learner-a").get().to_dict()
+    assert exercise(revoke_recorded_receipt(db, fingerprint=receipt.token_fingerprint))
+    assert exercise(revoke_recorded_receipt(db, fingerprint=receipt.token_fingerprint))
+    with pytest.raises(ReceiptConflict):
+        record("learner-a", replace(receipt, acknowledged=True), now + timedelta(seconds=3))
+    assert not exercise(revoke_recorded_receipt(db, fingerprint="b" * 64))
+
+
+def test_billing_journal_rejects_locked_accounts_and_invalid_receipts(db):
+    seed_user(db, "locked", access_state="deletion_pending")
+    now = datetime.now(timezone.utc)
+    receipt = VerifiedSubscription("pro.monthly", now + timedelta(days=1), True, "c" * 64)
+    for owner in ("locked", "missing"):
+        with pytest.raises(PermissionError):
+            exercise(record_verified_receipt(db, uid=owner, receipt=receipt, observed_at=now))
+    for item in (replace(receipt, token_fingerprint="bad"), replace(receipt, expires_at=now),
+                 replace(receipt, product_id="invalid/product")):
+        with pytest.raises(ValueError):
+            exercise(record_verified_receipt(db, uid="locked", receipt=item, observed_at=now))
+    with pytest.raises(ValueError):
+        exercise(revoke_recorded_receipt(db, fingerprint="bad"))
+    assert not db.collection("billing_receipts").document(receipt.token_fingerprint).get().exists
