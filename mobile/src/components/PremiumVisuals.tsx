@@ -16,8 +16,8 @@ export function CourseArtwork({id}:{id:string}) {
 export function FeatureTile({glyph,label,tone=visual.lilac}:{glyph:string;label:string;tone?:string}) {
   return <View style={[s.feature,{backgroundColor:tone}]}><VisualTile glyph={glyph} tone={tone}/><Text style={s.featureLabel}>{label}</Text></View>;
 }
-export function WelcomeArtwork() {
-  return <View style={s.welcome}><Image accessible={false} source={{uri:mentorArtwork}} style={s.welcomeArt} resizeMode="contain"/><Text accessibilityRole="header" style={s.welcomeTitle}>Your exam journey starts here</Text><Text style={s.welcomeBody}>Practice, learn and track your progress with verified learning tools.</Text><View style={s.featureRow}><FeatureTile glyph="✓" label="Verified practice"/><FeatureTile glyph="✦" label="Smart revision" tone={visual.peach}/><FeatureTile glyph="↗" label="Track progress" tone={visual.mint}/></View></View>;
+export function WelcomeArtwork({compact=false}:{compact?:boolean}) {
+  return <View style={s.welcome}><Image accessible={false} source={{uri:mentorArtwork}} style={[s.welcomeArt,compact&&{height:84}]} resizeMode="contain"/><Text accessibilityRole="header" style={s.welcomeTitle}>Your exam journey starts here</Text><Text style={s.welcomeBody}>Practice, learn and track your progress with verified learning tools.</Text>{!compact&&<View style={s.featureRow}><FeatureTile glyph="✓" label="Verified practice"/><FeatureTile glyph="✦" label="Smart revision" tone={visual.peach}/><FeatureTile glyph="↗" label="Track progress" tone={visual.mint}/></View>}</View>;
 }
 export function BrandMark() {
   return <View style={s.brandRow}><View accessible={false} style={s.brandIcon}><GradientFill/><Text style={s.brandGlyph}>T</Text></View><Text accessibilityRole="header" style={s.brand}>Tayar<Text style={{color:visual.violet}}>.ai</Text></Text></View>;

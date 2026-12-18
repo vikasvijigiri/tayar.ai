@@ -564,7 +564,7 @@ function AppContent() {
           <ScreenContainer contentContainerStyle={[s.authPage,{paddingHorizontal:pageGutter,paddingTop:pageTopInset,width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
             <View style={s.minimalAuth}>
               <BrandMark />
-              <WelcomeArtwork/>
+              <WelcomeArtwork compact={otpSent||compactWidth}/>
               <SurfaceCard>
                 {!otpSent ? <>
                   <FormField value={phone} onChangeText={(value) => { const digits = value.replace(/\D/g, "").replace(/^91/, "").slice(0, 10); setPhone(`+91 ${digits}`); }} placeholder="Phone number" keyboardType="phone-pad" textContentType="telephoneNumber" accessibilityLabel="Indian phone number" editable={!authLoading} onSubmitEditing={sendOtp} returnKeyType="next"/>

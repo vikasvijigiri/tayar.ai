@@ -40,7 +40,7 @@ on:
         type: boolean
         default: false
       require_visual:
-        description: Require a reviewed login screenshot baseline
+        description: Require reviewed native screenshot baselines (login and all authenticated screens)
         type: boolean
         default: false
 
@@ -183,6 +183,11 @@ jobs:
           export APPIUM_HOME="$RUNNER_TEMP/tayar-appium-home"
           /tmp/tayar-appium/node_modules/.bin/appium driver install uiautomator2@4.2.9
           echo "APPIUM_HOME=$APPIUM_HOME" >> "$GITHUB_ENV"
+      - name: Install private authenticated visual comparison tools
+        if: github.event_name == 'workflow_dispatch' && inputs.require_authenticated
+        working-directory: audits/engineering
+        run: npm install --no-save --package-lock=false --no-audit --no-fund pixelmatch@7.1.0 pngjs@7.0.0
+
       - name: Run Maestro flows on hosted Android emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
@@ -190,6 +195,8 @@ jobs:
           TEST_PHONE: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && secrets.QA_TEST_PHONE || '' }}
           TEST_OTP: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && secrets.QA_TEST_OTP || '' }}
           REQUIRE_AUTHENTICATED_E2E: ${{ github.event_name == 'workflow_dispatch' && inputs.require_authenticated && 'true' || 'false' }}
+          REQUIRE_FULL_VISUAL: ${{ github.event_name == 'workflow_dispatch' && inputs.require_visual && 'true' || 'false' }}
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           api-level: 35
           # These smoke flows do not use Play Services; the lean AOSP image avoids GMS startup contention.
@@ -237,6 +244,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node audits/engineering/visual-acceptance.mjs qa-artifacts/native/login.png qa-artifacts/native
+
+      - name: Require authenticated configuration for full visual acceptance
+        if: github.event_name == 'workflow_dispatch' && inputs.require_visual && !inputs.require_authenticated
+        run: exit 1
 
       - name: Enforce approved visual baseline when requested
         if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.require_visual

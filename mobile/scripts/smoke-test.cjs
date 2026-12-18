@@ -34,7 +34,7 @@ if (!app.includes('topic_performance')) throw new Error('Missing topic mastery d
 if (!app.includes('repeat_accuracy_pct')) throw new Error('Missing repeat accuracy data binding');
 if (!app.includes('solution_steps')) throw new Error('Missing solution display');
 if (!app.includes('/v1/ai/hint')) throw new Error('Missing authenticated AI hint integration');
-if (!app.includes('type AppScreen = "Today" | "Learn" | "Practice" | "Progress" | "Revision" | "Services"')) throw new Error('Missing four-tab learner navigation and secondary screens');
+if (!app.includes('type AppScreen = "Today" | "Learn" | "Practice" | "Progress" | "Revision" | "Services"')) throw new Error('Missing five-tab learner navigation and secondary screens');
 for (const screen of ['Today','Learn','Practice','Progress','Revision','Services']) {
   if (!app.includes('"' + screen + '"')) throw new Error('Missing navigation destination: ' + screen);
 }
@@ -81,14 +81,14 @@ if (!app.includes("lastSent?.phone === normalizedPhone") || !app.includes("at: D
 console.log("Auth resilience checks passed: Firebase refresh, single-flight, logout race, token freshness and per-phone OTP cooldown");
 
 if (!app.includes('useState<AppScreen>("Today")')) throw new Error("App must open on Today after sign-in");
-for (const tab of ['label:"Today"','label:"Learn"','label:"Practice"','label:"Progress"']) if (!app.includes(tab)) throw new Error("Missing four-tab item: "+tab);
+for (const tab of ['label:"Today"','label:"Learn"','label:"Practice"','label:"Progress"','label:"Profile"']) if (!app.includes(tab)) throw new Error("Missing learner tab: "+tab);
 if (!app.includes('screen === "Learn"') || !app.includes('screen === "Progress"')) throw new Error("Learner and progress screens must be present");
 if (app.includes("Animated.spring(screenMotion")) throw new Error("Tab transitions must not bounce or translate the layout");
 if (app.includes("Animated.spring(scale") || app.includes("Animated.timing(counter")) throw new Error("Metrics must remain stable and immediately readable");
 if (!app.includes("accessibilityLabel={item.label}")) throw new Error("Bottom tabs need accessible labels");
 if (!app.includes("filterCourses(courses, courseFilter)") || !app.includes("onFilter(chip)")) throw new Error("Course discovery must use functional category filters");
 if (!app.includes("NIZAMABAD · TELANGANA")) throw new Error("Nizamabad offline classroom card is missing");
-console.log("Learner experience checks passed: four tabs, icons, transitions, animated metrics, beginner onboarding, RRB/SSC discovery and Nizamabad classroom");
+console.log("Learner experience checks passed: five tabs, icons, transitions, animated metrics, beginner onboarding, RRB/SSC discovery and Nizamabad classroom");
 if (!app.includes("useWindowDimensions")) throw new Error("Layouts must respond to actual device viewport changes");
 if (!app.includes("layout.compactBreakpoint") || !app.includes("layout.regularBreakpoint")) throw new Error("Compact and standard phone breakpoints must use shared design tokens");
 if (!app.includes("fontScale")) throw new Error("Bottom navigation must account for accessibility font scaling");

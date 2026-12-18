@@ -4,42 +4,104 @@ tags:
 ---
 - launchApp:
     clearState: true
+- scrollUntilVisible:
+    element: "Indian phone number"
+    direction: DOWN
 - tapOn: "Indian phone number"
 - inputText: "${TEST_PHONE}"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "^Continue$"
+    direction: DOWN
 - tapOn: "^Continue$"
-- assertVisible: "SMS verification code"
+- scrollUntilVisible:
+    element: "SMS verification code"
+    direction: DOWN
 - tapOn: "SMS verification code"
 - inputText: "${TEST_OTP}"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "^Verify$"
+    direction: DOWN
 - tapOn: "^Verify$"
 - extendedWaitUntil:
-    visible: "What will you practise today?"
+    visible: "Your learning dashboard"
     timeout: 30000
-- takeScreenshot: 01-today
+- takeScreenshot: today
 - tapOn: "^Learn$"
 - assertVisible: "Choose your exam"
+- takeScreenshot: learn
+- scrollUntilVisible:
+    element: "^SSC$"
+    direction: DOWN
 - tapOn: "^SSC$"
-- assertNotVisible: "AVAILABLE NOW · OPEN PRACTICE"
-- takeScreenshot: 02-learn-ssc
+- scrollUntilVisible:
+    element: "View SSC CGL course details"
+    direction: DOWN
+- assertNotVisible: "View RRB NTPC course details"
+- scrollUntilVisible:
+    element: "^RRB$"
+    direction: UP
 - tapOn: "^RRB$"
-- takeScreenshot: 03-learn-rrb
-- tapOn: "^Practice$"
-- assertVisible: "Practice with purpose."
-- assertVisible: "SOURCE-VERIFIED CONTENT"
-- takeScreenshot: 04-practice
+- scrollUntilVisible:
+    element: "View RRB NTPC course details"
+    direction: DOWN
+- tapOn: "View RRB NTPC course details"
+- extendedWaitUntil:
+    visible: "Course overview"
+    timeout: 15000
+- takeScreenshot: course-details
+- scrollUntilVisible:
+    element: "Start verified practice →"
+    direction: DOWN
+- tapOn: "Start verified practice →"
+- assertVisible: "Practice / Quiz"
+- scrollUntilVisible:
+    element: "SOURCE-VERIFIED CONTENT"
+    direction: DOWN
+- takeScreenshot: practice
+- scrollUntilVisible:
+    element: "Answer option A:.*"
+    direction: DOWN
+- tapOn: "Answer option A:.*"
+- scrollUntilVisible:
+    element: "Submit answer"
+    direction: DOWN
+- tapOn: "Submit answer"
+- extendedWaitUntil:
+    visible: "Step-by-step explanation"
+    timeout: 30000
+- takeScreenshot: answer-result
 - tapOn: "^Progress$"
-- assertVisible: "Look how far"
-- takeScreenshot: 05-progress
+- assertVisible: "Your Progress"
+- takeScreenshot: progress
 - scrollUntilVisible:
     element: "Your revision plan"
     direction: DOWN
 - tapOn: "Your revision plan"
-- assertVisible: "CURRENT PRIORITY"
-- takeScreenshot: 06-revision
-- tapOn: "^Today$"
-- tapOn: "Open profile and settings"
-- assertVisible: "Your space."
-- assertNotVisible: "Test core service checks"
-- takeScreenshot: 07-profile
+- assertVisible: "Revision & saved practice"
+- takeScreenshot: revision
+- tapOn: "^Profile$"
+- assertVisible: "My Profile"
+- takeScreenshot: profile
+- scrollUntilVisible:
+    element: "View membership"
+    direction: DOWN
+- tapOn: "View membership"
+- assertVisible: "Upgrade to Tayar Pro"
+- takeScreenshot: pro-checkout
+- scrollUntilVisible:
+    element: "Purchases unavailable"
+    direction: DOWN
+- assertVisible: "Purchases unavailable"
+- scrollUntilVisible:
+    element: "← Back to profile"
+    direction: UP
+- tapOn: "← Back to profile"
+- scrollUntilVisible:
+    element: "Sign out securely"
+    direction: DOWN
 - tapOn: "Sign out securely"
-- assertVisible: "Continue with Google"
-- takeScreenshot: 08-signed-out
+- scrollUntilVisible:
+    element: "Continue with Google"
+    direction: DOWN

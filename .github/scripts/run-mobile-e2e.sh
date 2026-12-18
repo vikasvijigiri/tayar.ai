@@ -117,6 +117,13 @@ if [[ "$require_auth" == "true" ]]; then
     echo "Authenticated journey did not pass; raw diagnostics withheld." >&2
     exit 1
   fi
+  # Compare private, dedicated QA screenshots before the EXIT trap deletes them.
+  # Only aggregate statuses are copied into the public artifact directory.
+  build_sha="$(git rev-parse HEAD)"
+  printf 'candidate_sha=%s\nbuild_sha=%s\n' "$build_sha" "$build_sha" > "$private_dir/provenance.txt"
+  visual_flag=()
+  if [[ "${REQUIRE_FULL_VISUAL:-false}" == "true" ]]; then visual_flag+=(--require-approved); fi
+  node audits/engineering/visual-suite.mjs "$private_dir/output" "$private_dir/provenance.txt" "$private_dir/visual" "$ARTIFACT_DIR/authenticated-visual-summary.json" "${visual_flag[@]}"
   printf '{"smoke":"passed","auth_validation":"passed","authenticated_navigation":"passed"}\n' > "$ARTIFACT_DIR/coverage-status.json"
 else
   echo "Authenticated journey skipped: configure dedicated non-production Firebase and backend settings, then request authenticated acceptance." \

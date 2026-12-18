@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { requireVisualScreen } from "./visual-screens.mjs";
 
 const commitPattern = /^[0-9a-f]{40}$/;
 const reviewPattern = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/([1-9]\d*)#pullrequestreview-([1-9]\d*)$/;
@@ -20,6 +21,7 @@ export async function verifyBaselineReview(reference, {
   token = process.env.GITHUB_TOKEN,
   request = globalThis.fetch,
 } = {}) {
+  const screen = requireVisualScreen(reference.screen);
   if (!repository || !token) return { verified: false, reason: "GitHub repository and read-only token required to verify independent review" };
   const match = reviewPattern.exec(reference.approval_review_url);
   if (!match || match[1].toLowerCase() !== repository.toLowerCase()) {
@@ -50,8 +52,8 @@ export async function verifyBaselineReview(reference, {
     throw new Error("Baseline requires an approved review from a different trusted repository contributor");
   }
   const [image, metadata] = await Promise.all([
-    api(`contents/${baselineRoot}/login.png?ref=${review.commit_id}`),
-    api(`contents/${baselineRoot}/login.json?ref=${review.commit_id}`),
+    api(`contents/${baselineRoot}/${screen}.png?ref=${review.commit_id}`),
+    api(`contents/${baselineRoot}/${screen}.json?ref=${review.commit_id}`),
   ]);
   const reviewedDigest = createHash("sha256").update(decodeFile(image)).digest("hex");
   if (reviewedDigest !== reference.sha256) throw new Error("Independent review covered a different screenshot");

@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { PNG } from "pngjs";
 import { compareImages, pixelPolicy } from "./compare-images.mjs";
 import { verifyBaselineReview } from "./verify-baseline-review.mjs";
+import { requireVisualScreen } from "./visual-screens.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const profile = "android-api35-aosp-x86_64-pixel_2";
@@ -23,10 +24,10 @@ function readProvenance(filepath) {
   return { candidate_sha: candidate, build_sha: build };
 }
 
-function validatedReference(filepath, pngPath) {
+function validatedReference(filepath, pngPath, screen) {
   const ref = JSON.parse(fs.readFileSync(filepath, "utf-8"));
   if (
-    ref?.schema_version !== 1 || ref.screen !== "login" || ref.device_profile !== profile ||
+    ref?.schema_version !== 1 || ref.screen !== screen || ref.device_profile !== profile ||
     typeof ref.reference_commit !== "string" || !commitHash.test(ref.reference_commit) ||
     typeof ref.reference_run_id !== "string" || !/^[1-9]\d*$/.test(ref.reference_run_id) ||
     typeof ref.sha256 !== "string" || !sha256Hash.test(ref.sha256) ||
@@ -41,13 +42,14 @@ function validatedReference(filepath, pngPath) {
 }
 
 /** Compare the real native candidate. Never generate/refresh a baseline here. */
-export async function visualAcceptance({ candidatePath, provenancePath, baselineDir, outputDir, requireApproved = false, reviewVerifier = verifyBaselineReview }) {
-  const baseline = path.join(baselineDir, "login.png");
-  const approval = path.join(baselineDir, "login.json");
+export async function visualAcceptance({ candidatePath, provenancePath, baselineDir, outputDir, requireApproved = false, reviewVerifier = verifyBaselineReview, screen = "login" }) {
+  requireVisualScreen(screen);
+  const baseline = path.join(baselineDir, `${screen}.png`);
+  const approval = path.join(baselineDir, `${screen}.json`);
   const summaryPath = path.join(outputDir, "visual-summary.json");
   const diffPath = path.join(outputDir, "visual-diff.png");
   fs.mkdirSync(outputDir, { recursive: true });
-  let summary = { schema_version: 1, screen: "login", device_profile: profile, policy: pixelPolicy, status: "failed" };
+  let summary = { schema_version: 1, screen, device_profile: profile, policy: pixelPolicy, status: "failed" };
   try {
     fs.rmSync(diffPath, { force: true });
     Object.assign(summary, readProvenance(provenancePath));
@@ -60,7 +62,7 @@ export async function visualAcceptance({ candidatePath, provenancePath, baseline
       summary.reason = "No independently reviewed baseline has been checked in";
     } else {
       if (!hasBaseline || !hasApproval) throw new Error("Baseline image and review metadata must both be present");
-      const ref = validatedReference(approval, baseline);
+      const ref = validatedReference(approval, baseline, screen);
       Object.assign(summary, {
         baseline_sha256: ref.sha256,
         reference_commit: ref.reference_commit,

@@ -170,3 +170,27 @@ test("GitHub API checks independent approval and the exact content reviewed", as
   reviewedMetadata = { ...reviewedMetadata, content: Buffer.from(JSON.stringify({ ...reference, reference_run_id: "2" })).toString("base64") };
   await assert.rejects(verify(), /different baseline metadata/);
 });
+
+
+test("all redesigned screens use independently named baselines and reject traversal", async (t) => {
+  const f=fixture(t);
+  f.reference(0,{screen:"today"});
+  fs.renameSync(f.baselinePath,path.join(path.dirname(f.baselinePath),"today.png"));
+  fs.renameSync(f.metaPath,path.join(path.dirname(f.metaPath),"today.json"));
+  const result=await f.run({screen:"today",requireApproved:true});
+  assert.equal(result.summary.status,"passed");
+  assert.equal(result.summary.screen,"today");
+  await assert.rejects(visualAcceptance({screen:"../login"}),/Unsupported visual screen/);
+});
+
+test("multi-screen suite does not report absent screenshots as passed", async (t) => {
+  const {visualSuite}=await import("./visual-suite.mjs");
+  const f=fixture(t);
+  const input=path.join(f.outputDir,"input");
+  fs.mkdirSync(input,{recursive:true});
+  png(path.join(input,"today.png"),0);
+  const {summary,exitCode}=await visualSuite({inputDir:input,provenancePath:f.provenancePath,privateOutput:path.join(f.outputDir,"private"),baselineDir:path.dirname(f.baselinePath),requireApproved:true});
+  assert.equal(exitCode,1);
+  assert.deepEqual(summary.counts,{passed:0,pending:1,failed:8});
+  assert.equal(summary.results.find(r=>r.screen==="today").status,"pending");
+});

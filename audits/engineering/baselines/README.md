@@ -30,3 +30,7 @@ node audits/engineering/visual-acceptance.mjs qa-artifacts/native/login.png qa-a
 ```
 
 This explicit command fails closed for pending or failed acceptance. Routine candidate audits may omit `--require-approved` so screenshot collection does not require a preexisting baseline; the evidence still records `pending`, never `passed`.
+
+## All-screen acceptance
+
+The approved design mockups are the visual target; native baselines are separately reviewed, deterministic device screenshots. The authenticated screen allowlist is today, learn, course-details, practice, answer-result, progress, revision, pro-checkout, and profile. The same review metadata/digest policy applies to each named PNG/JSON pair. Dedicated QA captures stay in private runner storage and only per-screen numerical comparison/status evidence is uploaded. To require all ten screens, dispatch Mobile E2E with both require_authenticated and require_visual enabled. Missing evidence cannot be marked passed. The authenticated journey uses a real staging answer submission, never production credentials. Human visual review remains necessary before approving native baselines.
