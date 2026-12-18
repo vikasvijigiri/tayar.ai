@@ -154,3 +154,5 @@ if (!app.includes("clearLearnerState()") || !app.includes("observedUid.current !
 if (!app.includes("key={screen} style={s.contentScroll}")) throw new Error("Screen changes must reset scroll position");
 
 if (!app.includes("onboardFirebase(idToken, result.user.uid, epoch)") || !app.includes("onboardFirebase(firebaseToken, firebaseUser.user.uid, epoch)") || !app.includes("onboardFirebase(idToken, uid, epoch)")) throw new Error("Onboarding must bind the originating user and epoch");
+
+if (!root.includes("if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== uid) return { accessToken: null, permanent: false }")) throw new Error("Token refresh must reject stale account results");

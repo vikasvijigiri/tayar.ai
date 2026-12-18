@@ -356,8 +356,11 @@ function AppContent() {
   const refreshSession = useCallback(async (): Promise<{ accessToken: string | null; permanent: boolean }> => {
     if (refreshInFlight.current) return refreshInFlight.current;
     const epoch = sessionEpoch.current;
+    const uid = getFirebaseUser()?.uid;
     const pending = (async () => {
+      if (!uid) return { accessToken: null, permanent: true };
       const firebaseToken = await getFirebaseSessionToken(true).catch(() => null);
+      if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== uid) return { accessToken: null, permanent: false };
       if (firebaseToken) {
         // Keep the in-memory bearer synchronized with Firebase's rotated token;
         // otherwise every request would retry with an already-expired token.

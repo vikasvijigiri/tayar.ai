@@ -20,8 +20,9 @@ on:
       - ".github/workflows/mobile-e2e.yml"
       - ".github/scripts/run-native-audits.sh"
       - "audits/native/**"
-      - "mobile/babel.config.cjs"
-      - "mobile/babel.audit.cjs"
+      - "mobile/**"
+      - ".maestro/**"
+      - ".github/scripts/run-mobile-e2e.sh"
   workflow_dispatch:
     inputs:
       require_authenticated:
