@@ -10,7 +10,11 @@ if (( $# < 1 || $# > 2 )); then
   exit 2
 fi
 for apk in "$@"; do
-  test -f "$apk" && test -s "$apk"
+  if [[ ! -f "$apk" || ! -s "$apk" ]]; then
+    echo "Missing or empty QA APK: $apk" >&2
+    find mobile/android/app/build/outputs/apk -name "*.apk" -print 2>/dev/null || true
+    exit 1
+  fi
 done
 if (( $# == 2 )) && [[ "$1" -ef "$2" ]]; then
   echo "Application and instrumentation APKs must be distinct" >&2
@@ -45,8 +49,12 @@ else
 fi
 
 : "${ANDROID_HOME:?ANDROID_HOME is required}"
-apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-test -x "$apksigner"
+apksigner="$(find -L "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+if [[ ! -x "$apksigner" ]]; then
+  echo "No executable apksigner in Android SDK build-tools" >&2
+  exit 1
+fi
+"$apksigner" version
 tmp="$(mktemp -d)"
 cleanup() { rm -rf -- "$tmp"; unset TAYAR_QA_STORE_PASS TAYAR_QA_KEY_PASS; }
 trap cleanup EXIT
@@ -68,9 +76,9 @@ else
   keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$keystore" \
     -storepass:env TAYAR_QA_STORE_PASS -keypass:env TAYAR_QA_KEY_PASS -alias "$alias" \
     -keyalg RSA -keysize 3072 -validity 30 \
-    -dname "CN=Tayar.ai QA Candidate, OU=CI, O=Tayar.ai" >/dev/null 2>&1
+    -dname "CN=Tayar.ai QA Candidate, OU=CI, O=Tayar.ai" >/dev/null 2>&1 || { echo "Ephemeral QA key generation failed" >&2; exit 1; }
 fi
-test -s "$keystore"
+if [[ ! -s "$keystore" ]]; then echo "QA keystore missing or empty" >&2; exit 1; fi
 
 fingerprint=""
 for apk in "$@"; do
@@ -87,9 +95,21 @@ for apk in "$@"; do
     echo "QA APK signature verification failed" >&2
     exit 1
   fi
-  grep -Fq 'Verified using v1 scheme (JAR signing): false' <<<"$report"
-  grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<<"$report"
-  grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' <<<"$report"
+  if ! grep -Fq 'Verified using v1 scheme (JAR signing): false' <<<"$report"; then
+    echo "Required signature scheme check failed: Verified using v1 scheme (JAR signing): false" >&2
+    printf '%s\n' "$report" | grep '^Verified using ' || true
+    exit 1
+  fi
+  if ! grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<<"$report"; then
+    echo "Required signature scheme check failed: Verified using v2 scheme (APK Signature Scheme v2): true" >&2
+    printf '%s\n' "$report" | grep '^Verified using ' || true
+    exit 1
+  fi
+  if ! grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' <<<"$report"; then
+    echo "Required signature scheme check failed: Verified using v3 scheme (APK Signature Scheme v3): true" >&2
+    printf '%s\n' "$report" | grep '^Verified using ' || true
+    exit 1
+  fi
   if grep -Eiq 'certificate DN:.*CN=Android Debug|certificate DN:.*O=Android.*C=US' <<<"$report"; then
     echo "Debug certificate is not permitted on QA candidates" >&2
     exit 1
