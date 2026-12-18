@@ -3,7 +3,7 @@ set -Eeuo pipefail
 umask 077
 apk=scan-input/app-release.apk
 test -s "$apk"
-image=opensecurity/mobile-security-framework-mobsf:v4.7.1
+image=opensecurity/mobile-security-framework-mobsf@sha256:1b45341273da0e3e520a979903b5c75a5814d165e31e3093fe20540ae70dec96
 docker pull "$image"
 digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")"
 test -n "$digest"
@@ -47,5 +47,11 @@ print(json.dumps(summary))
 if not isinstance(report.get("high"), list):
     raise SystemExit("Missing MobSF high-risk findings field")
 if report["high"]:
+    # Only fixed section labels are safe to publish; never emit titles or descriptions.
+    allowed = {"certificate", "network", "manifest", "code", "binary", "permissions", "secrets", "trackers", "files", "firebase"}
+    sections = sorted({item.get("section") if item.get("section") in allowed else "other" for item in report["high"] if isinstance(item, dict)})
+    summary["high_risk_sections"] = sections
+    Path("qa-artifacts/mobsf-summary.json").write_text(json.dumps(summary, indent=2))
+    print(json.dumps({"high_risk_sections": sections}))
     raise SystemExit("MobSF high-risk findings require review; not release-approved")
 PY

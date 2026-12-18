@@ -188,7 +188,7 @@ jobs:
   apk-static-security:
     name: MobSF local APK static analysis
     needs: android-emulator
-    if: needs.android-emulator.result == 'success'
+    if: ${{ !cancelled() && needs.android-emulator.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
