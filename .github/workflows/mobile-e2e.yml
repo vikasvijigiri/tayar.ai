@@ -152,7 +152,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew --no-daemon --parallel --console=plain assembleRelease :app:assembleReleaseAndroidTest -PreactNativeArchitectures=x86_64
+          bash ../../audits/native/gradle-retry.sh ./gradlew --no-daemon --parallel --console=plain assembleRelease :app:assembleReleaseAndroidTest -PreactNativeArchitectures=x86_64
 
       - name: Sign QA app and instrumentation APKs with one verified QA key
         env:
