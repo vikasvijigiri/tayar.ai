@@ -9,9 +9,9 @@ import type { Course, TodayHome } from "../../domain/contracts";
 import { s } from "../../theme/appStyles";
 import { C } from "../../theme/tokens";
 
-export function TodayScreen({compactWidth,todayHome,todayLoading,todayError,hasQuestions,courses,overallAccuracy,lastFiveAccuracy,primaryLabel,onPractice,onRetry,onProgress,onRevision,onLearn,onCourse}: {
+export function TodayScreen({compactWidth,todayHome,todayLoading,todayError,hasQuestions,courses,catalogueStatus,onCatalogueRetry,overallAccuracy,lastFiveAccuracy,primaryLabel,onPractice,onRetry,onProgress,onRevision,onLearn,onCourse}: {
   compactWidth:boolean; todayHome:TodayHome|null; todayLoading:boolean; todayError:string; hasQuestions:boolean;
-  courses:Course[]; overallAccuracy:string; lastFiveAccuracy:string; primaryLabel:string;
+  courses:Course[]; catalogueStatus:"loading"|"ready"|"error"; onCatalogueRetry:()=>void; overallAccuracy:string; lastFiveAccuracy:string; primaryLabel:string;
   onPractice:()=>void; onRetry:()=>void; onProgress:()=>void; onRevision:()=>void; onLearn:()=>void; onCourse:(course:Course)=>void;
 }) {
   return (<>
@@ -37,7 +37,7 @@ export function TodayScreen({compactWidth,todayHome,todayLoading,todayError,hasQ
           <View style={s.sectionHeader}><Text style={s.section}>Your progress</Text><TouchableOpacity accessibilityRole="button" onPress={() => onProgress()} style={s.textAction}><Text style={s.seeAll}>View all ›</Text></TouchableOpacity></View>
           <View style={s.grid}><Metric label="ACCURACY" value={todayHome?.metrics.overall_accuracy_pct == null ? overallAccuracy : `${todayHome.metrics.overall_accuracy_pct}%`} color={C.teal}/><Metric label="LAST 5" value={todayHome?.metrics.last_5_accuracy_pct == null ? lastFiveAccuracy : `${todayHome.metrics.last_5_accuracy_pct}%`} color={C.blue}/><Metric label="QUESTIONS" value={todayHome ? String(todayHome.metrics.total_attempts) : "—"} color={C.amber}/></View>
           <View style={s.sectionHeader}><Text style={s.section}>Explore courses</Text><TouchableOpacity accessibilityRole="button" onPress={() => onLearn()} style={s.textAction}><Text style={s.seeAll}>See all</Text></TouchableOpacity></View>
-          <CourseDiscovery courses={courses} compact onPractice={onCourse} />
+          <CourseDiscovery courses={courses} status={catalogueStatus} onRetry={onCatalogueRetry} compact onPractice={onCourse} />
           <Text style={s.section}>Quick actions</Text>
           <View style={s.shortcutGrid}><Shortcut title="Practice" detail="Open practice workspace" onPress={onPractice}/><Shortcut title="Progress" detail="Accuracy and trends" onPress={() => onProgress()}/><Shortcut title="Revision" detail="Review weak topics" onPress={() => onRevision()}/><Shortcut title="Learn" detail="Topics and exam paths" onPress={() => onLearn()}/></View>
         </>}

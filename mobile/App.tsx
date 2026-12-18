@@ -121,6 +121,8 @@ function AppContent() {
   const [todayLoading, setTodayLoading] = useState(false);
   const [todayError, setTodayError] = useState("");
   const [courses, setCourses] = useState<Course[]>([]);
+  const [catalogueStatus, setCatalogueStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [catalogueRetry, setCatalogueRetry] = useState(0);
   const [attemptHistory, setAttemptHistory] = useState<AttemptHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(480);
@@ -193,12 +195,18 @@ function AppContent() {
   // relaunch, reconnect it to the stable learner identity before showing data.
   useEffect(() => {
     let active = true;
+    setCatalogueStatus("loading");
     apiFetch(API_BASE_URL + "/v1/courses").then(async response => {
       const data: unknown = await response.json().catch(() => null);
-      if (response.ok && isCourseCatalog(data) && active) setCourses(data.courses);
-    }).catch(() => undefined);
+      if (!active) return;
+      if (!response.ok || !isCourseCatalog(data)) throw new Error("Catalogue unavailable");
+      setCourses(data.courses);
+      setCatalogueStatus("ready");
+    }).catch(() => {
+      if (active) { setCourses([]); setCatalogueStatus("error"); }
+    });
     return () => { active = false; };
-  }, []);
+  }, [catalogueRetry]);
 
   useEffect(() => {
     let active = true;
@@ -864,8 +872,8 @@ function AppContent() {
         </View>
         <ServiceStatus status={apiStatus}/>
         
-        {screen === "Today" && <TodayScreen compactWidth={compactWidth} todayHome={todayHome} todayLoading={todayLoading} todayError={todayError} hasQuestions={questions.length>0} courses={courses} overallAccuracy={overallAccuracy} lastFiveAccuracy={lastFiveAccuracy} primaryLabel={learnerServicesEnabled && todayHome?.primary_action.session_id ? "Resume saved practice" : "Open practice"} onPractice={() => { setResumeSessionId(learnerServicesEnabled ? todayHome?.primary_action.session_id ?? null : null); setScreen("Practice"); }} onRetry={() => setTodayRetry(v => v + 1)} onProgress={() => setScreen("Progress")} onRevision={() => setScreen("Revision")} onLearn={() => setScreen("Learn")} onCourse={course => { if (course.id === "rrb_ntpc" && course.status === "published") setScreen("Practice"); else { setCourseFilter(course.id.startsWith("ssc_") ? "SSC" : "All"); setScreen("Learn"); } }} />}
-        {screen === "Learn" && <LearnScreen courses={courses} courseFilter={courseFilter} onFilter={setCourseFilter} onPractice={() => setScreen("Practice")} compactWidth={compactWidth} />}
+        {screen === "Today" && <TodayScreen compactWidth={compactWidth} todayHome={todayHome} todayLoading={todayLoading} todayError={todayError} hasQuestions={questions.length>0} courses={courses} catalogueStatus={catalogueStatus} onCatalogueRetry={()=>setCatalogueRetry(v=>v+1)} overallAccuracy={overallAccuracy} lastFiveAccuracy={lastFiveAccuracy} primaryLabel={learnerServicesEnabled && todayHome?.primary_action.session_id ? "Resume saved practice" : "Open practice"} onPractice={() => { setResumeSessionId(learnerServicesEnabled ? todayHome?.primary_action.session_id ?? null : null); setScreen("Practice"); }} onRetry={() => setTodayRetry(v => v + 1)} onProgress={() => setScreen("Progress")} onRevision={() => setScreen("Revision")} onLearn={() => setScreen("Learn")} onCourse={course => { if (course.id === "rrb_ntpc" && course.status === "published") setScreen("Practice"); else { setCourseFilter(course.id.startsWith("ssc_") ? "SSC" : "All"); setScreen("Learn"); } }} />}
+        {screen === "Learn" && <LearnScreen courses={courses} catalogueStatus={catalogueStatus} onCatalogueRetry={()=>setCatalogueRetry(v=>v+1)} courseFilter={courseFilter} onFilter={setCourseFilter} onPractice={() => setScreen("Practice")} compactWidth={compactWidth} />}
         {screen === "Practice" && <PracticeScreen savedPractice={learnerServicesEnabled ? <SavedPractice key={sessionEpoch.current} baseUrl={API_BASE_URL} fetcher={authenticatedFetch} initialSessionId={resumeSessionId} /> : null} compactWidth={compactWidth} questions={questions} questionIndex={questionIndex} questionStrategy={questionStrategy} focusTopic={focusTopic} remainingSeconds={remainingSeconds} timerLabel={timerLabel} questionLoading={questionLoading} questionError={questionError} selectedAnswer={selectedAnswer} answerLoading={answerLoading} feedback={feedback} hint={hint} hintLoading={hintLoading} pendingAnswer={answerRequestKeys.current.has(questions[questionIndex]?.id ?? "")} onRestart={startNewTest} onHint={requestHint} onSelect={setSelectedAnswer} onSubmit={submitAnswer} onNext={() => setQuestionIndex(i=>Math.min(i+1,questions.length-1))} onLoadMore={loadMoreQuestions} onProgress={() => setScreen("Progress")} onRevision={() => setScreen("Revision")} />}
         {screen === "Progress" && <ProgressScreen compactWidth={compactWidth} summary={summary} overallAccuracy={overallAccuracy} lastFiveAccuracy={lastFiveAccuracy} historyLoading={historyLoading} attemptHistory={attemptHistory} onPractice={() => setScreen("Practice")} onRevision={() => setScreen("Revision")} />}
         {screen === "Revision" && <RevisionScreen summary={summary} learnerServicesEnabled={learnerServicesEnabled} compactWidth={compactWidth} onPractice={() => setScreen("Practice")} onProgress={() => setScreen("Progress")} />}

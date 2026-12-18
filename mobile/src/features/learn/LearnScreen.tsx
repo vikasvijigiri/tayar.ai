@@ -10,8 +10,8 @@ import { CourseDiscovery } from "../../components/CourseDiscovery";
 import { VisualTile } from "../../components/PremiumVisuals";
 import { visual } from "../../theme/tokens";
 
-export function LearnScreen({courses, courseFilter, onFilter, onPractice, compactWidth}: {
-  courses: Course[]; courseFilter: string; onFilter: (value: string) => void;
+export function LearnScreen({courses, catalogueStatus, onCatalogueRetry, courseFilter, onFilter, onPractice, compactWidth}: {
+  courses: Course[]; catalogueStatus:"loading"|"ready"|"error"; onCatalogueRetry:()=>void; courseFilter: string; onFilter: (value: string) => void;
   onPractice: () => void; compactWidth: boolean;
 }) {
   const visibleCourses = filterCourses(courses, courseFilter);
@@ -25,7 +25,7 @@ export function LearnScreen({courses, courseFilter, onFilter, onPractice, compac
             <Text style={s.learnHeroBody}>That’s okay. Begin with a short diagnostic, understand your strengths, then follow a simple study routine. You do not need to plan everything yourself.</Text>
             <ActionButton label="Find my starting level  →" onPress={onPractice} variant="primary" />
           </View>
-          <CourseDiscovery courses={visibleCourses} onPractice={onPractice}/>
+          <CourseDiscovery courses={visibleCourses} status={catalogueStatus} onRetry={onCatalogueRetry} onPractice={onPractice}/>
           <Text style={s.section}>Your learning routine</Text>
           <SurfaceCard>
             {[

@@ -9,6 +9,8 @@ module.exports = {
     "src/components/ActionButton.tsx",
     "src/components/FormField.tsx",
     "src/components/PageHeader.tsx",
+    "src/components/PremiumVisuals.tsx",
+    "src/components/CourseDiscovery.tsx",
   ],
   coverageDirectory: "../audit-reports/engineering/component-coverage",
   coverageReporters: ["text", "json-summary"],
