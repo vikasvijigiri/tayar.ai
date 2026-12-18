@@ -153,4 +153,4 @@ if (!app.includes("Alert.alert(\"Start a new set?\"")) throw new Error("Restart 
 if (!app.includes("clearLearnerState()") || !app.includes("observedUid.current !== uid")) throw new Error("Provider changes must clear learner state");
 if (!app.includes("key={screen} style={s.contentScroll}")) throw new Error("Screen changes must reset scroll position");
 
-assert(app.includes("onboardFirebase(idToken, result.user.uid, epoch)"), "OTP onboarding must bind the originating user and epoch");
+if (!app.includes("onboardFirebase(idToken, result.user.uid, epoch)") || !app.includes("onboardFirebase(firebaseToken, firebaseUser.user.uid, epoch)") || !app.includes("onboardFirebase(idToken, uid, epoch)")) throw new Error("Onboarding must bind the originating user and epoch");
