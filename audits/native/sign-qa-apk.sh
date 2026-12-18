@@ -122,12 +122,12 @@ for apk in "$@"; do
   fi
   # SDK releases can label a single signer without a numeric index.
   extract_fingerprints() {
-    sed -nE 's/^[[:space:]]*Signer( #[0-9]+)? certificate SHA-256 digest:[[:space:]]*([[:xdigit:]]{64})[[:space:]]*$/\2/p'
+    python3 -c 'import re,sys; data=sys.stdin.read(); pattern=r"(?im)^\s*Signer(?:\s*#\d+)?\s+certificate\s+SHA[- ]?256(?:\s+(?:digest|fingerprint))?\s*:\s*([0-9a-f:]{64,95})\s*$"; print("\n".join(x.replace(":", "").lower() for x in re.findall(pattern,data)),end="")'
   }
   mapfile -t certs < <(extract_fingerprints <<<"$report")
   if (( ${#certs[@]} != 1 )) || [[ ! "${certs[0]}" =~ ^[a-fA-F0-9]{64}$ ]]; then
     echo "Expected exactly one valid SHA-256 QA signer fingerprint" >&2
-    printf '%s\n' "$report" | sed -nE 's/^([^:]*SHA-256[^:]*):.*/\1: [redacted]/p' >&2
+    printf '%s\n' "$report" | python3 -c 'import sys,re; print("\n".join(re.sub(r"(?i)[0-9a-f:]{16,}","[redacted]",line.split(":",1)[0]) for line in sys.stdin if "certificate" in line.lower() or "signer" in line.lower()))' >&2
     exit 1
   fi
   current="${certs[0],,}"
