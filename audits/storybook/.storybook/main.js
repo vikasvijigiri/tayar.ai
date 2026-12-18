@@ -6,6 +6,9 @@ const packageRoot = (name) => path.dirname(require.resolve(name + "/package.json
 
 export default {
   framework: { name: "@storybook/react-vite", options: {} },
+  // RN Flow syntax is not supported by react-docgen’s imported-value parser.
+  // Keep rendering the actual components; declare story args explicitly.
+  typescript: { reactDocgen: false },
   stories: ["../../../mobile/audit-stories/*.stories.jsx"],
   async viteFinal(config) {
     config.resolve = {

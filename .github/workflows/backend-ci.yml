@@ -57,7 +57,7 @@ jobs:
           cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: ruff check app tests scripts/staging_load_test.py
-      - run: PYTHONPATH=. pytest tests/test_firestore_backend.py -q
+      - run: PYTHONPATH=. pytest tests -q
       - name: Run bounded local API concurrency smoke test
         env:
           LOAD_WORKERS: "20"
