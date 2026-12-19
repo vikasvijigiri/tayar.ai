@@ -617,3 +617,74 @@ def test_billing_journal_rejects_locked_accounts_and_invalid_receipts(db):
     with pytest.raises(ValueError):
         exercise(revoke_recorded_receipt(db, fingerprint="bad"))
     assert not db.collection("billing_receipts").document(receipt.token_fingerprint).get().exists
+
+
+@pytest.mark.skipif(not os.getenv("FIRESTORE_EMULATOR_HOST"), reason="Firestore loopback emulator not running")
+def test_real_billing_receipt_ownership_and_terminal_revocation_races():
+    """Real transaction contention, not a mocked Firestore transaction retry."""
+    # Never permit cloud access or a production service identity in this test.
+    assert os.environ.get("FIRESTORE_EMULATOR_HOST") == "127.0.0.1:8080"
+    assert os.environ.get("FIREBASE_AUTH_EMULATOR_HOST") == "127.0.0.1:9099"
+    assert os.environ.get("FIREBASE_PROJECT_ID") == "demo-tayar-auth"
+    assert not os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON")
+    assert not os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+    run_id = uuid4().hex
+    app = firebase_admin.initialize_app(EmulatorCredentials(), {"projectId": "demo-tayar-auth"}, name=run_id)
+    db = firestore.client(app=app)
+    owners = (f"billing-a-{run_id}", f"billing-b-{run_id}")
+    now = datetime.now(timezone.utc)
+    receipt = VerifiedSubscription("pro.monthly", now + timedelta(days=30), False, run_id * 2)
+    receipt_ref = db.collection("billing_receipts").document(receipt.token_fingerprint)
+
+    async def compete_for_receipt():
+        return await asyncio.gather(*(
+            record_verified_receipt(db, uid=owner, receipt=receipt, observed_at=now)
+            for owner in owners
+        ), return_exceptions=True)
+
+    async def race_revocation(owner):
+        return await asyncio.gather(
+            record_verified_receipt(db, uid=owner, receipt=replace(receipt, acknowledged=True),
+                                    observed_at=now + timedelta(seconds=1)),
+            revoke_recorded_receipt(db, fingerprint=receipt.token_fingerprint),
+            return_exceptions=True,
+        )
+
+    try:
+        for owner in owners:
+            seed_user(db, owner)
+        outcomes = exercise(compete_for_receipt())
+        assert sum(result == {"status": "recorded"} for result in outcomes) == 1, outcomes
+        assert sum(isinstance(result, ReceiptConflict) for result in outcomes) == 1, outcomes
+        winner = owners[outcomes.index({"status": "recorded"})]
+        loser = next(owner for owner in owners if owner != winner)
+        stored = receipt_ref.get().to_dict()
+        assert stored["owner"] == winner
+        assert set(stored) == {"owner", "product_id", "expires_at", "acknowledged", "observed_at", "revoked"}
+        with pytest.raises(ReceiptConflict):
+            exercise(record_verified_receipt(db, uid=loser, receipt=receipt,
+                                             observed_at=now + timedelta(seconds=1)))
+
+        updated, revoked = exercise(race_revocation(winner))
+        assert revoked is True
+        assert updated == {"status": "recorded"} or isinstance(updated, ReceiptConflict), updated
+        terminal = receipt_ref.get().to_dict()
+        assert terminal["owner"] == winner and terminal["revoked"] is True
+        assert isinstance(terminal["revoked_at"], datetime)
+        with pytest.raises(ReceiptConflict):
+            exercise(record_verified_receipt(db, uid=winner, receipt=replace(receipt, acknowledged=True),
+                                             observed_at=now + timedelta(seconds=2)))
+        assert receipt_ref.get().to_dict() == terminal
+        assert exercise(revoke_recorded_receipt(db, fingerprint=receipt.token_fingerprint))
+        assert receipt_ref.get().to_dict() == terminal
+        # The receipt journal still must not grant an entitlement or modify a user.
+        for owner in owners:
+            assert db.collection("users").document(owner).get().to_dict() == {
+                "provider": "firebase", "access_state": "active", "access_version": 0,
+            }
+    finally:
+        receipt_ref.delete()
+        for owner in owners:
+            db.collection("users").document(owner).delete()
+        db.close()
+        firebase_admin.delete_app(app)
