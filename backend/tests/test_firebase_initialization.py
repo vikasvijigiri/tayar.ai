@@ -10,6 +10,7 @@ def isolated_app_cache(monkeypatch):
     clear_cache()
     monkeypatch.setenv("FIREBASE_PROJECT_ID", "test-project")
     monkeypatch.delenv("FIREBASE_SERVICE_ACCOUNT_JSON", raising=False)
+    monkeypatch.delenv("APP_ENVIRONMENT", raising=False)
     try:
         yield
     finally:
@@ -81,3 +82,50 @@ def test_non_dictionary_verified_claims_rejected(monkeypatch):
     monkeypatch.setattr(firebase_auth.auth, "verify_id_token", lambda *a, **kw: [])
     with pytest.raises(firebase_auth.FirebaseTokenError):
         firebase_auth.verify_firebase_id_token("test-token")
+
+
+@pytest.fixture
+def isolated_staging(monkeypatch):
+    monkeypatch.setenv("APP_ENVIRONMENT", "staging")
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "test-project")
+    monkeypatch.setenv("FIREBASE_STAGING_PROJECT_ID", "test-project")
+    monkeypatch.setenv("FIREBASE_PRODUCTION_PROJECT_ID", "prod-project")
+    monkeypatch.setenv("FIREBASE_SERVICE_ACCOUNT_JSON", '{"type":"service_account","project_id":"test-project"}')
+    for key in ("FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST", "GOOGLE_APPLICATION_CREDENTIALS"):
+        monkeypatch.delenv(key, raising=False)
+
+
+@pytest.mark.parametrize("key,value", [
+    ("FIREBASE_PROJECT_ID", "prod-project"),
+    ("FIREBASE_STAGING_PROJECT_ID", "prod-project"),
+    ("FIREBASE_PRODUCTION_PROJECT_ID", "test-project"),
+    ("FIREBASE_PRODUCTION_PROJECT_ID", ""),
+    ("FIREBASE_SERVICE_ACCOUNT_JSON", '{"project_id":"prod-project","type":"service_account"}'),
+    ("FIREBASE_SERVICE_ACCOUNT_JSON", "{}"),
+    ("FIREBASE_SERVICE_ACCOUNT_JSON", "invalid json"),
+    ("FIREBASE_SERVICE_ACCOUNT_JSON", ""),
+    ("FIRESTORE_EMULATOR_HOST", "localhost:8080"),
+    ("FIREBASE_AUTH_EMULATOR_HOST", "localhost:9099"),
+    ("GOOGLE_APPLICATION_CREDENTIALS", "/tmp/other-account.json"),
+])
+def test_staging_rejects_bad_isolation_before_sdk_access(monkeypatch, isolated_staging, key, value):
+    monkeypatch.setenv(key, value)
+    monkeypatch.setattr(firebase_auth.firebase_admin, "get_app", lambda: pytest.fail("Unsafe SDK access"))
+    with pytest.raises(firebase_auth.FirebaseAuthConfigurationError):
+        firebase_auth.get_firebase_app()
+
+
+def test_staging_refuses_existing_app_for_different_project(monkeypatch, isolated_staging):
+    class WrongApp:
+        project_id = "prod-project"
+    monkeypatch.setattr(firebase_auth.firebase_admin, "get_app", lambda: WrongApp())
+    with pytest.raises(firebase_auth.FirebaseAuthConfigurationError, match="Existing Firebase application"):
+        firebase_auth.get_firebase_app()
+
+
+def test_staging_reuses_project_matched_app(monkeypatch, isolated_staging):
+    class QaApp:
+        project_id = "test-project"
+    app = QaApp()
+    monkeypatch.setattr(firebase_auth.firebase_admin, "get_app", lambda: app)
+    assert firebase_auth.get_firebase_app() is app

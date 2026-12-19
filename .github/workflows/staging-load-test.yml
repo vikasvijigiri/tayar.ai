@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   staging-load:
-    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'I_CONFIRM_STAGING_ONLY'
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/qa/staging-candidate') && inputs.confirmation == 'I_CONFIRM_STAGING_ONLY'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -38,6 +38,8 @@ jobs:
         working-directory: backend
         env:
           STAGING_API_BASE_URL: ${{ secrets.STAGING_API_BASE_URL }}
+          QA_APPROVED_API_BASE_URL: ${{ vars.QA_API_BASE_URL }}
+          STAGING_EXPECTED_SHA: ${{ github.sha }}
           LOAD_PROFILE: ${{ inputs.profile }}
           STAGING_LOAD_P95_LIMIT_MS: "2000"
           STAGING_LOAD_MAX_ERROR_RATE: "0.01"

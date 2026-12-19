@@ -23,16 +23,38 @@ class FirebaseTokenError(ValueError):
     """A Firebase ID token is invalid, expired, revoked, or disabled."""
 
 
+def validate_staging_credentials(project_id: str) -> None:
+    """Fail closed before any staging SDK initialization or Firestore access."""
+    if os.getenv("APP_ENVIRONMENT") != "staging":
+        return
+    expected = os.getenv("FIREBASE_STAGING_PROJECT_ID", "").strip()
+    production = os.getenv("FIREBASE_PRODUCTION_PROJECT_ID", "").strip()
+    if not expected or not production or project_id != expected or expected == production:
+        raise FirebaseAuthConfigurationError("Staging requires a distinct, explicitly approved Firebase project.")
+    if any(os.getenv(key) for key in ("FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST", "GOOGLE_APPLICATION_CREDENTIALS")):
+        raise FirebaseAuthConfigurationError("Cloud staging forbids emulator and alternate credential configuration.")
+    try:
+        info = json.loads(os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON", ""))
+    except (ValueError, TypeError):
+        raise FirebaseAuthConfigurationError("Staging requires explicit QA service account credentials.") from None
+    if not isinstance(info, dict) or info.get("project_id") != expected or info.get("type") != "service_account":
+        raise FirebaseAuthConfigurationError("Staging service account must belong to the approved QA project.")
+
+
 @lru_cache(maxsize=1)
 def get_firebase_app():
     """Create one Admin SDK app per API process; credentials never come from clients."""
     project_id = os.getenv("FIREBASE_PROJECT_ID", "").strip()
     if not project_id:
         raise FirebaseAuthConfigurationError("FIREBASE_PROJECT_ID is not configured.")
+    validate_staging_credentials(project_id)
 
     try:
         try:
-            return firebase_admin.get_app()
+            app = firebase_admin.get_app()
+            if os.getenv("APP_ENVIRONMENT") == "staging" and app.project_id != project_id:
+                raise FirebaseAuthConfigurationError("Existing Firebase application does not match the QA project.")
+            return app
         except ValueError:
             service_account_json = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
             credential = None
