@@ -1,0 +1,5 @@
+# Partial framework triage
+
+Previous candidate 753861d: dependency-cruiser 32 modules/107 dependencies, zero violations; Allure generated; OPA tests passed; Scorecard ran against default branch 9b322b1, score 3.2/10 (18 known vulnerabilities reported, branch protection 4/10, code review 0/10, dangerous workflows 0/10, pinning 2/10). These are not candidate-specific security certifications. Reconcile vulnerabilities with Trivy inventory and dependency reports before release.
+
+Bandit B105 flagged an empty optional token sentinel; annotate only this specific false positive. ZAP: keep no-store on private responses intentionally; add CORP header and test. Verify whether warning disappears. Pixelmatch: positive and negative synthetic tests do not substitute for approved native screenshots. Monitoring CI actually boots Prometheus and Grafana; production uptime, scrape success and alert delivery remain separate. Full pytest failures remain visible; add current Firebase contracts rather than dropping historical tests. OPA requires exact candidate SHA and all gates but is not yet wired into promotion. Do not assign repository license without owner approval.

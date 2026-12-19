@@ -6,6 +6,7 @@ must use endpoint-specific idempotency/fallback semantics instead of blind repla
 from __future__ import annotations
 
 import asyncio
+import math
 import random
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -35,7 +36,8 @@ def _retry_after_seconds(value: str | None) -> float | None:
     if not value:
         return None
     try:
-        return max(0.0, float(value))
+        seconds = float(value)
+        return max(0.0, seconds) if math.isfinite(seconds) else None
     except (TypeError, ValueError):
         try:
             parsed = parsedate_to_datetime(value)
@@ -66,7 +68,10 @@ async def safe_get(
     """
     if max_attempts < 1 or max_attempts > 3:
         raise ValueError("max_attempts must be between 1 and 3")
-    if base_delay_seconds < 0 or max_delay_seconds < 0 or max_elapsed_seconds <= 0:
+    if (
+        not all(math.isfinite(v) for v in (base_delay_seconds, max_delay_seconds, max_elapsed_seconds))
+        or base_delay_seconds < 0 or max_delay_seconds < 0 or max_elapsed_seconds <= 0
+    ):
         raise ValueError("retry delays must be non-negative and max_elapsed_seconds must be positive")
 
     loop = asyncio.get_running_loop()

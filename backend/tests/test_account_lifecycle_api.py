@@ -1,11 +1,9 @@
 import time
-from contextlib import asynccontextmanager
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import firebase_auth, main
+from app import firebase_auth, firestore_backend, main
 from app.account_lifecycle import recent_authentication
 
 USER = "11111111-1111-4111-8111-111111111111"
@@ -36,24 +34,15 @@ def test_deletion_request_contract(monkeypatch, case, status):
             raise firebase_auth.FirebaseTokenError("private")
         return {"uid":"verified","auth_time":int(time.time())-(301 if case=="stale" else 0)}
     monkeypatch.setattr(firebase_auth,"verify_firebase_id_token",verify)
-    def handler(request):
-        import json
-        calls.append(request.url.path)
-        if request.url.path == "/rest/v1/user_identities":
-            assert request.url.params["provider_subject"] == "eq.verified"
-            return httpx.Response(200,json=[{"app_user_id":USER}])
-        assert request.url.path == "/rest/v1/rpc/request_account_deletion"
-        assert json.loads(request.content)=={"p_user":USER,"p_request":REQ}
-        if case=="conflict":
-            return httpx.Response(409,json={"code":"23505","message":"private"})
-        if case=="outage":
-            return httpx.Response(500,json={"message":"private"})
-        return httpx.Response(200,json={"request_id":REQ,"status":"complete" if case=="bad_receipt" else "pending"})
-    @asynccontextmanager
-    async def pool(timeout):
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            yield client
-    monkeypatch.setattr(main,"pooled_http_client",pool)
+    async def create(*, user_id, request_id, action):
+        calls.append(action)
+        assert (user_id, request_id, action) == ("verified", REQ, "deletion")
+        if case == "conflict":
+            raise ValueError("private")
+        if case == "outage":
+            raise RuntimeError("private")
+        return {"request_id": REQ, "status": "complete" if case == "bad_receipt" else "pending"}
+    monkeypatch.setattr(firestore_backend, "create_lifecycle_request", create)
     headers={"Idempotency-Key":REQ}
     if case!="missing":
         headers["Authorization"]="Bearer verified-token"
@@ -90,24 +79,15 @@ def test_recovery_request_contract(monkeypatch, case, status):
             raise firebase_auth.FirebaseTokenError("private")
         return {"uid":"verified","auth_time":int(time.time())-(301 if case=="stale" else 0)}
     monkeypatch.setattr(firebase_auth,"verify_firebase_id_token",verify)
-    def handler(request):
-        import json
-        calls.append(request.url.path)
-        if request.url.path == "/rest/v1/user_identities":
-            assert request.url.params["provider_subject"] == "eq.verified"
-            return httpx.Response(200,json=[{"app_user_id":USER}])
-        assert request.url.path == "/rest/v1/rpc/request_account_recovery"
-        assert json.loads(request.content)=={"p_user":USER,"p_request":REQ}
-        if case=="conflict":
-            return httpx.Response(409,json={"code":"23505","message":"private"})
-        if case=="outage":
-            return httpx.Response(500,json={"message":"private"})
-        return httpx.Response(200,json={"request_id":REQ,"status":"complete" if case=="bad_receipt" else "review"})
-    @asynccontextmanager
-    async def pool(timeout):
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            yield client
-    monkeypatch.setattr(main,"pooled_http_client",pool)
+    async def create(*, user_id, request_id, action):
+        calls.append(action)
+        assert (user_id, request_id, action) == ("verified", REQ, "recovery")
+        if case == "conflict":
+            raise ValueError("private")
+        if case == "outage":
+            raise RuntimeError("private")
+        return {"request_id": REQ, "status": "complete" if case == "bad_receipt" else "review"}
+    monkeypatch.setattr(firestore_backend, "create_lifecycle_request", create)
     headers={"Idempotency-Key":REQ}
     if case!="missing":
         headers["Authorization"]="Bearer verified-token"

@@ -10,7 +10,6 @@ from hashlib import sha256
 from time import monotonic, perf_counter
 from typing import Literal
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Query, Request
@@ -23,6 +22,7 @@ from starlette.routing import Match
 from app.account_lifecycle import router as account_lifecycle_router
 from app.ai_cache import validate_generated_result
 from app.circuit_breaker import CircuitBreaker
+from app.daily_learning import daily_learning_goal, daily_revision
 from app.firestore_backend import (
     count_published_questions,
     get_published_questions,
@@ -35,7 +35,14 @@ from app.firestore_backend import (
 )
 from app.identity import resolve_app_user_id
 from app.learner import router as learner_router
+from app.learning_analytics import choose_question_strategy, summarize_attempt_rows
 from app.resilience import safe_get
+from app.upstream_contracts import (
+    _upstream_list,
+    _validate_attempt_rows,
+    _validate_public_questions,
+)
+from app.upstream_contracts import _upstream_object as _upstream_object
 
 
 @asynccontextmanager
@@ -340,6 +347,7 @@ async def observe_requests(request: Request, call_next):
     else:
         # Never let shared caches retain health, metrics or other non-public API responses.
         response.headers["Cache-Control"] = "no-store"
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("X-Frame-Options", "DENY")
@@ -366,84 +374,6 @@ class AttemptIn(BaseModel):
 class HintIn(BaseModel):
     question_id: UUID
     hint_level: Literal["nudge", "method", "steps"] = "nudge"
-
-
-def _upstream_object(response, detail: str) -> dict:
-    try:
-        payload = response.json()
-    except (ValueError, json.JSONDecodeError) as exc:
-        raise HTTPException(status_code=502, detail=detail) from exc
-    if not isinstance(payload, dict):
-        raise HTTPException(status_code=502, detail=detail)
-    return payload
-
-
-def _upstream_list(response, detail: str) -> list[dict]:
-    try:
-        payload = response.json()
-    except (ValueError, json.JSONDecodeError) as exc:
-        raise HTTPException(status_code=502, detail=detail) from exc
-    if not isinstance(payload, list) or any(not isinstance(item, dict) for item in payload):
-        raise HTTPException(status_code=502, detail=detail)
-    return payload
-
-
-def _validate_public_questions(rows: list[dict], exam_id: str) -> None:
-    """Fail closed if the database returns HTTP 200 with malformed published questions."""
-    seen_ids: set[str] = set()
-    for row in rows:
-        question_id = row.get("id")
-        if not isinstance(question_id, str) or not question_id.strip():
-            raise HTTPException(status_code=502, detail="Question database returned a question without an ID.")
-        if question_id in seen_ids:
-            raise HTTPException(status_code=502, detail="Question database returned duplicate question IDs.")
-        seen_ids.add(question_id)
-        if row.get("exam_id") != exam_id:
-            raise HTTPException(status_code=502, detail="Question database returned a question for the wrong exam.")
-        if not isinstance(row.get("question_text"), str) or not row["question_text"].strip():
-            raise HTTPException(status_code=502, detail="Question database returned empty question wording.")
-        options = row.get("options")
-        if (
-            not isinstance(options, list)
-            or len(options) != 4
-            or any(not isinstance(option, str) or not option.strip() for option in options)
-        ):
-            raise HTTPException(status_code=502, detail="Question database returned invalid multiple-choice options.")
-        if not isinstance(row.get("source_document"), str) or not row["source_document"].strip():
-            raise HTTPException(status_code=502, detail="Question database returned missing source attribution.")
-        if not isinstance(row.get("source_page"), (str, int)) or not str(row["source_page"]).strip():
-            raise HTTPException(status_code=502, detail="Question database returned missing source-page attribution.")
-
-
-def _validate_attempt_rows(rows: list[dict], require_history_details: bool = False) -> None:
-    """Validate database attempt rows before analytics/history code can misreport or crash."""
-    for row in rows:
-        if not isinstance(row.get("question_id"), str) or not row["question_id"].strip():
-            raise HTTPException(status_code=502, detail="Attempt database returned an attempt without a question ID.")
-        if type(row.get("is_correct")) is not bool:
-            raise HTTPException(status_code=502, detail="Attempt database returned an invalid correctness value.")
-        elapsed = row.get("elapsed_ms")
-        if type(elapsed) is not int or elapsed < 0:
-            raise HTTPException(status_code=502, detail="Attempt database returned an invalid elapsed time.")
-        question = row.get("questions")
-        if question is not None and not isinstance(question, dict):
-            raise HTTPException(status_code=502, detail="Attempt database returned invalid question metadata.")
-        if require_history_details:
-            if row.get("answer_given") not in {"A", "B", "C", "D"}:
-                raise HTTPException(status_code=502, detail="Attempt history returned an invalid submitted answer.")
-            if not isinstance(row.get("created_at"), str) or not row["created_at"].strip():
-                raise HTTPException(status_code=502, detail="Attempt history returned an invalid timestamp.")
-            if not isinstance(question, dict):
-                raise HTTPException(status_code=502, detail="Attempt history is missing question metadata.")
-            if not isinstance(question.get("question_text"), str) or not question["question_text"].strip():
-                raise HTTPException(status_code=502, detail="Attempt history returned empty question wording.")
-            if not isinstance(question.get("source_document"), str) or not question["source_document"].strip():
-                raise HTTPException(status_code=502, detail="Attempt history is missing source attribution.")
-            if not isinstance(question.get("source_page"), (str, int)) or not str(question["source_page"]).strip():
-                raise HTTPException(status_code=502, detail="Attempt history is missing source-page attribution.")
-            topic = question.get("topics")
-            if topic is not None and not isinstance(topic, dict):
-                raise HTTPException(status_code=502, detail="Attempt history returned invalid topic metadata.")
 
 
 @app.get("/", include_in_schema=False)
@@ -494,6 +424,8 @@ async def readiness():
                 status_code=503,
                 detail={"status": "not_ready", "dependencies": {"firestore": "unavailable"}},
             ) from exc
+        if not isinstance(questions, list) or any(not isinstance(q, dict) or q.get("exam_id") != "rrb_ntpc" or not q.get("id") for q in questions):
+            raise HTTPException(503, detail={"status": "not_ready", "dependencies": {"question_bank": "invalid_response"}})
         if not questions:
             raise HTTPException(
                 status_code=503,
@@ -633,7 +565,9 @@ async def onboard_firebase_account(request: Request):
             raise HTTPException(403, "Account access restricted.") from exc
         except Exception as exc:
             raise HTTPException(503, "Authentication service is temporarily unavailable.") from exc
-        return JSONResponse({"learner_id": str(learner["id"])}, headers={"Cache-Control": "no-store"})
+        if not isinstance(learner, dict) or learner.get("id") != claims["uid"]:
+            raise HTTPException(502, "Firebase learner identity is invalid.")
+        return JSONResponse({"learner_id": claims["uid"]}, headers={"Cache-Control": "no-store"})
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     if not base_url or not service_key:
@@ -812,8 +746,13 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
         user_id = await resolve_app_user_id(None, token, "", "", "")
         attempts = await list_attempts(user_id=user_id, limit=200)
         rows: list[dict] = []
+        unique_ids = list(dict.fromkeys(str(attempt.get("question_id")) for attempt in attempts))
+        questions_by_id = {}
+        for offset in range(0, len(unique_ids), 10):
+            batch = unique_ids[offset:offset + 10]
+            questions_by_id.update(zip(batch, await asyncio.gather(*(get_question(qid) for qid in batch)), strict=True))
         for attempt in attempts:
-            question = await get_question(str(attempt.get("question_id")))
+            question = questions_by_id.get(str(attempt.get("question_id")))
             if not question or question.get("exam_id") != exam_id:
                 continue
             rows.append({
@@ -825,23 +764,23 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
             })
         summary = summarize_attempt_rows(rows)
         question_count = await count_published_questions(exam_id=exam_id)
+        active_session = None
+        if os.getenv("LEARNER_SERVICES_ENABLED", "false").lower() == "true":
+            from app.firestore_backend import list_practice_sessions
+
+            sessions = await list_practice_sessions(user_id=user_id, limit=20)
+            current = datetime.now(timezone.utc)
+            active_session = next((session for session in sessions if session.get("exam_id") == exam_id
+                                   and not session.get("completed_at") and isinstance(session.get("expires_at"), datetime)
+                                   and session["expires_at"].tzinfo is not None and session["expires_at"] > current), None)
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Today service is temporarily unavailable.") from exc
 
     now = datetime.now(timezone.utc)
-    learner_today = now.astimezone(ZoneInfo("Asia/Kolkata")).date()
-    today_count = 0
-    for attempt in rows:
-        created_at = attempt.get("created_at")
-        if isinstance(created_at, datetime):
-            timestamp = created_at if created_at.tzinfo else created_at.replace(tzinfo=timezone.utc)
-            if timestamp.astimezone(ZoneInfo("Asia/Kolkata")).date() == learner_today:
-                today_count += 1
-
-    target_questions = 10
-    completed_questions = min(today_count, target_questions)
+    goal = daily_learning_goal(rows, now)
+    revision = daily_revision(rows, now, os.getenv("LEARNER_SERVICES_ENABLED", "false").lower() == "true")
     weakest = summary.get("weakest_topic")
     recommendation = {
         "type": "weak_topic" if weakest else "baseline",
@@ -853,21 +792,15 @@ async def today_home(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb_ntpc"
     return {
         "schema_version": "today.v1",
         "exam": {"id": exam_id, "name": "RRB NTPC"},
-        "goal": {
-            "target_questions": target_questions,
-            "completed_questions": completed_questions,
-            "progress_pct": round(completed_questions * 100 / target_questions),
-            "streak_days": 0,
-            "timezone": "Asia/Kolkata",
-        },
+        "goal": goal,
         "primary_action": {
-            "type": "continue_practice" if today_count else "start_practice",
-            "label": "Continue practice" if today_count else "Start 10 questions",
-            "reason": "Complete today’s 10-question set",
-            "session_id": None,
+            "type": "continue_practice" if active_session else "start_practice",
+            "label": "Resume saved practice" if active_session else "Open practice",
+            "reason": "Continue your active saved session" if active_session else "Work toward today’s practice goal",
+            "session_id": active_session["id"] if active_session else None,
         },
         "recommendation": recommendation,
-        "revision": {"due_count": 0, "oldest_due_at": None, "available": False},
+        "revision": revision,
         "metrics": {
             "overall_accuracy_pct": summary.get("overall_accuracy_pct"),
             "last_5_accuracy_pct": summary.get("last_5_accuracy_pct"),
@@ -1017,6 +950,8 @@ async def get_hint(payload: HintIn, request: Request):
         raise HTTPException(status_code=503, detail="Verified solution service is temporarily unreachable.")
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Verified solution service returned an invalid response.") from exc
+    except Exception as exc:
+        raise HTTPException(503, "Verified solution service is temporarily unavailable.") from exc
 
     cache_key = _build_hint_cache_key(str(payload.question_id), payload.hint_level, steps, topic)
     # Reserve the lock before awaiting it so queued waiters cannot lose their lock.
@@ -1155,14 +1090,6 @@ class QuestionAnswerIn(BaseModel):
     confidence: int | None = Field(default=None, ge=1, le=5)
 
 
-def choose_question_strategy(weakest_topic: dict | None, topic_question_count: int, limit: int) -> tuple[str, str]:
-    if not weakest_topic:
-        return "baseline", "baseline_not_established"
-    if topic_question_count >= limit:
-        return "weak_topic_focus", "sufficient_verified_topic_coverage"
-    return "mixed_baseline", "insufficient_verified_questions_for_full_set"
-
-
 @app.get("/v1/questions")
 async def list_verified_questions(
     request: Request,
@@ -1172,6 +1099,13 @@ async def list_verified_questions(
 ):
     """Return only active, source-verified questions and optionally focus on a weak topic."""
     if firestore_enabled():
+        authorization = request.headers.get("authorization", "").strip()
+        user_id = None
+        if authorization:
+            scheme, _, supplied = authorization.partition(" ")
+            if scheme.lower() != "bearer" or not supplied.strip():
+                raise HTTPException(401, "A valid Bearer access token is required.")
+            user_id = await resolve_app_user_id(None, supplied.strip(), "", "", "")
         try:
             questions = await get_published_questions(exam_id=exam_id, limit=limit, offset=offset)
         except ValueError as exc:
@@ -1184,10 +1118,39 @@ async def list_verified_questions(
             total_count = await count_published_questions(exam_id=exam_id)
         except Exception as exc:
             raise HTTPException(503, "Question database is temporarily unavailable.") from exc
+        if type(total_count) is not int or total_count < 0:
+            raise HTTPException(502, "Question database returned invalid count metadata.")
+        if not isinstance(questions, list) or any(not isinstance(q, dict) for q in questions):
+            raise HTTPException(502, "Question database returned invalid records.")
+        _validate_public_questions(questions, exam_id)
+        strategy, reason, focus_topic = "baseline", "baseline_not_established", None
+        if user_id is not None:
+            try:
+                attempts = await list_attempts(user_id=user_id, limit=200)
+                _validate_attempt_rows(attempts)
+                history = []
+                for qid in dict.fromkeys(row["question_id"] for row in attempts):
+                    item = await get_question(qid)
+                    if item and item.get("exam_id") == exam_id:
+                        history.extend({**row, "questions": {"topic_id": item.get("topic_id"),
+                            "topics": {"name": item.get("topic_name"), "slug": item.get("topic_id")}}}
+                            for row in attempts if row["question_id"] == qid)
+                focus_topic = summarize_attempt_rows(history).get("weakest_topic")
+                if focus_topic:
+                    focused_count = await count_published_questions(exam_id=exam_id, topic_id=focus_topic["slug"])
+                    strategy, reason = choose_question_strategy(focus_topic, focused_count, limit + offset)
+                    if strategy == "weak_topic_focus":
+                        questions = await get_published_questions(exam_id=exam_id, limit=limit, offset=offset, topic_id=focus_topic["slug"])
+                        _validate_public_questions(questions, exam_id)
+                        total_count = focused_count
+            except HTTPException:
+                raise
+            except Exception as exc:
+                raise HTTPException(503, "Adaptive question service is temporarily unavailable.") from exc
         return {"exam_id": exam_id, "questions": [{k: q[k] for k in public_fields if k in q} for q in questions],
                 "limit": limit, "offset": offset, "total_count": total_count,
-                "strategy": "baseline", "strategy_reason": "firestore_migration",
-                "focus_topic": None}
+                "strategy": strategy, "strategy_reason": reason,
+                "focus_topic": focus_topic}
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
     service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -1195,7 +1158,7 @@ async def list_verified_questions(
         raise HTTPException(status_code=503, detail="Verified question service is not configured.")
 
     authorization = request.headers.get("authorization", "").strip()
-    token = ""
+    token = ""  # nosec B105 - empty optional authorization sentinel, not a credential
     if authorization:
         scheme, _, supplied_token = authorization.partition(" ")
         if scheme.lower() != "bearer" or not supplied_token.strip():
@@ -1377,10 +1340,12 @@ async def answer_verified_question(
                     "source_page": str(question.get("source_page"))}
         except HTTPException:
             raise
+        except PermissionError as exc:
+            raise HTTPException(403, "Account access restricted.") from exc
         except ValueError as exc:
-            raise HTTPException(409, str(exc)) from exc
+            raise HTTPException(409, "Idempotency-Key was already used for a different answer.") from exc
         except Exception as exc:
-            raise HTTPException(503, "Question or attempt service is temporarily unavailable.") from exc
+            raise HTTPException(503, "Attempt save could not be confirmed; retry safely.") from exc
 
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     anon_key = os.getenv("SUPABASE_ANON_KEY", "")
@@ -1538,58 +1503,6 @@ async def answer_verified_question(
     }
 
 
-def summarize_attempt_rows(rows: list[dict]) -> dict:
-    total = len(rows)
-    correct = sum(1 for row in rows if row.get("is_correct") is True)
-    last_five = rows[:5]
-    last_five_correct = sum(1 for row in last_five if row.get("is_correct") is True)
-    average_elapsed_ms = round(sum(int(row.get("elapsed_ms") or 0) for row in rows) / total) if total else None
-
-    topic_stats = {}
-    seen_questions = set()
-    repeat_rows = []
-    for row in rows:
-        question_id = row.get("question_id")
-        if question_id:
-            if question_id in seen_questions:
-                repeat_rows.append(row)
-            else:
-                seen_questions.add(question_id)
-        question = row.get("questions") or {}
-        topic = question.get("topics") or {}
-        topic_slug = topic.get("slug") or str(question.get("topic_id") or "unclassified")
-        topic_name = topic.get("name") or ("Unclassified" if topic_slug == "unclassified" else topic_slug)
-        stats = topic_stats.setdefault(topic_slug, {"topic": topic_name, "attempts": 0, "correct": 0, "elapsed_ms": 0})
-        stats["attempts"] += 1
-        stats["correct"] += 1 if row.get("is_correct") is True else 0
-        stats["elapsed_ms"] += int(row.get("elapsed_ms") or 0)
-
-    topic_performance = []
-    for slug, stats in topic_stats.items():
-        topic_performance.append({
-            "slug": slug,
-            "topic": stats["topic"],
-            "attempts": stats["attempts"],
-            "accuracy_pct": round(stats["correct"] * 100 / stats["attempts"], 1),
-            "average_time_seconds": round(stats["elapsed_ms"] / stats["attempts"] / 1000, 1),
-        })
-    topic_performance.sort(key=lambda item: (item["accuracy_pct"], -item["attempts"]))
-    eligible_weak_topics = [topic for topic in topic_performance if topic["attempts"] >= 3]
-    repeat_correct = sum(1 for row in repeat_rows if row.get("is_correct") is True)
-
-    return {
-        "total_attempts": total,
-        "overall_accuracy_pct": round(correct * 100 / total, 1) if total else None,
-        "last_5_accuracy_pct": round(last_five_correct * 100 / len(last_five), 1) if last_five else None,
-        "average_time_seconds": round(average_elapsed_ms / 1000, 1) if average_elapsed_ms is not None else None,
-        "repeat_accuracy_pct": round(repeat_correct * 100 / len(repeat_rows), 1) if repeat_rows else None,
-        "recent_attempts": len(last_five),
-        "weakest_topic": eligible_weak_topics[0] if eligible_weak_topics else None,
-        "topic_performance": topic_performance,
-        "data_window": "latest 1000 attempts",
-    }
-
-
 @app.get("/v1/attempts/history")
 async def attempts_history(
     request: Request,
@@ -1611,6 +1524,7 @@ async def attempts_history(
             raise
         except Exception as exc:
             raise HTTPException(503, "Attempt history service is temporarily unavailable.") from exc
+        _validate_attempt_rows(rows)
         history = []
         for row in rows:
             question = await get_question(str(row.get("question_id")))
@@ -1698,6 +1612,7 @@ async def attempts_summary(request: Request, exam_id: Literal["rrb_ntpc"] = "rrb
             raise
         except Exception as exc:
             raise HTTPException(503, "Attempt summary service is temporarily unavailable.") from exc
+        _validate_attempt_rows(attempts)
         rows = []
         for attempt in attempts:
             question = await get_question(str(attempt.get("question_id")))

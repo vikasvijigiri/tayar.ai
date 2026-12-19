@@ -9,20 +9,22 @@
       "package": "ai.tayar.adaptive",
       "versionCode": 3,
       "googleServicesFile": "./google-services.json",
-      "permissions": []
+      "permissions": [],
+      "allowBackup": false
     },
     "plugins": [
       [
         "expo-build-properties",
         {
           "android": {
+            "minSdkVersion": 29,
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true
           }
         }
       ],
-      "expo-secure-store"
-      ,"@react-native-google-signin/google-signin"
+      "expo-secure-store",
+      "@react-native-google-signin/google-signin"
     ],
     "scheme": "tayarai"
   }

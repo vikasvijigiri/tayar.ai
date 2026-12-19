@@ -17,44 +17,60 @@ from app.provider_erasure import erase_provider_accounts
 REVOCATION_LEASE_SECONDS = 300
 
 
+def _valid_lease_expiry(value) -> bool:
+    return isinstance(value, datetime) and value.tzinfo is not None
+
+
 def _claim_firestore_request(db):
-    """Claim one pending request with a durable, expiring lease."""
-    for candidate in db.collection_group("deletion_requests").where("status", "==", "pending").limit(10).stream():
-        request_ref = candidate.reference
-        user_ref = request_ref.parent.parent
-        if user_ref is None or not user_ref.id:
-            continue
-        lease_id = str(uuid4())
-        transaction = db.transaction()
+    """Claim one pending request or recover an expired revocation lease."""
+    # Separate bounded status queries avoid requiring a new compound index.
+    # Recheck the state and expiry in the transaction, not in the outer scan.
+    for status in ("pending", "revoking"):
+        for candidate in db.collection_group("deletion_requests").where("status", "==", status).limit(10).stream():
+            request_ref = candidate.reference
+            user_ref = request_ref.parent.parent
+            if user_ref is None or not user_ref.id:
+                continue
+            lease_id = str(uuid4())
+            transaction = db.transaction()
 
-        @firestore.transactional
-        def claim(tx):
-            snapshot = request_ref.get(transaction=tx)
-            if not snapshot.exists or (snapshot.to_dict() or {}).get("status") != "pending":
-                return None
-            tx.update(request_ref, {
-                "status": "revoking",
-                "lease_id": lease_id,
-                "lease_expires_at": datetime.now(timezone.utc) + timedelta(seconds=REVOCATION_LEASE_SECONDS),
-            })
-            return {"request_ref": request_ref, "user_ref": user_ref, "lease_id": lease_id}
+            @firestore.transactional
+            def claim(tx):
+                snapshot = request_ref.get(transaction=tx)
+                data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+                now = datetime.now(timezone.utc)
+                expiry = data.get("lease_expires_at")
+                claimable = data.get("status") == "pending" or (
+                    data.get("status") == "revoking"
+                    and _valid_lease_expiry(expiry) and expiry <= now
+                )
+                if not claimable:
+                    return None
+                tx.update(request_ref, {
+                    "status": "revoking",
+                    "lease_id": lease_id,
+                    "lease_expires_at": now + timedelta(seconds=REVOCATION_LEASE_SECONDS),
+                })
+                return {"request_ref": request_ref, "user_ref": user_ref, "lease_id": lease_id}
 
-        claimed = claim(transaction)
-        if claimed:
-            return claimed
+            claimed = claim(transaction)
+            if claimed:
+                return claimed
     return None
 
 
-def _finish_firestore_request(db, claimed: dict, success: bool) -> None:
-    """Acknowledge a lease without ever reporting provider erasure as done."""
+def _finish_firestore_request(db, claimed: dict, success: bool) -> bool:
+    """Acknowledge a current lease without reporting provider erasure as done."""
     transaction = db.transaction()
 
     @firestore.transactional
     def finish(tx):
         snapshot = claimed["request_ref"].get(transaction=tx)
-        data = snapshot.to_dict() if snapshot.exists else {}
-        if data.get("lease_id") != claimed["lease_id"]:
-            return
+        data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+        expiry = data.get("lease_expires_at")
+        if (data.get("status") != "revoking" or data.get("lease_id") != claimed["lease_id"]
+                or not _valid_lease_expiry(expiry) or expiry <= datetime.now(timezone.utc)):
+            return False
         tx.update(claimed["request_ref"], {
             "status": "revoked" if success else "pending",
             "lease_id": firestore.DELETE_FIELD,
@@ -62,8 +78,9 @@ def _finish_firestore_request(db, claimed: dict, success: bool) -> None:
             "last_error": firestore.DELETE_FIELD if success else "provider_revocation_unavailable",
             "updated_at": firestore.SERVER_TIMESTAMP,
         })
+        return True
 
-    finish(transaction)
+    return finish(transaction)
 
 
 def revoke_identities(identities: list[dict]) -> bool:
@@ -95,10 +112,10 @@ def run_once(client: httpx.Client, base_url: str, service_key: str) -> str:
             try:
                 auth.revoke_refresh_tokens(claimed["user_ref"].id, app=get_firebase_app())
             except Exception:
-                _finish_firestore_request(db, claimed, False)
-                return "pending"
-            _finish_firestore_request(db, claimed, True)
-            return "revoked"
+                acknowledged = _finish_firestore_request(db, claimed, False)
+                return "pending" if acknowledged else "unavailable"
+            acknowledged = _finish_firestore_request(db, claimed, True)
+            return "revoked" if acknowledged else "unavailable"
         except Exception:
             return "unavailable"
     lease = str(uuid4())

@@ -1,4 +1,5 @@
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
@@ -29,13 +30,13 @@ class FakeClient:
         return self.responses.pop(0)
 
 
-def test_legacy_session_resolves_to_supabase_subject(monkeypatch):
+def test_legacy_helper_resolves_supabase_subject(monkeypatch):
     client = FakeClient([FakeResponse(payload={"id": "11111111-1111-4111-8111-111111111111"})])
     monkeypatch.setenv("FIREBASE_AUTH_ENABLED", "false")
 
     result = asyncio.run(
-        identity.resolve_app_user_id(
-            client, "legacy-token", "https://db.example", "anon", "service"
+        identity.verify_legacy_supabase_user(
+            client, "legacy-token", "https://db.example", "anon"
         )
     )
 
@@ -43,16 +44,16 @@ def test_legacy_session_resolves_to_supabase_subject(monkeypatch):
     assert client.calls[0][0].endswith("/auth/v1/user")
 
 
-def test_firebase_session_resolves_from_verified_mapping(monkeypatch):
+def test_firebase_session_resolves_from_verified_uid(monkeypatch):
     monkeypatch.setenv("FIREBASE_AUTH_ENABLED", "true")
     monkeypatch.setattr(
         identity,
         "verify_firebase_id_token",
         lambda token, check_revoked: {"uid": "verified-uid"},
     )
-    client = FakeClient(
-        [FakeResponse(payload=[{"app_user_id": "22222222-2222-4222-8222-222222222222"}])]
-    )
+    ensure = AsyncMock(return_value={"id": "verified-uid"})
+    monkeypatch.setattr(identity, "ensure_user", ensure)
+    client = FakeClient([])
 
     result = asyncio.run(
         identity.resolve_app_user_id(
@@ -60,11 +61,12 @@ def test_firebase_session_resolves_from_verified_mapping(monkeypatch):
         )
     )
 
-    assert result == "22222222-2222-4222-8222-222222222222"
-    assert client.calls[0][1]["params"]["provider_subject"] == "eq.verified-uid"
+    assert result == "verified-uid"
+    ensure.assert_awaited_once_with("verified-uid")
+    assert not client.calls
 
 
-def test_unlinked_firebase_identity_is_rejected(monkeypatch):
+def test_restricted_firebase_identity_is_rejected(monkeypatch):
     monkeypatch.setenv("FIREBASE_AUTH_ENABLED", "true")
     monkeypatch.setattr(
         identity,
@@ -72,10 +74,11 @@ def test_unlinked_firebase_identity_is_rejected(monkeypatch):
         lambda token, check_revoked: {"uid": "verified-uid"},
     )
 
+    monkeypatch.setattr(identity, "ensure_user", AsyncMock(side_effect=PermissionError("restricted")))
     with pytest.raises(HTTPException) as exc:
         asyncio.run(
             identity.resolve_app_user_id(
-                FakeClient([FakeResponse(payload=[])]),
+                FakeClient([]),
                 "token",
                 "https://db.example",
                 "anon",

@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Share, Text, View } from "react-native";
 import * as Crypto from "expo-crypto";
 import { ActionButton } from "./ActionButton";
 import { SurfaceCard } from "./SurfaceCard";
+import { VisualTile } from "./PremiumVisuals";
 import { colors } from "../theme/tokens";
 
 type Fetcher = (url: string, init?: Parameters<typeof fetch>[1]) => Promise<Response>;
@@ -14,11 +15,13 @@ type SavedSession = { id: string; expires_at: string; completed_at: string | nul
   questions: Question[]; answers: { question_id: string; is_correct: boolean }[];
   unavailable_question_count: number };
 
-export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: Fetcher }) {
-  const [sessions, setSessions] = useState<{ id: string; created_at: string }[]>([]);
+export function SavedPractice({ baseUrl, fetcher, initialSessionId }: { baseUrl: string; fetcher: Fetcher; initialSessionId?: string | null }) {
+  const [sessions, setSessions] = useState<{ id: string; created_at: string; expires_at?: string; completed_at?: string | null }[]>([]);
   const [session, setSession] = useState<SavedSession | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [message, setMessage] = useState("");
+  const [selected, setSelected] = useState("");
   const [now, setNow] = useState(Date.now());
   const active = useRef(true);
   const pendingCreate = useRef<{ id: string; mode: string } | null>(null);
@@ -26,13 +29,13 @@ export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: 
   const started = useRef(Date.now());
   const textStyle = { color: colors.textPrimary, marginTop: 10 };
 
-  const request = async (path: string, init?: Parameters<typeof fetch>[1]) => {
+  const request = useCallback(async (path: string, init?: Parameters<typeof fetch>[1]) => {
     const response = await fetcher(baseUrl + path, init);
     const body = await response.json().catch(() => null);
     if (!response.ok) throw new ApiError(typeof body?.detail === "string" ? body.detail : "Saved practice is unavailable.", response.status);
     return body;
-  };
-  const load = async (id: string) => {
+  }, [baseUrl, fetcher]);
+  const load = useCallback(async (id: string) => {
     const body = await request("/v1/practice-sessions/" + id);
     if (!body || body.id !== id || !Array.isArray(body.questions) || !Array.isArray(body.answers)
       || !Number.isFinite(Date.parse(body.expires_at))
@@ -44,27 +47,30 @@ export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: 
       if (body.answers.some((a: { question_id: string }) => a.question_id === pendingAnswer.current?.question_id)) {
         pendingAnswer.current = null;
       }
-      setSession(body); started.current = Date.now();
+      setSession(body); setSelected(""); started.current = Date.now();
     }
-  };
-  const perform = async (work: () => Promise<void>) => {
-    if (busy) return;
+  }, [request]);
+  const perform = useCallback(async (work: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true); setMessage("");
     try { await work(); }
     catch (error) { if (active.current) setMessage(error instanceof Error ? error.message : "Please retry."); }
-    finally { if (active.current) setBusy(false); }
-  };
+    finally { busyRef.current = false; if (active.current) setBusy(false); }
+  }, []);
   useEffect(() => {
     active.current = true;
     request("/v1/practice-sessions").then(body => {
       if (!Array.isArray(body?.sessions)) throw new Error("Invalid saved session list.");
       if (active.current) setSessions(body.sessions);
     }).catch(() => { if (active.current) setMessage("Could not load saved sessions. Try again shortly."); });
+    if (initialSessionId) void perform(() => load(initialSessionId));
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => { active.current = false; clearInterval(timer); };
-  }, []);
+  }, [initialSessionId, request, load, perform]);
 
   const create = (mode: "practice" | "revision") => perform(async () => {
+    if (pendingAnswer.current) throw new Error("Confirm the pending answer before starting another session.");
     if (pendingCreate.current && pendingCreate.current.mode !== mode) {
       throw new Error("Retry the same session type to confirm the previous request first.");
     }
@@ -99,8 +105,8 @@ export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: 
       headers: { "Content-Type": "application/json", "Idempotency-Key": pending.key },
       body: JSON.stringify({ question_id: pending.question_id, answer_given: pending.answer_given, elapsed_ms: pending.elapsed_ms }) });
     if (body?.saved !== true || typeof body.is_correct !== "boolean") throw new Error("Answer save could not be confirmed.");
-    pendingAnswer.current = null;
     await load(session.id);
+    pendingAnswer.current = null;
     if (active.current) setMessage(body.is_correct ? "Correct. Your answer is saved." : "Saved. This mistake will become due for revision in 24 hours.");
   });
   const exportRecords = () => perform(async () => {
@@ -123,12 +129,13 @@ export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: 
     if (active.current) await Share.share({ title: "Tayar learning data", message: JSON.stringify(result, null, 2) });
   });
   return <SurfaceCard>
+    <VisualTile glyph="↻"/>
     <Text style={textStyle}>Saved practice & revision</Text>
     <Text style={textStyle}>Eight-minute sessions are saved to your account. The timer keeps running when you leave.</Text>
     <ActionButton label="Start saved practice" onPress={() => create("practice")} disabled={busy} />
     <ActionButton label="Practise due mistakes" onPress={() => create("revision")} disabled={busy} variant="secondary" />
     {!session && sessions.slice(0, 5).map(item => <ActionButton key={item.id}
-      label={"Open session · " + new Date(item.created_at).toLocaleDateString()}
+      label={(item.completed_at || !item.expires_at || Date.parse(item.expires_at) <= now ? "View session" : "Resume session") + " · " + new Date(item.created_at).toLocaleString()}
       onPress={() => perform(() => load(item.id))} disabled={busy} variant="secondary" />)}
     {session && <View>
       <Text style={textStyle}>{session.answers.length} answers saved · {seconds}s remaining</Text>
@@ -136,7 +143,8 @@ export function SavedPractice({ baseUrl, fetcher }: { baseUrl: string; fetcher: 
       {question && !session.completed_at && (seconds > 0 || pendingAnswer.current) ? <>
         <Text style={textStyle}>{question.question_text}</Text>
         {question.options.map((option, i) => <ActionButton key={i} label={option}
-          onPress={() => answer("ABCD"[i])} disabled={busy} variant="secondary" />)}
+          onPress={() => setSelected("ABCD"[i])} disabled={busy || !!pendingAnswer.current} variant={selected === "ABCD"[i] ? "primary" : "secondary"} />)}
+        <ActionButton label={pendingAnswer.current ? "Retry same answer" : "Submit selected answer"} onPress={() => answer(pendingAnswer.current?.answer_given || selected)} disabled={!selected && !pendingAnswer.current} loading={busy} />
       </> : <Text style={textStyle}>Session finished. {session.answers.filter(a => a.is_correct).length} correct answers.</Text>}
       <ActionButton label="Refresh saved results" onPress={() => perform(() => load(session.id))} disabled={busy} variant="secondary" />
     </View>}

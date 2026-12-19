@@ -1,0 +1,93 @@
+"""Transactional, server-only receipt journal. Not a purchase or access endpoint.
+
+No raw purchase token or entitlement authorization is stored here. A separate
+fulfillment and revocation service must be enabled before any paid access.
+"""
+from __future__ import annotations
+
+import asyncio
+import re
+from datetime import datetime
+
+from firebase_admin import firestore
+
+from app.firestore_backend import enforce_active_access
+from app.play_billing import PRODUCT_PATTERN, VerifiedSubscription
+
+FINGERPRINT = re.compile(r"[a-f0-9]{64}")
+
+
+class ReceiptConflict(ValueError):
+    """An existing receipt cannot be transferred or overwritten."""
+
+
+async def record_verified_receipt(db, *, uid: str, receipt: VerifiedSubscription,
+                                  observed_at: datetime) -> dict:
+    """Atomically bind a verified receipt to one active account.
+
+    Older observations cannot overwrite newer ones. Conflicting observations
+    at the same instant fail closed. No access flag is ever written.
+    """
+    if (not isinstance(uid, str) or not uid or "/" in uid
+            or not FINGERPRINT.fullmatch(receipt.token_fingerprint)
+            or not PRODUCT_PATTERN.fullmatch(receipt.product_id)
+            or observed_at.tzinfo is None or receipt.expires_at.tzinfo is None
+            or receipt.expires_at <= observed_at
+            or type(receipt.acknowledged) is not bool):
+        raise ValueError("Invalid receipt journal inputs")
+
+    def operation():
+        user_ref = db.collection("users").document(uid)
+        receipt_ref = db.collection("billing_receipts").document(receipt.token_fingerprint)
+        transaction = db.transaction()
+
+        @firestore.transactional
+        def record(tx):
+            user = user_ref.get(transaction=tx)
+            existing = receipt_ref.get(transaction=tx)
+            enforce_active_access((user.to_dict() or {}) if user.exists else {})
+            proposed = {"owner": uid, "product_id": receipt.product_id,
+                        "expires_at": receipt.expires_at,
+                        "acknowledged": receipt.acknowledged, "observed_at": observed_at}
+            if existing.exists:
+                prior = existing.to_dict() or {}
+                if prior.get("owner") != uid or prior.get("product_id") != receipt.product_id:
+                    raise ReceiptConflict("Receipt is already bound")
+                if prior.get("revoked") is True:
+                    raise ReceiptConflict("Receipt is revoked")
+                previous_at = prior.get("observed_at")
+                if not isinstance(previous_at, datetime) or previous_at.tzinfo is None:
+                    raise ReceiptConflict("Receipt journal is invalid")
+                if previous_at > observed_at:
+                    return {"status": "stale"}
+                if previous_at == observed_at:
+                    if any(prior.get(k) != v for k, v in proposed.items()):
+                        raise ReceiptConflict("Receipt observation conflicts")
+                    return {"status": "unchanged"}
+                if prior.get("acknowledged") is True and not receipt.acknowledged:
+                    raise ReceiptConflict("Acknowledgment cannot regress")
+            tx.set(receipt_ref, {**proposed, "revoked": False})
+            return {"status": "recorded"}
+
+        return record(transaction)
+    return await asyncio.to_thread(operation)
+
+
+async def revoke_recorded_receipt(db, *, fingerprint: str) -> bool:
+    """Terminal mark for a trusted, confirmed revocation; no client caller."""
+    if not FINGERPRINT.fullmatch(fingerprint):
+        raise ValueError("Invalid receipt fingerprint")
+
+    def operation():
+        ref = db.collection("billing_receipts").document(fingerprint)
+
+        @firestore.transactional
+        def revoke(tx):
+            snapshot = ref.get(transaction=tx)
+            if not snapshot.exists:
+                return False
+            if (snapshot.to_dict() or {}).get("revoked") is not True:
+                tx.update(ref, {"revoked": True, "revoked_at": firestore.SERVER_TIMESTAMP})
+            return True
+        return revoke(db.transaction())
+    return await asyncio.to_thread(operation)
