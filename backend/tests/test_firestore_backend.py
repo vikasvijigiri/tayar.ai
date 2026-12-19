@@ -600,7 +600,30 @@ def test_billing_journal_atomic_owner_binding_and_no_raw_token_or_access(db):
     assert exercise(revoke_recorded_receipt(db, fingerprint=receipt.token_fingerprint))
     with pytest.raises(ReceiptConflict):
         record("learner-a", replace(receipt, acknowledged=True), now + timedelta(seconds=3))
-    assert not exercise(revoke_recorded_receipt(db, fingerprint="b" * 64))
+    assert exercise(revoke_recorded_receipt(db, fingerprint="b" * 64))
+
+
+def test_billing_revocation_before_first_observation_is_terminal_and_minimal(db):
+    seed_user(db, "learner-a")
+    now = datetime.now(timezone.utc)
+    receipt = VerifiedSubscription("pro.monthly", now + timedelta(days=30), True, "d" * 64)
+    ref = db.collection("billing_receipts").document(receipt.token_fingerprint)
+    assert not ref.get().exists
+    assert exercise(revoke_recorded_receipt(db, fingerprint=receipt.token_fingerprint))
+    terminal = ref.get().to_dict()
+    assert set(terminal) == {"revoked", "revoked_at"}
+    assert terminal["revoked"] is True
+    assert isinstance(terminal["revoked_at"], datetime)
+    assert exercise(revoke_recorded_receipt(db, fingerprint=receipt.token_fingerprint))
+    assert ref.get().to_dict() == terminal
+    with pytest.raises(ReceiptConflict, match="revoked"):
+        exercise(record_verified_receipt(db, uid="learner-a", receipt=receipt, observed_at=now))
+    assert ref.get().to_dict() == terminal
+    assert db.collection("users").document("learner-a").get().to_dict() == {
+        "provider": "firebase", "access_state": "active", "access_version": 0,
+    }
+    with pytest.raises(ValueError):
+        exercise(revoke_recorded_receipt(db, fingerprint=None))
 
 
 def test_billing_journal_rejects_locked_accounts_and_invalid_receipts(db):
@@ -617,3 +640,98 @@ def test_billing_journal_rejects_locked_accounts_and_invalid_receipts(db):
     with pytest.raises(ValueError):
         exercise(revoke_recorded_receipt(db, fingerprint="bad"))
     assert not db.collection("billing_receipts").document(receipt.token_fingerprint).get().exists
+
+
+@pytest.mark.skipif(not os.getenv("FIRESTORE_EMULATOR_HOST"), reason="Firestore loopback emulator not running")
+def test_real_billing_receipt_ownership_and_terminal_revocation_races():
+    """Real transaction contention, not a mocked Firestore transaction retry."""
+    # Never permit cloud access or a production service identity in this test.
+    assert os.environ.get("FIRESTORE_EMULATOR_HOST") == "127.0.0.1:8080"
+    assert os.environ.get("FIREBASE_AUTH_EMULATOR_HOST") == "127.0.0.1:9099"
+    assert os.environ.get("FIREBASE_PROJECT_ID") == "demo-tayar-auth"
+    assert not os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON")
+    assert not os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+    run_id = uuid4().hex
+    app = firebase_admin.initialize_app(EmulatorCredentials(), {"projectId": "demo-tayar-auth"}, name=run_id)
+    db = firestore.client(app=app)
+    owners = (f"billing-a-{run_id}", f"billing-b-{run_id}")
+    now = datetime.now(timezone.utc)
+    receipt = VerifiedSubscription("pro.monthly", now + timedelta(days=30), False, run_id * 2)
+    receipt_ref = db.collection("billing_receipts").document(receipt.token_fingerprint)
+    unbound = replace(receipt, token_fingerprint=uuid4().hex * 2)
+    unbound_ref = db.collection("billing_receipts").document(unbound.token_fingerprint)
+
+    async def compete_for_receipt():
+        return await asyncio.gather(*(
+            record_verified_receipt(db, uid=owner, receipt=receipt, observed_at=now)
+            for owner in owners
+        ), return_exceptions=True)
+
+    async def race_revocation(owner):
+        return await asyncio.gather(
+            record_verified_receipt(db, uid=owner, receipt=replace(receipt, acknowledged=True),
+                                    observed_at=now + timedelta(seconds=1)),
+            revoke_recorded_receipt(db, fingerprint=receipt.token_fingerprint),
+            return_exceptions=True,
+        )
+
+    async def race_initial_observation():
+        return await asyncio.gather(
+            record_verified_receipt(db, uid=owners[0], receipt=unbound, observed_at=now),
+            revoke_recorded_receipt(db, fingerprint=unbound.token_fingerprint),
+            return_exceptions=True,
+        )
+
+    try:
+        for owner in owners:
+            seed_user(db, owner)
+        initial, terminal_result = exercise(race_initial_observation())
+        assert terminal_result is True
+        assert initial == {"status": "recorded"} or isinstance(initial, ReceiptConflict), initial
+        unbound_terminal = unbound_ref.get().to_dict()
+        assert unbound_terminal["revoked"] is True
+        if isinstance(initial, ReceiptConflict):
+            assert set(unbound_terminal) == {"revoked", "revoked_at"}
+        else:
+            assert unbound_terminal["owner"] == owners[0]
+        for owner in owners:
+            with pytest.raises(ReceiptConflict, match="revoked"):
+                exercise(record_verified_receipt(db, uid=owner, receipt=unbound,
+                                                 observed_at=now + timedelta(seconds=1)))
+        assert unbound_ref.get().to_dict() == unbound_terminal
+        outcomes = exercise(compete_for_receipt())
+        assert sum(result == {"status": "recorded"} for result in outcomes) == 1, outcomes
+        assert sum(isinstance(result, ReceiptConflict) for result in outcomes) == 1, outcomes
+        winner = owners[outcomes.index({"status": "recorded"})]
+        loser = next(owner for owner in owners if owner != winner)
+        stored = receipt_ref.get().to_dict()
+        assert stored["owner"] == winner
+        assert set(stored) == {"owner", "product_id", "expires_at", "acknowledged", "observed_at", "revoked"}
+        with pytest.raises(ReceiptConflict):
+            exercise(record_verified_receipt(db, uid=loser, receipt=receipt,
+                                             observed_at=now + timedelta(seconds=1)))
+
+        updated, revoked = exercise(race_revocation(winner))
+        assert revoked is True
+        assert updated == {"status": "recorded"} or isinstance(updated, ReceiptConflict), updated
+        terminal = receipt_ref.get().to_dict()
+        assert terminal["owner"] == winner and terminal["revoked"] is True
+        assert isinstance(terminal["revoked_at"], datetime)
+        with pytest.raises(ReceiptConflict):
+            exercise(record_verified_receipt(db, uid=winner, receipt=replace(receipt, acknowledged=True),
+                                             observed_at=now + timedelta(seconds=2)))
+        assert receipt_ref.get().to_dict() == terminal
+        assert exercise(revoke_recorded_receipt(db, fingerprint=receipt.token_fingerprint))
+        assert receipt_ref.get().to_dict() == terminal
+        # The receipt journal still must not grant an entitlement or modify a user.
+        for owner in owners:
+            assert db.collection("users").document(owner).get().to_dict() == {
+                "provider": "firebase", "access_state": "active", "access_version": 0,
+            }
+    finally:
+        receipt_ref.delete()
+        unbound_ref.delete()
+        for owner in owners:
+            db.collection("users").document(owner).delete()
+        db.close()
+        firebase_admin.delete_app(app)
