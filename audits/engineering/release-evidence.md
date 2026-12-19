@@ -54,6 +54,7 @@ requesting authenticated acceptance (never production credentials):
   identity registered with the QA Firebase project; never the production key.
   All four must be configured together.
 
+The mobile run must also pass the final signed APK least-privilege manifest gate.
 Missing credentials, skipped authenticated navigation, invalid JUnit
 or missing candidate provenance must fail. Automatic branch audits intentionally
 exclude authentication secrets and are not valid authenticated release

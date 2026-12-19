@@ -198,6 +198,10 @@ jobs:
             "$app_version" "$GITHUB_SHA" "${{ steps.sign_apk.outputs.persistent_signing }}" "$digest" > android-apk-build-info.txt
           cat android-apk-build-info.txt
 
+      - name: Verify final APK least-privilege manifest
+        working-directory: .
+        run: bash audits/native/verify-apk-manifest.sh mobile/android/app/build/outputs/apk/release/app-release.apk
+
       - name: Upload signed APK, checksum and provenance
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

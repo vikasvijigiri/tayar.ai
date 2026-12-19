@@ -33,6 +33,7 @@ REQUIRED = {
         ("engineering", "component-tests", "Rendered component tests and coverage"),
         ("mobile", "Android emulator UI regression", "Sign QA app and instrumentation APKs with one verified QA key"),
         ("mobile", "Android emulator UI regression", "Upload installable Android APK"),
+        ("mobile", "Android emulator UI regression", "Verify final APK least-privilege manifest"),
         ("mobile", "Android emulator UI regression", "Run Maestro flows on hosted Android emulator"),
         ("mobile", "Android emulator UI regression", "Record candidate provenance"),
     ],

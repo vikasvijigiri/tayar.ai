@@ -6,7 +6,7 @@ Release acceptance requires exact-revision evidence, not an inventory of install
 | --- | --- |
 | Code | Ruff, ESLint, Radon, jscpd, dependency-cruiser, Import Linter, Opengrep |
 | Tests | pytest, coverage.py (90% application lines required for release; manually dispatch Engineering Audit with `require_release_coverage=true`), Jest, React Native Testing Library, Firebase emulator |
-| Native | signed APK, Maestro, Appium, reviewed Pixelmatch baselines, Storybook, Android Accessibility Test Framework |
+| Native | signed APK and final merged least-privilege manifest, Maestro, Appium, reviewed Pixelmatch baselines, Storybook, Android Accessibility Test Framework |
 | Security | MobSF, authenticated OWASP ZAP, Bandit, CodeQL, Scorecard, Trivy, Gitleaks, Syft |
 | Performance | k6 representative authenticated workload, Perfetto device trace against approved budgets |
 | Operations | GlitchTip, Prometheus, Grafana, restore and rollback exercises |

@@ -170,6 +170,9 @@ jobs:
             mobile/android/app/build/outputs/apk/release/app-release.apk \
             mobile/android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
 
+      - name: Verify final APK least-privilege manifest
+        run: bash audits/native/verify-apk-manifest.sh mobile/android/app/build/outputs/apk/release/app-release.apk
+
       - name: Upload installable Android APK
         id: upload_apk
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
