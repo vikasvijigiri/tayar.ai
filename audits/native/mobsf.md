@@ -1,3 +1,44 @@
 # APK static security scan
 
-Mobile E2E now runs an isolated, local MobSF container after the emulator job succeeds, using its actual APK artifact. Scanner version v4.7.1 is taken from the upstream release. The resolved image digest is printed, and the container uses that digest. The local scanner is bound to loopback and receives an ephemeral masked API key. No production credentials are used. Only the scanner-reported security score and safe metadata are published; detailed reports remain ephemeral. High-risk findings fail the job. This is static APK analysis, not dynamic security certification. The current configuration requires successful execution to verify image availability and API schema. Official documentation: https://github.com/MobSF/docs/blob/master/running_mobsf_docker.md
+Mobile E2E runs an isolated local MobSF container after it uploads the build's
+actual signed APK, even if a later emulator test fails. The scanner container
+uses an immutable image digest, is bound to loopback, and receives an ephemeral
+masked API key. No production signing key or production account credentials
+are used. This is static APK analysis, not dynamic security certification.
+
+## Measured baseline
+
+[Mobile E2E run 50384555446](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50384555446),
+[MobSF job 155451585476](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50384555446/job/155451585476),
+2026-12-18 UTC, reported score **52/100**, zero high-risk AppSec findings,
+zero high-risk manifest findings, and zero detected trackers (432 entries in
+the scanner's catalog). The scanned QA APK SHA-256 was
+`5b93b24b0897cfdd846f64d284a54f9a3b2404ef65cf76b8693e667f3697b247`.
+The preceding measured score documented in [security-evidence.md](security-evidence.md)
+was 43/100. The prior sanitizer did not retain warning and hotspot categories,
+so no individual medium-risk warning can be attributed to the 52/100 scan.
+
+## Gate and evidence
+
+The scanner-reported package and SHA-256 must match the uploaded app
+before a summary is produced; the summary independently checks that the
+private evidence matches the APK being hashed. Missing or malformed severity
+lists fail closed. The high-risk gate still rejects every high-risk finding,
+including unknown scanner rules and discrepancies in the AppSec versus
+manifest sections.
+
+Warning and hotspot counts, fixed section and diagnostic labels, and counts
+of unrecognized findings are now available to prioritize remediation in the
+next native build. Unknown labels collapse to counts or `other`, not arbitrary
+source text. Raw reports, class names, domain names, source paths, possible
+secrets, and detailed descriptions remain private and ephemeral. AppSec and
+manifest counts are separate views and must not be added together. Title
+code counts can overlap if one finding matches multiple fixed patterns.
+
+A passing high-risk gate is not a clean scan: `review_required` is true when
+warnings, hotspots or high-risk findings remain. The severity fields and
+manifest rule identifiers follow the scanner's versioned
+[AppSec dashboard source](https://github.com/MobSF/Mobile-Security-Framework-MobSF/blob/v4.7.1/mobsf/StaticAnalyzer/views/common/appsec.py)
+and [Android manifest rules](https://github.com/MobSF/Mobile-Security-Framework-MobSF/blob/v4.7.1/mobsf/StaticAnalyzer/views/android/kb/android_manifest_desc.py).
+The native workflow must still run to measure the new build and review its
+findings before claiming an improved security score.
