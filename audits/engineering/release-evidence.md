@@ -33,6 +33,14 @@ conflicting metadata, partial job lists and failed workflow conclusions cannot
 authorize a release. A partial rerun without all required jobs in the latest
 attempt is deliberately rejected; run the whole workflow if necessary.
 
+The Engineering Audit run must be manually dispatched with
+`require_release_coverage=true`. The ordinary regression audit retains its
+existing 70% application line coverage floor; release acceptance additionally
+requires a separate successful 90% gate on the same coverage.py XML produced
+by the full application test suite. The gate uses exact covered/executable line
+counts, not rounded display percentages. A push run, missing result, or
+skipped release threshold cannot authorize a release.
+
 The Mobile E2E manual workflow has an explicit require_authenticated input.
 Use it only with dedicated non-production Firebase credentials and a test
 backend. Configure these narrowly scoped Actions credentials and variable before

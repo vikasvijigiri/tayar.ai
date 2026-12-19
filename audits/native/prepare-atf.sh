@@ -15,21 +15,7 @@ android {
     }
 }
 
-// Restrict the alternate Maven Central endpoint to the failing JUnit group.
-// Do not broaden repository trust to arbitrary mirrors.
-repositories {
-    exclusiveContent {
-        forRepository {
-            maven {
-                name = "TayarJUnitCentral"
-                url = uri("https://repo1.maven.org/maven2/")
-            }
-        }
-        filter {
-            includeModule("junit", "junit")
-        }
-    }
-}
+// Maven Central routing is configured by the CI Gradle init script.
 
 dependencies {
     androidTestImplementation "androidx.test:runner:1.6.2"

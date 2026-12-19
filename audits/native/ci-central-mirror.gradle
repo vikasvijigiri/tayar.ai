@@ -1,0 +1,32 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+// CI-only: reroute existing Maven Central repositories, not Google Maven,
+// the Gradle Plugin Portal, Maven local, or any other project repository.
+def centralOrigins = [
+    'https://repo.maven.apache.org/maven2',
+    'https://repo1.maven.org/maven2'
+] as Set
+def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def configureCentral = { handler ->
+    handler.withType(MavenArtifactRepository).configureEach { repo ->
+        if (centralOrigins.contains(repo.url?.toString()?.replaceAll('/+$', ''))) {
+            repo.setUrl(centralMirror)
+            logger.lifecycle("CI Maven Central mirror: ${repo.name}")
+        }
+    }
+}
+
+gradle.beforeSettings { settings ->
+    configureCentral(settings.buildscript.repositories)
+    configureCentral(settings.pluginManagement.repositories)
+}
+gradle.settingsEvaluated { settings ->
+    configureCentral(settings.dependencyResolutionManagement.repositories)
+}
+gradle.beforeProject { project ->
+    configureCentral(project.buildscript.repositories)
+    configureCentral(project.repositories)
+}
+gradle.afterProject { project ->
+    configureCentral(project.repositories)
+}

@@ -917,7 +917,9 @@ async def get_hint(payload: HintIn, request: Request):
             question = await get_question(str(payload.question_id))
             if not question:
                 raise HTTPException(status_code=404, detail="Verified question not found.")
-            steps = question.get("solution_steps") or []
+            steps = question.get("solution_steps")
+            if steps is None:
+                steps = []
             topic = str(question.get("topic_name") or question.get("topic_id") or "RRB NTPC")
         else:
             base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
@@ -936,7 +938,9 @@ async def get_hint(payload: HintIn, request: Request):
                 if not matches:
                     raise HTTPException(status_code=404, detail="Verified question not found.")
                 question = matches[0]
-                steps = question.get("solution_steps") or []
+                steps = question.get("solution_steps")
+            if steps is None:
+                steps = []
                 topic = str(question.get("topic_id") or "RRB NTPC")
         if not isinstance(steps, list) or any(not isinstance(step, str) or not step.strip() for step in steps):
             raise HTTPException(status_code=502, detail="Verified solution service returned invalid solution steps.")
@@ -1120,9 +1124,9 @@ async def list_verified_questions(
             raise HTTPException(503, "Question database is temporarily unavailable.") from exc
         if type(total_count) is not int or total_count < 0:
             raise HTTPException(502, "Question database returned invalid count metadata.")
-        if not isinstance(questions, list) or any(not isinstance(q, dict) for q in questions):
-            raise HTTPException(502, "Question database returned invalid records.")
         _validate_public_questions(questions, exam_id)
+        if (questions and offset + len(questions) > total_count) or (not questions and offset < total_count):
+            raise HTTPException(502, "Question database returned inconsistent question-count metadata.")
         strategy, reason, focus_topic = "baseline", "baseline_not_established", None
         if user_id is not None:
             try:
@@ -1138,10 +1142,15 @@ async def list_verified_questions(
                 focus_topic = summarize_attempt_rows(history).get("weakest_topic")
                 if focus_topic:
                     focused_count = await count_published_questions(exam_id=exam_id, topic_id=focus_topic["slug"])
+                    if type(focused_count) is not int or focused_count < 0:
+                        raise HTTPException(502, "Question database returned invalid count metadata.")
                     strategy, reason = choose_question_strategy(focus_topic, focused_count, limit + offset)
                     if strategy == "weak_topic_focus":
                         questions = await get_published_questions(exam_id=exam_id, limit=limit, offset=offset, topic_id=focus_topic["slug"])
                         _validate_public_questions(questions, exam_id)
+                        if (not questions or offset + len(questions) > focused_count
+                                or any(q.get("topic_id") != focus_topic["slug"] for q in questions)):
+                            raise HTTPException(502, "Adaptive question database returned invalid topic-page data.")
                         total_count = focused_count
             except HTTPException:
                 raise

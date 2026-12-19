@@ -158,3 +158,17 @@ if (!app.includes("onboardFirebase(idToken, result.user.uid, epoch)") || !app.in
 if (!root.includes("if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== uid) return { accessToken: null, permanent: false }")) throw new Error("Token refresh must reject stale account results");
 
 if (!app.includes("label:\"Profile\"") || !root.includes("WelcomeArtwork") || !root.includes("<ProScreen")) throw new Error("Premium navigation and welcome design missing");
+
+// Startup contracts: the login view must not start requests for learner-only
+// resources; signed-in transitions and explicit catalogue retry still do.
+const learnerEffects = [...root.matchAll(/useEffect\(\(\) => \{([\s\S]*?)\n  \}, \[([^\]]*)\]\);/g)];
+for (const [endpoint, dependencies] of [
+  ['/v1/courses', 'signedIn, catalogueRetry'],
+  ['/health', 'signedIn'],
+]) {
+  const matches = learnerEffects.filter(([, body]) => body.includes(endpoint));
+  if (matches.length !== 1 || !/^\s*if \(!signedIn\) return;/.test(matches[0][1]) || matches[0][2] !== dependencies) {
+    throw new Error(endpoint + ' must only be fetched in a signed-in learner effect');
+  }
+}
+console.log('Login startup contracts passed: no learner catalogue or health/config requests before sign-in');

@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 WORKFLOWS = {
-    "engineering": (".github/workflows/engineering-audit.yml", {"push", "workflow_dispatch"}),
+    "engineering": (".github/workflows/engineering-audit.yml", {"workflow_dispatch"}),
     "security": (".github/workflows/security.yml", {"push"}),
     "opengrep": (".github/workflows/opengrep.yml", {"push", "workflow_dispatch"}),
     "mobile": (".github/workflows/mobile-e2e.yml", {"workflow_dispatch"}),
@@ -26,6 +26,7 @@ REQUIRED = {
     "backend": [
         ("engineering", "python", "Current Firebase security contract tests"),
         ("engineering", "python", "Full backend tests and coverage"),
+        ("engineering", "python", "Enforce 90 percent application line coverage for release"),
         ("engineering", "python", "Ruff baseline"),
     ],
     "native": [

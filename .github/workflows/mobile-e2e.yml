@@ -138,9 +138,13 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/package-lock.json', 'mobile/android/gradle/wrapper/gradle-wrapper.properties', 'mobile/android/build.gradle', 'mobile/android/app/build.gradle') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/package-lock.json', 'mobile/android/gradle/wrapper/gradle-wrapper.properties', 'mobile/android/build.gradle', 'mobile/android/app/build.gradle', 'audits/native/ci-central-mirror.gradle') }}
           restore-keys: |
             gradle-${{ runner.os }}-
+
+      - name: Verify CI Maven Central routing (offline Gradle probe)
+        working-directory: .
+        run: bash audits/native/verify-central-mirror.sh
 
       - name: Verify and provision required Android NDK
         timeout-minutes: 14
@@ -152,7 +156,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          bash ../../audits/native/gradle-retry.sh ./gradlew --no-daemon --parallel --console=plain assembleRelease :app:assembleReleaseAndroidTest -PreactNativeArchitectures=x86_64
+          bash ../../audits/native/gradle-retry.sh ./gradlew --no-daemon --parallel --console=plain --init-script ../../audits/native/ci-central-mirror.gradle assembleRelease :app:assembleReleaseAndroidTest -PreactNativeArchitectures=x86_64
 
       - name: Sign QA app and instrumentation APKs with one verified QA key
         env:

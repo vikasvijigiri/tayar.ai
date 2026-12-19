@@ -24,7 +24,8 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements-dev.txt
+      - run: |
+          pip install --require-hashes --only-binary=:all: -r requirements-dev-linux-x86_64-py312.lock
       - name: Dedicated local Firebase Auth and Firestore emulators
         env:
           FIREBASE_PROJECT_ID: demo-tayar-auth

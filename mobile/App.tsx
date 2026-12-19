@@ -192,9 +192,10 @@ function AppContent() {
     firebaseOnboardedUid.current = uid;
   }, []);
 
-  // Firebase persists its native session independently of SecureStore. On
-  // relaunch, reconnect it to the stable learner identity before showing data.
+  // Only learner screens consume the public catalogue. Do not start those
+  // network requests while the cold login view or session restore is rendering.
   useEffect(() => {
+    if (!signedIn) return;
     let active = true;
     setCatalogueStatus("loading");
     apiFetch(API_BASE_URL + "/v1/courses").then(async response => {
@@ -207,8 +208,10 @@ function AppContent() {
       if (active) { setCourses([]); setCatalogueStatus("error"); }
     });
     return () => { active = false; };
-  }, [catalogueRetry]);
+  }, [signedIn, catalogueRetry]);
 
+  // Firebase persists its native session independently of SecureStore. On
+  // relaunch, reconnect it to the stable learner identity before showing data.
   useEffect(() => {
     let active = true;
     const sync = async (user: FirebaseAuthTypes.User | null) => {
@@ -257,15 +260,20 @@ function AppContent() {
     return () => { active = false; unsubscribe(); };
   }, [clearLearnerState, onboardFirebase]);
 
+  // Service status and learner service flags are only shown after sign-in.
   useEffect(() => {
+    if (!signedIn) return;
     let active = true;
+    setApiStatus("checking");
+    setLearnerServicesEnabled(false);
     const check = async () => {
       try {
         const response = await apiFetch(`${API_BASE_URL}/health`);
         if (!response.ok) throw new Error("API health check failed");
         const data = await response.json();
         if (data.status !== "ok" || data.service !== "tayar-ai-api" || typeof data.version !== "string" || data.version.length === 0) throw new Error("Unexpected health response");
-        if (active) setApiStatus("online");
+        if (!active) return;
+        setApiStatus("online");
         const configResponse = await apiFetch(`${API_BASE_URL}/v1/config`);
         if (configResponse.ok) {
           const cfg = await configResponse.json();
@@ -277,7 +285,7 @@ function AppContent() {
     };
     check();
     return () => { active = false; };
-  }, []);
+  }, [signedIn]);
 
 
 

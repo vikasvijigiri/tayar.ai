@@ -60,7 +60,17 @@ jobs:
           cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: ruff check app tests scripts/staging_load_test.py
-      - run: PYTHONPATH=. pytest tests -q
+      - name: Run full backend tests and enforce coverage floor
+        run: PYTHONPATH=. pytest tests -q --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml --junitxml=backend-junit.xml
+      - name: Upload backend test and coverage evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backend-test-evidence
+          path: |
+            backend/coverage.xml
+            backend/backend-junit.xml
+          if-no-files-found: error
       - name: Run bounded local API concurrency smoke test
         env:
           LOAD_WORKERS: "20"
