@@ -51,10 +51,11 @@ async def record_verified_receipt(db, *, uid: str, receipt: VerifiedSubscription
                         "acknowledged": receipt.acknowledged, "observed_at": observed_at}
             if existing.exists:
                 prior = existing.to_dict() or {}
-                if prior.get("owner") != uid or prior.get("product_id") != receipt.product_id:
-                    raise ReceiptConflict("Receipt is already bound")
+                # Terminal revocation can arrive before the first observation.
                 if prior.get("revoked") is True:
                     raise ReceiptConflict("Receipt is revoked")
+                if prior.get("owner") != uid or prior.get("product_id") != receipt.product_id:
+                    raise ReceiptConflict("Receipt is already bound")
                 previous_at = prior.get("observed_at")
                 if not isinstance(previous_at, datetime) or previous_at.tzinfo is None:
                     raise ReceiptConflict("Receipt journal is invalid")
@@ -74,8 +75,14 @@ async def record_verified_receipt(db, *, uid: str, receipt: VerifiedSubscription
 
 
 async def revoke_recorded_receipt(db, *, fingerprint: str) -> bool:
-    """Terminal mark for a trusted, confirmed revocation; no client caller."""
-    if not FINGERPRINT.fullmatch(fingerprint):
+    """Persist a trusted, confirmed terminal revocation; no client caller.
+
+    Even if the receipt has never been observed, retain a minimal terminal
+    marker so an out-of-order or concurrent observation cannot bind it later.
+    This is not for temporary billing holds or unverified event notifications.
+    A successful durable mark (including an earlier mark) returns True.
+    """
+    if not isinstance(fingerprint, str) or not FINGERPRINT.fullmatch(fingerprint):
         raise ValueError("Invalid receipt fingerprint")
 
     def operation():
@@ -85,8 +92,8 @@ async def revoke_recorded_receipt(db, *, fingerprint: str) -> bool:
         def revoke(tx):
             snapshot = ref.get(transaction=tx)
             if not snapshot.exists:
-                return False
-            if (snapshot.to_dict() or {}).get("revoked") is not True:
+                tx.set(ref, {"revoked": True, "revoked_at": firestore.SERVER_TIMESTAMP})
+            elif (snapshot.to_dict() or {}).get("revoked") is not True:
                 tx.update(ref, {"revoked": True, "revoked_at": firestore.SERVER_TIMESTAMP})
             return True
         return revoke(db.transaction())

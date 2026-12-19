@@ -600,7 +600,30 @@ def test_billing_journal_atomic_owner_binding_and_no_raw_token_or_access(db):
     assert exercise(revoke_recorded_receipt(db, fingerprint=receipt.token_fingerprint))
     with pytest.raises(ReceiptConflict):
         record("learner-a", replace(receipt, acknowledged=True), now + timedelta(seconds=3))
-    assert not exercise(revoke_recorded_receipt(db, fingerprint="b" * 64))
+    assert exercise(revoke_recorded_receipt(db, fingerprint="b" * 64))
+
+
+def test_billing_revocation_before_first_observation_is_terminal_and_minimal(db):
+    seed_user(db, "learner-a")
+    now = datetime.now(timezone.utc)
+    receipt = VerifiedSubscription("pro.monthly", now + timedelta(days=30), True, "d" * 64)
+    ref = db.collection("billing_receipts").document(receipt.token_fingerprint)
+    assert not ref.get().exists
+    assert exercise(revoke_recorded_receipt(db, fingerprint=receipt.token_fingerprint))
+    terminal = ref.get().to_dict()
+    assert set(terminal) == {"revoked", "revoked_at"}
+    assert terminal["revoked"] is True
+    assert isinstance(terminal["revoked_at"], datetime)
+    assert exercise(revoke_recorded_receipt(db, fingerprint=receipt.token_fingerprint))
+    assert ref.get().to_dict() == terminal
+    with pytest.raises(ReceiptConflict, match="revoked"):
+        exercise(record_verified_receipt(db, uid="learner-a", receipt=receipt, observed_at=now))
+    assert ref.get().to_dict() == terminal
+    assert db.collection("users").document("learner-a").get().to_dict() == {
+        "provider": "firebase", "access_state": "active", "access_version": 0,
+    }
+    with pytest.raises(ValueError):
+        exercise(revoke_recorded_receipt(db, fingerprint=None))
 
 
 def test_billing_journal_rejects_locked_accounts_and_invalid_receipts(db):
@@ -635,6 +658,8 @@ def test_real_billing_receipt_ownership_and_terminal_revocation_races():
     now = datetime.now(timezone.utc)
     receipt = VerifiedSubscription("pro.monthly", now + timedelta(days=30), False, run_id * 2)
     receipt_ref = db.collection("billing_receipts").document(receipt.token_fingerprint)
+    unbound = replace(receipt, token_fingerprint=uuid4().hex * 2)
+    unbound_ref = db.collection("billing_receipts").document(unbound.token_fingerprint)
 
     async def compete_for_receipt():
         return await asyncio.gather(*(
@@ -650,9 +675,30 @@ def test_real_billing_receipt_ownership_and_terminal_revocation_races():
             return_exceptions=True,
         )
 
+    async def race_initial_observation():
+        return await asyncio.gather(
+            record_verified_receipt(db, uid=owners[0], receipt=unbound, observed_at=now),
+            revoke_recorded_receipt(db, fingerprint=unbound.token_fingerprint),
+            return_exceptions=True,
+        )
+
     try:
         for owner in owners:
             seed_user(db, owner)
+        initial, terminal_result = exercise(race_initial_observation())
+        assert terminal_result is True
+        assert initial == {"status": "recorded"} or isinstance(initial, ReceiptConflict), initial
+        unbound_terminal = unbound_ref.get().to_dict()
+        assert unbound_terminal["revoked"] is True
+        if isinstance(initial, ReceiptConflict):
+            assert set(unbound_terminal) == {"revoked", "revoked_at"}
+        else:
+            assert unbound_terminal["owner"] == owners[0]
+        for owner in owners:
+            with pytest.raises(ReceiptConflict, match="revoked"):
+                exercise(record_verified_receipt(db, uid=owner, receipt=unbound,
+                                                 observed_at=now + timedelta(seconds=1)))
+        assert unbound_ref.get().to_dict() == unbound_terminal
         outcomes = exercise(compete_for_receipt())
         assert sum(result == {"status": "recorded"} for result in outcomes) == 1, outcomes
         assert sum(isinstance(result, ReceiptConflict) for result in outcomes) == 1, outcomes
@@ -684,6 +730,7 @@ def test_real_billing_receipt_ownership_and_terminal_revocation_races():
             }
     finally:
         receipt_ref.delete()
+        unbound_ref.delete()
         for owner in owners:
             db.collection("users").document(owner).delete()
         db.close()
