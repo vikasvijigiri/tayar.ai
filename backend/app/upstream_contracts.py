@@ -26,6 +26,8 @@ def _upstream_list(response, detail: str) -> list[dict]:
 
 def _validate_public_questions(rows: list[dict], exam_id: str) -> None:
     """Fail closed if the database returns HTTP 200 with malformed published questions."""
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise HTTPException(status_code=502, detail="Question database returned invalid records.")
     seen_ids: set[str] = set()
     for row in rows:
         question_id = row.get("id")
@@ -53,6 +55,8 @@ def _validate_public_questions(rows: list[dict], exam_id: str) -> None:
 
 def _validate_attempt_rows(rows: list[dict], require_history_details: bool = False) -> None:
     """Validate database attempt rows before analytics/history code can misreport or crash."""
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise HTTPException(status_code=502, detail="Attempt database returned invalid records.")
     for row in rows:
         if not isinstance(row.get("question_id"), str) or not row["question_id"].strip():
             raise HTTPException(status_code=502, detail="Attempt database returned an attempt without a question ID.")
@@ -64,6 +68,8 @@ def _validate_attempt_rows(rows: list[dict], require_history_details: bool = Fal
         question = row.get("questions")
         if question is not None and not isinstance(question, dict):
             raise HTTPException(status_code=502, detail="Attempt database returned invalid question metadata.")
+        if isinstance(question, dict) and question.get("topics") is not None and not isinstance(question["topics"], dict):
+            raise HTTPException(status_code=502, detail="Attempt database returned invalid topic metadata.")
         if require_history_details:
             if row.get("answer_given") not in ("A", "B", "C", "D"):
                 raise HTTPException(status_code=502, detail="Attempt history returned an invalid submitted answer.")
@@ -77,6 +83,3 @@ def _validate_attempt_rows(rows: list[dict], require_history_details: bool = Fal
                 raise HTTPException(status_code=502, detail="Attempt history is missing source attribution.")
             if not isinstance(question.get("source_page"), (str, int)) or not str(question["source_page"]).strip():
                 raise HTTPException(status_code=502, detail="Attempt history is missing source-page attribution.")
-            topic = question.get("topics")
-            if topic is not None and not isinstance(topic, dict):
-                raise HTTPException(status_code=502, detail="Attempt history returned invalid topic metadata.")

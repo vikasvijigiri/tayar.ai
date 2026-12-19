@@ -10,7 +10,7 @@ known-first-party = ["app"]
 
 [tool.coverage.report]
 # Full application line coverage is enforced by Backend CI and Engineering Audit.
-# Prior release-candidate audit measured 76.74%; require the next measurable increment.
+# API-provider contract regressions and current-path checks measured >90% locally.
 # Do not omit legacy adapters or provider boundaries.
-fail_under = 77
+fail_under = 90
 precision = 2
