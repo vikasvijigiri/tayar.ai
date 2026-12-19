@@ -36,7 +36,8 @@ import { FormField } from "./src/components/FormField";
 import { ScreenContainer } from "./src/components/ScreenContainer";
 import { SavedPractice } from "./src/components/SavedPractice";
 import { AccountLifecycle } from "./src/components/AccountLifecycle";
-import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView as InsetsSafeAreaView, initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
+import { shouldUseCompactAuthLayout } from "./src/theme/authLayout";
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "https://tayar-ai-api.onrender.com").replace(/\/+$/, "");
 // This key is an idempotency identifier, not an authentication secret.
@@ -68,7 +69,7 @@ import {
 } from "./src/domain/contracts";
 
 function AppContent() {
-  const { width: viewportWidth, fontScale } = useWindowDimensions();
+  const { width: viewportWidth, height: viewportHeight, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const compactWidth = viewportWidth < layout.compactBreakpoint;
   const pageGutter = viewportWidth < 360 ? 16 : viewportWidth < layout.regularBreakpoint ? 20 : 24;
@@ -564,21 +565,22 @@ function AppContent() {
     return <SafeAreaView style={s.safe}><StatusBar barStyle="dark-content" backgroundColor={C.bg}/><View style={s.loadingScreen}><ActivityIndicator color={C.teal} size="large"/><Text style={s.statusText}>Preparing your secure session…</Text></View></SafeAreaView>;
   }
 
+  const compactAuth = otpSent || shouldUseCompactAuthLayout(viewportWidth, viewportHeight, insets.top, insets.bottom, fontScale);
   if (!token) {
     return (
-      <SafeAreaView style={s.safe}>
+      <InsetsSafeAreaView style={s.safe} edges={["top","bottom","left","right"]}>
         <StatusBar barStyle="dark-content" backgroundColor={C.bg}/>
         <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScreenContainer contentContainerStyle={[s.authPage,{paddingHorizontal:pageGutter,paddingTop:pageTopInset,width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
+          <ScreenContainer contentContainerStyle={[s.authPage,{paddingHorizontal:pageGutter,paddingTop:18,paddingBottom:24,justifyContent:compactAuth?"flex-start":"center",width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
             <View style={s.minimalAuth}>
               <BrandMark />
-              <WelcomeArtwork compact={otpSent||compactWidth}/>
+              <WelcomeArtwork compact={compactAuth}/>
               <SurfaceCard>
                 {!otpSent ? <>
-                  <FormField value={phone} onChangeText={(value) => { const digits = value.replace(/\D/g, "").replace(/^91/, "").slice(0, 10); setPhone(`+91 ${digits}`); }} placeholder="Phone number" keyboardType="phone-pad" textContentType="telephoneNumber" accessibilityLabel="Indian phone number" editable={!authLoading} onSubmitEditing={sendOtp} returnKeyType="next"/>
+                  <FormField value={phone} onChangeText={(value) => { const digits = value.replace(/\D/g, "").replace(/^91/, "").slice(0, 10); setPhone(`+91 ${digits}`); }} placeholder="Phone number" keyboardType="phone-pad" textContentType="telephoneNumber" accessibilityLabel="Indian phone number" testID="auth-phone" editable={!authLoading} onSubmitEditing={sendOtp} returnKeyType="next"/>
                   <TouchableOpacity onPress={sendOtp} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.primaryButton,authLoading&&s.dimmed]}><GradientFill/>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Continue</Text>}</TouchableOpacity>
                 </> : <>
-                  <FormField value={otp} onChangeText={(value) => setOtp(value.replace(/\D/g, "").slice(0,10))} placeholder="SMS code" keyboardType="number-pad" textContentType="oneTimeCode" accessibilityLabel="SMS verification code" editable={!authLoading} onSubmitEditing={verifyOtp} returnKeyType="done"/>
+                  <FormField value={otp} onChangeText={(value) => setOtp(value.replace(/\D/g, "").slice(0,10))} placeholder="SMS code" keyboardType="number-pad" textContentType="oneTimeCode" accessibilityLabel="SMS verification code" testID="auth-otp" editable={!authLoading} onSubmitEditing={verifyOtp} returnKeyType="done"/>
                   <TouchableOpacity onPress={verifyOtp} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Verify" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.primaryButton,authLoading&&s.dimmed]}><GradientFill/>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Verify</Text>}</TouchableOpacity>
                   <TouchableOpacity onPress={sendOtp} disabled={authLoading} style={s.modeSwitch} accessibilityRole="button"><Text style={s.modeText}>Resend code</Text></TouchableOpacity>
                   <TouchableOpacity accessibilityRole="button" onPress={() => {setOtpSent(false);setOtp("");setAuthMessage("");setAuthError(false);}} style={s.modeSwitch}><Text style={s.modeText}>Change number</Text></TouchableOpacity>
@@ -590,7 +592,7 @@ function AppContent() {
             </View>
           </ScreenContainer>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </InsetsSafeAreaView>
     );
   }
 
@@ -915,7 +917,7 @@ function AppContent() {
 }
 
 export default function App() {
-  return <SafeAreaProvider><AppContent /></SafeAreaProvider>;
+  return <SafeAreaProvider initialMetrics={initialWindowMetrics}><AppContent /></SafeAreaProvider>;
 }
 
 function ServiceStatus({status}:{status:ApiStatus}) {

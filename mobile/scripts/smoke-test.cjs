@@ -132,7 +132,7 @@ if (!app.includes('from "./src/components/FormField"')) throw new Error("Auth fo
 if ((app.match(/<FormField\b/g) || []).length !== 2) throw new Error("Phone and OTP forms must use the shared FormField component");
 if (app.includes('<TextInput value={phone}') || app.includes('<TextInput value={otp}')) throw new Error("Auth screens must not bypass the shared field primitive");
 const formField = readText('src/components/FormField.tsx');
-for (const requirement of ['accessibilityLabel', 'accessibilityHint', 'keyboardType', 'textContentType', 'selectionColor', 'cursorColor', 'minHeight: 56', 'colors.surfaceRaised']) {
+for (const requirement of ['accessibilityLabel', 'accessibilityLabelledBy', 'nativeID', 'accessibilityHint', 'keyboardType', 'textContentType', 'selectionColor', 'cursorColor', 'minHeight: 56', 'colors.surfaceRaised']) {
   if (!formField.includes(requirement)) throw new Error("FormField missing accessibility, platform or design requirement: " + requirement);
 }
 console.log("Shared form checks passed: phone and OTP fields use accessible, tokenized native inputs");

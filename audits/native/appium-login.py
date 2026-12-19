@@ -1,4 +1,5 @@
 """Native unauthenticated login contract, via the Appium W3C HTTP API."""
+import base64
 import json
 import re
 import time
@@ -50,7 +51,10 @@ def scroll_area(root):
         if node.get("scrollable") != "true" or not visible(node):
             continue
         left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-        regions.append({"left": left, "top": top, "width": right - left, "height": bottom - top})
+        width, height = right - left, bottom - top
+        # A full-screen gesture on an edge-to-edge app may begin over system navigation.
+        dx, dy = width // 10, height // 10
+        regions.append({"left": left + dx, "top": top + dy, "width": width - 2 * dx, "height": height - 2 * dy})
     assert regions, "Login scroll surface is not visible"
     return max(regions, key=lambda region: region["width"] * region["height"])
 
@@ -99,6 +103,16 @@ def main():
             "login_continue": "passed", "google_action": "passed",
             "accessible_action_labels": "passed", "scrolls_to_actions": scrolls,
         }))
+    except Exception:
+        # Capture only this clean, unauthenticated login state for actionable failures.
+        try:
+            evidence = Path("qa-artifacts/native")
+            evidence.mkdir(parents=True, exist_ok=True)
+            (evidence / "appium-failure.xml").write_text(call("GET", path + "/source"))
+            (evidence / "appium-failure.png").write_bytes(base64.b64decode(call("GET", path + "/screenshot"), validate=True))
+        except Exception as error:
+            print(f"Unable to capture Appium failure evidence: {type(error).__name__}")
+        raise
     finally:
         call("DELETE", f"/session/{session_id}")
 

@@ -30,7 +30,7 @@ class AppiumLoginContractTests(unittest.TestCase):
 
         self.assertEqual(appium.find_action("Continue", lambda: current[0], scroll), 0)
         self.assertEqual(appium.find_action("Continue with Google", lambda: current[0], scroll), 1)
-        self.assertEqual(scrolls, [{"left": 0, "top": 40, "width": 360, "height": 660}])
+        self.assertEqual(scrolls, [{"left": 36, "top": 106, "width": 288, "height": 528}])
 
     def test_disabled_and_offscreen_actions_are_not_passes(self):
         self.assertFalse(appium.actionable(page("Continue", available=False), "Continue"))

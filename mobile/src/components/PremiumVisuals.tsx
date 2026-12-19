@@ -17,7 +17,7 @@ export function FeatureTile({glyph,label,tone=visual.lilac}:{glyph:string;label:
   return <View style={[s.feature,{backgroundColor:tone}]}><VisualTile glyph={glyph} tone={tone}/><Text style={s.featureLabel}>{label}</Text></View>;
 }
 export function WelcomeArtwork({compact=false}:{compact?:boolean}) {
-  return <View style={s.welcome}><Image accessible={false} source={{uri:mentorArtwork}} style={[s.welcomeArt,compact&&{height:84}]} resizeMode="contain"/><Text accessibilityRole="header" style={s.welcomeTitle}>Your exam journey starts here</Text><Text style={s.welcomeBody}>Practice, learn and track your progress with verified learning tools.</Text>{!compact&&<View style={s.featureRow}><FeatureTile glyph="✓" label="Verified practice"/><FeatureTile glyph="✦" label="Smart revision" tone={visual.peach}/><FeatureTile glyph="↗" label="Track progress" tone={visual.mint}/></View>}</View>;
+  return <View style={[s.welcome,compact&&s.welcomeCompact]}><Image accessible={false} importantForAccessibility="no" source={{uri:mentorArtwork}} style={[s.welcomeArt,compact&&{height:84}]} resizeMode="contain"/><Text accessibilityRole="header" style={[s.welcomeTitle,compact&&s.welcomeTitleCompact]}>Your exam journey starts here</Text><Text style={s.welcomeBody}>Practice, learn and track your progress with verified learning tools.</Text>{!compact&&<View style={s.featureRow}><FeatureTile glyph="✓" label="Verified practice"/><FeatureTile glyph="✦" label="Smart revision" tone={visual.peach}/><FeatureTile glyph="↗" label="Track progress" tone={visual.mint}/></View>}</View>;
 }
 export function BrandMark() {
   return <View style={s.brandRow}><View accessible={false} style={s.brandIcon}><GradientFill/><Text style={s.brandGlyph}>T</Text></View><Text accessibilityRole="header" style={s.brand}>Tayar<Text style={{color:visual.violet}}>.ai</Text></Text></View>;
@@ -32,6 +32,8 @@ export function MentorBanner({title, description, action, onPress}: {title:strin
 }
 const s=StyleSheet.create({
   welcome:{alignItems:"center",gap:12,marginBottom:16},
+  welcomeCompact:{gap:8,marginBottom:12},
+  welcomeTitleCompact:{fontSize:25,lineHeight:30},
   welcomeArt:{width:"100%",height:170},
   welcomeTitle:{color:colors.textPrimary,fontWeight:"900",fontSize:29,lineHeight:34,textAlign:"center"},
   welcomeBody:{color:colors.textSecondary,fontSize:15,lineHeight:22,textAlign:"center"},

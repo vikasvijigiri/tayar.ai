@@ -6,9 +6,11 @@ tags:
     clearState: true
 - takeScreenshot: 00-auth-phone-empty
 - scrollUntilVisible:
-    element: "Indian phone number"
+    element:
+      id: "auth-phone"
     direction: DOWN
-- tapOn: "Indian phone number"
+- tapOn:
+    id: "auth-phone"
 - inputText: "12345"
 - hideKeyboard
 - scrollUntilVisible:

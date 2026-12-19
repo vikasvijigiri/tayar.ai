@@ -12,4 +12,4 @@ Release acceptance requires exact-revision evidence, not an inventory of install
 | Operations | GlitchTip, Prometheus, Grafana, restore and rollback exercises |
 | Governance | Allure, ReportPortal, MkDocs, OpenProject, Backstage, Woodpecker, OPA |
 
-External service prerequisites and independent review remain explicit blockers; do not fabricate evidence. Owner must approve licensing, actual disclosure channel and reviewer policy. Current direct audit-tool pins pip-audit 2.10.1 and PyYAML 6.0.5 are from successful CI installation logs 155417365769 and 155417365967. They are version pins, not hash-locked transitive environments. No claim of a new Scorecard result is made.
+External service prerequisites and independent review remain explicit blockers; do not fabricate evidence. Owner must approve licensing, actual disclosure channel and reviewer policy. The CPython 3.12 Linux x86-64 backend and engineering test environments and isolated pip-audit scanner now have SHA-256 wheel locks; vulnerability checks target the resolved versions rather than freshly resolving direct requirements. The Scorecard report for each candidate is still required separately.

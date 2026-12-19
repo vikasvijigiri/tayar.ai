@@ -67,6 +67,12 @@ def verify_direct(direct, locked):
             raise ValueError(f"Lock is missing or differs from direct pin: {name}{pin[1]}=={pin[0]}")
 
 
+def verify_subset(base, extended, label):
+    for name, pin in base.items():
+        if extended.get(name) != pin:
+            raise ValueError(f"{label} resolved wheel mismatch: {name}")
+
+
 def generate(wheels, requirements, output):
     direct = direct_requirements(requirements)
     result = {}
@@ -93,6 +99,8 @@ def verify():
         ("backend/requirements.txt", "backend/requirements-linux-x86_64-py312.lock"),
         ("backend/requirements-dev.txt", "backend/requirements-dev-linux-x86_64-py312.lock"),
         ("monitoring/requirements.txt", "monitoring/requirements-linux-x86_64-py312.lock"),
+        ("audits/engineering/python-ci-requirements.txt", "audits/engineering/python-ci-linux-x86_64-py312.lock"),
+        ("audits/engineering/pip-audit-requirements.txt", "audits/engineering/pip-audit-linux-x86_64-py312.lock"),
     )
     locks = []
     for requirements, lock in pairs:
@@ -100,11 +108,10 @@ def verify():
         verify_direct(direct_requirements(ROOT / requirements), locked)
         locks.append(locked)
         print(f"{lock}: {len(locked)} exact SHA256 pins")
-    runtime, development, _ = locks
-    for name, pin in runtime.items():
-        if development.get(name) != pin:
-            raise ValueError(f"Runtime/development resolved wheel mismatch: {name}")
-    print("Direct dependency pins match; development includes the identical runtime wheel set.")
+    runtime, development, _, engineering, _ = locks
+    verify_subset(runtime, development, "Runtime/development")
+    verify_subset(development, engineering, "Development/engineering")
+    print("Runtime, development and engineering share identical inherited wheel sets.")
 
 
 def main():

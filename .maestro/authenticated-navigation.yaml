@@ -5,9 +5,11 @@ tags:
 - launchApp:
     clearState: true
 - scrollUntilVisible:
-    element: "Indian phone number"
+    element:
+      id: "auth-phone"
     direction: DOWN
-- tapOn: "Indian phone number"
+- tapOn:
+    id: "auth-phone"
 - inputText: "${TEST_PHONE}"
 - hideKeyboard
 - scrollUntilVisible:
@@ -15,9 +17,11 @@ tags:
     direction: DOWN
 - tapOn: "^Continue$"
 - scrollUntilVisible:
-    element: "SMS verification code"
+    element:
+      id: "auth-otp"
     direction: DOWN
-- tapOn: "SMS verification code"
+- tapOn:
+    id: "auth-otp"
 - inputText: "${TEST_OTP}"
 - hideKeyboard
 - scrollUntilVisible:

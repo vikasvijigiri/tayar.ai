@@ -51,3 +51,16 @@ def test_include_cycle_rejected(tmp_path):
     path.write_text("-r requirements.txt\n")
     with pytest.raises(ValueError, match="Recursive requirements include"):
         locks.direct_requirements(path)
+
+
+@pytest.mark.parametrize("extra_pin", [None, ("2", "", "a" * 64), ("1", "", "b" * 64)])
+def test_inherited_transitive_wheel_pin_cannot_drift(extra_pin):
+    base = {"transitive": ("1", "", "a" * 64)}
+    extended = {} if extra_pin is None else {"transitive": extra_pin}
+    with pytest.raises(ValueError, match="Development/engineering resolved wheel mismatch"):
+        locks.verify_subset(base, extended, "Development/engineering")
+
+
+def test_identical_inherited_wheel_pins_allow_additional_tools():
+    base = {"transitive": ("1", "", "a" * 64)}
+    locks.verify_subset(base, {**base, "tool": ("2", "", "b" * 64)}, "Development/engineering")

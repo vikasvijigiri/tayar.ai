@@ -11,6 +11,7 @@ module.exports = {
     "src/components/PageHeader.tsx",
     "src/components/PremiumVisuals.tsx",
     "src/components/CourseDiscovery.tsx",
+    "src/theme/authLayout.ts",
   ],
   coverageDirectory: "../audit-reports/engineering/component-coverage",
   coverageReporters: ["text", "json-summary"],
