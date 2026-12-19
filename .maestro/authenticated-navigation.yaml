@@ -4,46 +4,108 @@ tags:
 ---
 - launchApp:
     clearState: true
-- tapOn: "Indian phone number"
+- scrollUntilVisible:
+    element:
+      id: "auth-phone"
+    direction: DOWN
+- tapOn:
+    id: "auth-phone"
 - inputText: "${TEST_PHONE}"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "^Continue$"
+    direction: DOWN
 - tapOn: "^Continue$"
-- assertVisible: "SMS verification code"
-- tapOn: "SMS verification code"
+- scrollUntilVisible:
+    element:
+      id: "auth-otp"
+    direction: DOWN
+- tapOn:
+    id: "auth-otp"
 - inputText: "${TEST_OTP}"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "^Verify$"
+    direction: DOWN
 - tapOn: "^Verify$"
-- assertVisible: "One step closer"
-- takeScreenshot: 01-today
-# Exercise the main navigation destinations.
+- extendedWaitUntil:
+    visible: "Your learning dashboard"
+    timeout: 30000
+- takeScreenshot: today
 - tapOn: "^Learn$"
-- assertVisible: "Learn at your pace."
-- takeScreenshot: 02-learn
-- tapOn: "^Practice$"
-- assertVisible: "Practice with purpose."
-- assertVisible: "SOURCE-VERIFIED CONTENT"
-- takeScreenshot: 03-practice
+- assertVisible: "Choose your exam"
+- takeScreenshot: learn
+- scrollUntilVisible:
+    element: "^SSC$"
+    direction: DOWN
+- tapOn: "^SSC$"
+- scrollUntilVisible:
+    element: "View SSC CGL course details"
+    direction: DOWN
+- assertNotVisible: "View RRB NTPC course details"
+- scrollUntilVisible:
+    element: "^RRB$"
+    direction: UP
+- tapOn: "^RRB$"
+- scrollUntilVisible:
+    element: "View RRB NTPC course details"
+    direction: DOWN
+- tapOn: "View RRB NTPC course details"
+- extendedWaitUntil:
+    visible: "Course overview"
+    timeout: 15000
+- takeScreenshot: course-details
+- scrollUntilVisible:
+    element: "Start verified practice →"
+    direction: DOWN
+- tapOn: "Start verified practice →"
+- assertVisible: "Practice / Quiz"
+- scrollUntilVisible:
+    element: "SOURCE-VERIFIED CONTENT"
+    direction: DOWN
+- takeScreenshot: practice
+- scrollUntilVisible:
+    element: "Answer option A:.*"
+    direction: DOWN
+- tapOn: "Answer option A:.*"
+- scrollUntilVisible:
+    element: "Submit answer"
+    direction: DOWN
+- tapOn: "Submit answer"
+- extendedWaitUntil:
+    visible: "Step-by-step explanation"
+    timeout: 30000
+- takeScreenshot: answer-result
 - tapOn: "^Progress$"
-- assertVisible: "Look how far"
-- takeScreenshot: 04-progress
-# Exercise the revision workspace and its navigation actions.
+- assertVisible: "Your Progress"
+- takeScreenshot: progress
+- scrollUntilVisible:
+    element: "Your revision plan"
+    direction: DOWN
 - tapOn: "Your revision plan"
-- assertVisible: "CURRENT PRIORITY"
-- takeScreenshot: 05-revision
-- tapOn: "Go to practice workspace →"
-- assertVisible: "Practice with purpose."
-- takeScreenshot: 06-practice-from-revision
-# Check the account/service screen and all read-only service diagnostics.
-- tapOn: "^Today$"
-- tapOn: "Open profile and settings"
-- assertVisible: "Learning services."
-- tapOn: "Test core service checks"
-- assertVisible: "Liveness"
-- assertVisible: "Readiness"
-- assertVisible: "App configuration"
-- assertVisible: "Prometheus metrics are restricted"
-- assertVisible: "Verified question bank"
-- assertVisible: "Analytics summary"
-- assertVisible: "Attempt history"
-- takeScreenshot: 07-services
+- assertVisible: "Revision & saved practice"
+- takeScreenshot: revision
+- tapOn: "^Profile$"
+- assertVisible: "My Profile"
+- takeScreenshot: profile
+- scrollUntilVisible:
+    element: "View membership"
+    direction: DOWN
+- tapOn: "View membership"
+- assertVisible: "Upgrade to Tayar Pro"
+- takeScreenshot: pro-checkout
+- scrollUntilVisible:
+    element: "Purchases unavailable"
+    direction: DOWN
+- assertVisible: "Purchases unavailable"
+- scrollUntilVisible:
+    element: "← Back to profile"
+    direction: UP
+- tapOn: "← Back to profile"
+- scrollUntilVisible:
+    element: "Sign out securely"
+    direction: DOWN
 - tapOn: "Sign out securely"
-- assertVisible: "Continue with Google"
-- takeScreenshot: 08-signed-out
+- scrollUntilVisible:
+    element: "Continue with Google"
+    direction: DOWN

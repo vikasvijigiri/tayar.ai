@@ -1,0 +1,4 @@
+# CPython 3.12, Linux x86_64, binary wheels only.
+# Generated from resolved upstream wheels; direct and transitive dependencies are pinned.
+# Refresh as documented in backend/DEPENDENCY_LOCKS.md; do not edit hashes manually.
+pyyaml==6.0.5 --hash=sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426

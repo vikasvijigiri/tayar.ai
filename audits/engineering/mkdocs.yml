@@ -1,0 +1,5 @@
+site_name: Tayar Engineering
+docs_dir: site-docs
+site_dir: ../../audit-reports/engineering/site
+nav:
+  - Audit framework status: index.md

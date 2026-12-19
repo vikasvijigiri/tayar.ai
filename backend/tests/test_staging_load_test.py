@@ -1,8 +1,17 @@
 import asyncio
 
+import httpx
 import pytest
 
-from scripts.staging_load_test import PROFILES, Phase, percentile, run_phase, validate_staging_url
+from scripts.staging_load_test import (
+    PROFILES,
+    Phase,
+    percentile,
+    run_phase,
+    validate_staging_target,
+    validate_staging_url,
+    verify_staging_identity,
+)
 
 
 @pytest.mark.parametrize(
@@ -15,6 +24,9 @@ from scripts.staging_load_test import PROFILES, Phase, percentile, run_phase, va
         "https://user:pass@staging.example.com",
         "https://example.com",
         "https://localhost",
+        "https://tayar-ai-api.onrender.com",
+        "https://staging.example.com/path",
+        "https://staging.example.com:8443",
     ],
 )
 def test_staging_target_guard_rejects_unsafe_urls(url):
@@ -46,3 +58,41 @@ def test_load_phase_counts_each_failed_request_once():
     assert result["requests"] == 2
     assert result["error_count"] == 2
     assert result["error_rate"] == 1.0
+
+
+QA = "https://tayar-staging.onrender.com"
+SHA = "a" * 40
+
+
+@pytest.mark.parametrize("approved,sha", [("", SHA), ("https://other-test.example", SHA), (QA, "short"), (QA, "x" * 40)])
+def test_staging_target_must_match_approved_origin_and_commit(approved, sha):
+    with pytest.raises(ValueError):
+        validate_staging_target(QA, approved, sha)
+
+
+def test_staging_target_accepts_exact_approval():
+    assert validate_staging_target(QA, QA + "/", SHA) == QA
+
+
+@pytest.mark.parametrize("status,body", [
+    (200, {"environment": "production", "revision": SHA}),
+    (200, {"environment": "staging", "revision": "b" * 40}),
+    (302, {"environment": "staging", "revision": SHA}),
+    (200, {"environment": "staging", "revision": SHA, "unexpected": True}),
+])
+def test_identity_guard_blocks_wrong_target(status, body):
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(status, json=body))) as client:
+            with pytest.raises(RuntimeError, match="refusing load"):
+                await verify_staging_identity(client, QA, SHA)
+    asyncio.run(run())
+
+
+def test_identity_guard_passes_exact_revision():
+    def handler(request):
+        assert request.url == httpx.URL(f"{QA}/health/identity")
+        return httpx.Response(200, json={"environment": "staging", "revision": SHA})
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await verify_staging_identity(client, QA, SHA)
+    asyncio.run(run())

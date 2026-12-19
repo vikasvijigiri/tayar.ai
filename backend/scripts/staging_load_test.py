@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,7 +15,7 @@ import httpx
 MAX_WORKERS = 20
 REQUEST_INTERVAL_SECONDS = 0.25
 ENDPOINTS = (("/health", 200), ("/v1/config", 200))
-PRODUCTION_HOSTS = {"api.tayar.ai", "app.tayar.ai", "tayar.ai", "www.tayar.ai"}
+PRODUCTION_HOSTS = {"api.tayar.ai", "app.tayar.ai", "tayar.ai", "www.tayar.ai", "tayar-ai-api.onrender.com"}
 @dataclass(frozen=True)
 class Phase:
     name: str
@@ -33,13 +34,28 @@ def validate_staging_url(value: str) -> str:
     labels = host.split(".") if host else []
     if parsed.scheme != "https" or not host or parsed.username or parsed.password:
         raise ValueError("STAGING_API_BASE_URL must be HTTPS and contain no embedded credentials.")
-    if parsed.query or parsed.fragment:
-        raise ValueError("STAGING_API_BASE_URL must not contain a query or fragment.")
+    if parsed.query or parsed.fragment or parsed.path not in ("", "/") or parsed.port not in (None, 443):
+        raise ValueError("STAGING_API_BASE_URL must be an HTTPS origin on the default port.")
     if host in PRODUCTION_HOSTS:
         raise ValueError("Production hosts are explicitly blocked.")
     if not any(token in label for label in labels for token in ("staging", "preview", "test", "qa")):
         raise ValueError("Target hostname must contain a staging, preview, test or qa label.")
     return value.strip().rstrip("/")
+
+
+def validate_staging_target(value: str, approved_url: str, revision: str) -> str:
+    target = validate_staging_url(value)
+    if not approved_url or target != validate_staging_url(approved_url):
+        raise ValueError("Exact approved QA origin required.")
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Exact immutable candidate SHA required.")
+    return target
+
+
+async def verify_staging_identity(client: httpx.AsyncClient, base_url: str, revision: str) -> None:
+    response = await client.get(f"{base_url}/health/identity")
+    if response.status_code != 200 or response.json() != {"environment": "staging", "revision": revision}:
+        raise RuntimeError("Staging identity or revision mismatch; refusing load.")
 def percentile(values: list[float], fraction: float) -> float:
     if not values:
         return 0.0
@@ -90,26 +106,31 @@ async def run_phase(client: httpx.AsyncClient, base_url: str, phase: Phase) -> d
         "sample_failures": failures[:10],
     }
 async def main() -> int:
-    base_url = validate_staging_url(os.environ.get("STAGING_API_BASE_URL", ""))
+    expected_sha = os.environ.get("STAGING_EXPECTED_SHA", "")
+    base_url = validate_staging_target(os.environ.get("STAGING_API_BASE_URL", ""),
+                                       os.environ.get("QA_APPROVED_API_BASE_URL", ""), expected_sha)
     profile_name = os.environ.get("LOAD_PROFILE", "smoke")
     if profile_name not in PROFILES:
         raise ValueError("Invalid LOAD_PROFILE; choose smoke, ramp, spike, soak or release.")
     p95_limit = float(os.environ.get("STAGING_LOAD_P95_LIMIT_MS", "2000"))
     max_error_rate = float(os.environ.get("STAGING_LOAD_MAX_ERROR_RATE", "0.01"))
     report = {
-        "target_host": urlsplit(base_url).hostname, "profile": profile_name,
+        "target_host": urlsplit(base_url).hostname, "revision": expected_sha, "profile": profile_name,
         "method_policy": "GET only; no authenticated routes; no writes; no metrics endpoint",
         "generated_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()), "phases": [],
     }
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(10,connect=5),
         limits=httpx.Limits(max_connections=MAX_WORKERS,max_keepalive_connections=MAX_WORKERS),
+        follow_redirects=False,
     ) as client:
         for phase in PROFILES[profile_name]:
+            await verify_staging_identity(client, base_url, expected_sha)
             result = await run_phase(client,base_url,phase)
             report["phases"].append(result)
             print("{}: requests={} p95={}ms errors={:.2%}".format(
                 phase.name,result["requests"],result["latency_ms"]["p95"],result["error_rate"]))
+        await verify_staging_identity(client, base_url, expected_sha)
     output = Path(os.environ.get("STAGING_LOAD_REPORT","qa-artifacts/staging-load-report.json"))
     output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
