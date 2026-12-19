@@ -1,6 +1,9 @@
 """Regression tests for the read-only collector; no remote API or secrets."""
 import copy
 import importlib.util
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -22,7 +25,7 @@ class MockGitHub:
         self.jobs = {}
         for kind, run_id in self.run_ids.items():
             path, events = collector.WORKFLOWS[kind]
-            event = "workflow_dispatch" if kind == "mobile" else "push"
+            event = "workflow_dispatch" if kind in {"engineering", "mobile"} else "push"
             assert event in events
             self.runs[run_id] = {
                 "id": run_id, "run_attempt": 1, "path": path, "head_sha": SHA,
@@ -89,6 +92,20 @@ class ReleaseEvidenceTests(unittest.TestCase):
         self.api.runs[self.api.run_ids["mobile"]]["event"] = "push"
         self.assertEqual(self.evidence()["authenticated_e2e"]["status"], "unverified")
 
+    def test_push_engineering_cannot_pass_release_coverage(self):
+        self.api.runs[self.api.run_ids["engineering"]]["event"] = "push"
+        self.assertEqual(self.evidence()["backend"]["status"], "unverified")
+
+    def test_skipped_release_coverage_cannot_pass(self):
+        job = self.api.find_job("engineering", "python")
+        next(step for step in job["steps"] if step["name"].startswith("Enforce 90 percent"))["conclusion"] = "skipped"
+        self.assertEqual(self.evidence()["backend"]["status"], "not_run")
+
+    def test_missing_release_coverage_cannot_pass(self):
+        job = self.api.find_job("engineering", "python")
+        job["steps"] = [step for step in job["steps"] if not step["name"].startswith("Enforce 90 percent")]
+        self.assertEqual(self.evidence()["backend"]["status"], "unverified")
+
     def test_skipped_auth_step_cannot_pass(self):
         job = self.api.find_job("mobile", "Android emulator UI regression")
         next(step for step in job["steps"] if step["name"].startswith("Enforce authenticated"))["conclusion"] = "skipped"
@@ -136,6 +153,44 @@ class ReleaseEvidenceTests(unittest.TestCase):
         step = next(step for step in job["steps"] if step["name"].startswith("Enforce approved"))
         job["steps"].append(copy.deepcopy(step))
         self.assertEqual(self.evidence()["visual"]["status"], "unverified")
+
+
+class CoverageGateTests(unittest.TestCase):
+    def run_gate(self, xml=None):
+        script = Path(__file__).with_name("check-release-coverage.py")
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "coverage.xml"
+            if xml is not None:
+                report.write_text(xml, encoding="utf-8")
+            return subprocess.run(
+                [sys.executable, str(script), str(report)], capture_output=True, text=True
+            )
+
+    def test_at_exact_threshold_passes(self):
+        result = self.run_gate('<coverage lines-covered="90" lines-valid="100"/>')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_above_threshold_passes(self):
+        result = self.run_gate('<coverage lines-covered="91" lines-valid="100"/>')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_prior_reported_coverage_fails_release(self):
+        result = self.run_gate('<coverage lines-covered="1782" lines-valid="2322"/>')
+        self.assertEqual(result.returncode, 1)
+
+    def test_rounded_rate_cannot_pass(self):
+        result = self.run_gate('<coverage line-rate="0.9" lines-covered="89999" lines-valid="100000"/>')
+        self.assertEqual(result.returncode, 1)
+
+    def test_invalid_reports_fail(self):
+        for xml in (
+            None, "<coverage>", "<not-coverage/>", "<coverage/>",
+            '<coverage lines-covered="0" lines-valid="0"/>',
+            '<coverage lines-covered="11" lines-valid="10"/>',
+            '<coverage lines-covered="-1" lines-valid="10"/>',
+        ):
+            with self.subTest(xml=xml):
+                self.assertEqual(self.run_gate(xml).returncode, 1)
 
 
 if __name__ == "__main__":

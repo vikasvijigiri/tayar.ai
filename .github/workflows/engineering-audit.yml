@@ -4,6 +4,11 @@ on:
     branches: ["audit/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      require_release_coverage:
+        description: Enforce the 90% application line coverage release threshold
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -45,6 +50,9 @@ jobs:
         if: always()
         working-directory: backend
         run: PYTHONPATH=. pytest tests -q --cov=app --cov-report=term-missing --cov-report=xml:../audit-reports/engineering/coverage.xml --junitxml=../audit-reports/engineering/backend-junit.xml
+      - name: Enforce 90 percent application line coverage for release
+        if: github.event_name == 'workflow_dispatch' && inputs.require_release_coverage
+        run: python3 audits/engineering/check-release-coverage.py audit-reports/engineering/coverage.xml
       - name: Allure report from actual JUnit
         if: always()
         run: |
