@@ -21,7 +21,7 @@ fixture_check(requirement) := {
 }
 
 fixture_event(workflow) := "workflow_dispatch" if {
-  workflow in [".github/workflows/mobile-e2e.yml", ".github/workflows/release-rollback.yml"]
+  workflow in [".github/workflows/engineering-audit.yml", ".github/workflows/mobile-e2e.yml", ".github/workflows/release-rollback.yml"]
 } else := "push"
 
 fixture := {
@@ -87,6 +87,21 @@ test_wrong_step_revision_denied if {
   not allow with input as candidate
 }
 
+
+test_missing_or_skipped_release_coverage_denied if {
+  checks := [check | some check in fixture.gates.backend.checks; check.step != "Enforce 90 percent application line coverage for release"]
+  candidate := json.patch(fixture, [{"op":"replace","path":"/gates/backend/checks","value":checks}])
+  not allow with input as candidate
+  skipped := [object.union(check, {"status": "not_run"}) | some check in fixture.gates.backend.checks; check.step == "Enforce 90 percent application line coverage for release"]
+  combined := array.concat(checks, skipped)
+  candidate_skipped := json.patch(fixture, [{"op":"replace","path":"/gates/backend/checks","value":combined}])
+  not allow with input as candidate_skipped
+}
+
+test_push_engineering_evidence_denied if {
+  candidate := json.patch(fixture, [{"op": "replace", "path": "/gates/backend/checks/0/event", "value": "push"}])
+  not allow with input as candidate
+}
 
 test_missing_signing_or_upload_denied if {
   every step in ["Sign QA app and instrumentation APKs with one verified QA key", "Upload installable Android APK"] {

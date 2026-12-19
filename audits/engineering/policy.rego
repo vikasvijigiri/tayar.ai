@@ -21,6 +21,11 @@ required_checks := {
     [
       ".github/workflows/engineering-audit.yml",
       "python",
+      "Enforce 90 percent application line coverage for release"
+    ],
+    [
+      ".github/workflows/engineering-audit.yml",
+      "python",
       "Ruff baseline"
     ]
   ],
@@ -128,7 +133,6 @@ required_checks := {
 
 allowed_events := {
   ".github/workflows/engineering-audit.yml": [
-    "push",
     "workflow_dispatch"
   ],
   ".github/workflows/security.yml": [
