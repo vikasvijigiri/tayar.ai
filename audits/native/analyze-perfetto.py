@@ -1,4 +1,5 @@
 """Analyze real Perfetto data, failing closed if there is no target app CPU evidence."""
+from collections import Counter
 import json
 import math
 import sys
@@ -12,13 +13,22 @@ SELECT count(*) AS samples, count(DISTINCT s.utid) AS threads,
 FROM sched s JOIN thread t USING (utid) JOIN process p USING (upid)
 WHERE {APP_FILTER} AND s.dur > 0
 """
+# Unspecified/empty tags carry no classification evidence. Perfetto encodes
+# multiple jank reasons on the same surface frame as comma-separated labels.
+CLASSIFIED = "f.jank_type IS NOT NULL AND trim(f.jank_type) NOT IN ('', 'Unspecified')"
 FRAME_QUERY = f"""
 SELECT count(*) AS frames,
-       coalesce(sum(CASE WHEN f.jank_type IS NOT NULL AND f.jank_type != 'None' THEN 1 ELSE 0 END), 0) AS flagged_frames,
-       coalesce(sum(CASE WHEN f.jank_type IS NOT NULL THEN 1 ELSE 0 END), 0) AS classified_frames,
+       coalesce(sum(CASE WHEN {CLASSIFIED} AND trim(f.jank_type) != 'None' THEN 1 ELSE 0 END), 0) AS flagged_frames,
+       coalesce(sum(CASE WHEN {CLASSIFIED} THEN 1 ELSE 0 END), 0) AS classified_frames,
        coalesce(avg(f.dur), 0) AS mean_ns, coalesce(max(f.dur), 0) AS max_ns
 FROM actual_frame_timeline_slice f JOIN process p USING (upid)
 WHERE {APP_FILTER} AND f.dur > 0
+"""
+FRAME_REASONS_QUERY = f"""
+SELECT f.jank_type, count(*) AS samples
+FROM actual_frame_timeline_slice f JOIN process p USING (upid)
+WHERE {APP_FILTER} AND f.dur > 0 AND {CLASSIFIED} AND trim(f.jank_type) != 'None'
+GROUP BY f.jank_type
 """
 DATA_LOSS_QUERY = "SELECT coalesce(sum(value), 0) AS data_loss FROM stats WHERE severity = 'data_loss' AND value > 0"
 
@@ -40,15 +50,40 @@ def analyze(tp):
     if bounds.duration_ns < 3_000_000_000 or cpu.samples <= 0 or cpu.cpu_ns <= 0:
         raise ValueError("Trace is empty, too short, or lacks target app CPU scheduling evidence")
     data_loss = one(tp, DATA_LOSS_QUERY).data_loss
+    if data_loss != 0:
+        raise ValueError(f"Trace reports a data-loss counter sum of {data_loss}; refusing incomplete performance evidence")
     frames = one(tp, FRAME_QUERY)
     if not (0 <= frames.flagged_frames <= frames.classified_frames <= frames.frames):
         raise ValueError("Inconsistent FrameTimeline aggregates")
     if any(not math.isfinite(value) for value in (frames.mean_ns, frames.max_ns, cpu.cpu_ns)):
         raise ValueError("Non-finite trace aggregate")
+    reason_counts = Counter()
+    grouped_samples = 0
+    for group in tp.query(FRAME_REASONS_QUERY):
+        reasons = {reason.strip() for reason in group.jank_type.split(",")}
+        if group.samples <= 0 or not reasons or reasons & {"", "None", "Unspecified"}:
+            raise ValueError("Invalid FrameTimeline reason group")
+        grouped_samples += group.samples
+        for reason in reasons:
+            reason_counts[reason] += group.samples
+    if grouped_samples != frames.flagged_frames:
+        raise ValueError("FrameTimeline reason groups do not match flagged frame samples")
+    classification_status = (
+        "not_available" if frames.classified_frames == 0
+        else "partial" if frames.classified_frames < frames.frames
+        else "measured"
+    )
     frame_report = (
         {"status": "measured", "surface_frame_samples": frames.frames,
          "classified_samples": frames.classified_frames,
          "flagged_jank_samples": frames.flagged_frames,
+         "jank_classification_status": classification_status,
+         "flagged_jank_fraction_of_classified": (
+             round(frames.flagged_frames / frames.classified_frames, 4)
+             if frames.classified_frames else None
+         ),
+         # Multiple reasons may apply to one frame; do not sum across types.
+         "jank_reason_samples": dict(sorted(reason_counts.items())),
          "mean_sample_duration_ms": ms(frames.mean_ns), "maximum_sample_duration_ms": ms(frames.max_ns)}
         if frames.frames else {"status": "not_available", "surface_frame_samples": 0}
     )
