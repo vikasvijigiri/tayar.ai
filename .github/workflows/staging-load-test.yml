@@ -32,7 +32,8 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-linux-x86_64-py312.lock
       - name: Install runtime-only dependencies
-        run: pip install --require-hashes --only-binary=:all: -r backend/requirements-linux-x86_64-py312.lock
+        run: |
+          pip install --require-hashes --only-binary=:all: -r backend/requirements-linux-x86_64-py312.lock
       - name: Run bounded staging-only read workload
         working-directory: backend
         env:
