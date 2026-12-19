@@ -163,6 +163,9 @@ async def get_session(session_id: UUID, ctx: Learner = Depends(authenticated_lea
     # The explicit projection is a second boundary against future upstream changes.
     fields = ("id", "exam_id", "question_text", "options", "source_document", "source_page")
     by_id = {q["id"]: {k: q.get(k) for k in fields} for q in questions if q.get("id") in ids}
+    # Do not return arbitrary session columns if the provider expands its projection.
+    session = {k: session[k] for k in ("id", "exam_id", "mode", "created_at", "expires_at",
+                                      "completed_at", "question_ids") if k in session}
     session["questions"] = [by_id[qid] for qid in ids if qid in by_id]
     session["unavailable_question_count"] = len(ids) - len(by_id)
     answers = await rows(ctx, "practice_session_answers", {

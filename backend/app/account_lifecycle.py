@@ -111,6 +111,8 @@ async def _request_lifecycle(request: Request, idempotency_key: UUID, *, recover
         if not isinstance(body, dict) or set(body) != {"request_id", "status"} or body["status"] != expected:
             raise ValueError("Invalid receipt")
         receipt = str(UUID(body["request_id"]))
+        if receipt != str(idempotency_key):
+            raise ValueError("Receipt does not match request")
     except (ValueError, TypeError, AttributeError) as exc:
         raise HTTPException(502, f"Invalid {action} receipt.") from exc
     return JSONResponse({"request_id": receipt, "status": expected}, status_code=202,
