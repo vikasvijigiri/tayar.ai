@@ -62,6 +62,6 @@ tr -d '\r\n' < "$backup/key-password" | gh secret set ANDROID_KEY_PASSWORD --rep
 printf '%s' "$fingerprint" | gh variable set ANDROID_RELEASE_CERT_SHA256 --repo "$repo" --env "$environment"
 actual=$(gh secret list --repo "$repo" --env "$environment" --json name --jq '.[].name' | grep -Ec "$names")
 [[ $actual == 4 ]] || die 'Not all four secrets are present.'
-[[ $(gh variable get ANDROID_RELEASE_CERT_SHA256 --repo "$repo" --env "$environment") == "$fingerprint" ]] || die 'Fingerprint variable did not match.'
+[[ $(gh variable list --repo "$repo" --env "$environment" --json name,value --jq '.[] | select(.name == "ANDROID_RELEASE_CERT_SHA256") | .value') == "$fingerprint" ]] || die 'Fingerprint variable did not match.'
 printf 'Provisioned the production signing environment. Public certificate SHA256: %s\n' "$fingerprint"
 printf 'Keep your private backup available for every future app update. No release was dispatched.\n'
