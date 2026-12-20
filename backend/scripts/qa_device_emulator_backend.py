@@ -30,7 +30,7 @@ ENVIRONMENT = {
     "LEARNER_SERVICES_ENABLED": "false",
 }
 FORBIDDEN = (
-    "FIREBASE_SERVICE_ACCOUNT_JSON", "FIREBASE_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS",
+    "FIREBASE_SERVICE_ACCOUNT_JSON", "GOOGLE_APPLICATION_CREDENTIALS",
     "FIREBASE_PRODUCTION_PROJECT_ID", "FIREBASE_STAGING_PROJECT_ID",
     "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY",
     "GROQ_API_KEY", "GEMINI_API_KEY", "CEREBRAS_API_KEY",
@@ -40,6 +40,15 @@ FORBIDDEN = (
 def require_isolation(environ: dict[str, str]) -> None:
     if any(environ.get(key) != value for key, value in ENVIRONMENT.items()):
         raise RuntimeError("Exact isolated device emulator configuration required")
+    # firebase emulators:exec injects JSON for the demo project. Accept only
+    # that project; the Admin SDK is initialized with explicit options below.
+    if environ.get("FIREBASE_CONFIG"):
+        try:
+            supplied = json.loads(environ["FIREBASE_CONFIG"])
+        except (ValueError, TypeError):
+            raise RuntimeError("Invalid or file-based Firebase config prohibited") from None
+        if not isinstance(supplied, dict) or supplied.get("projectId") != PROJECT:
+            raise RuntimeError("Alternate Firebase config prohibited")
     if environ.get("GOOGLE_CLOUD_PROJECT") not in (None, "", PROJECT) or any(environ.get(key) for key in FORBIDDEN):
         raise RuntimeError("Cloud/provider credentials and alternate routing are prohibited")
 

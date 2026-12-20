@@ -211,11 +211,15 @@ class BackendIsolationTests(unittest.TestCase):
         backend = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(backend)
         backend.require_isolation(dict(backend.ENVIRONMENT))
+        backend.require_isolation({**backend.ENVIRONMENT, "FIREBASE_CONFIG": '{"projectId":"demo-tayar-device"}'})
         for alteration in (
             {"FIREBASE_AUTH_EMULATOR_HOST": "example.com:9099"},
             {"FIRESTORE_EMULATOR_HOST": "example.com:8080"},
             {"FIREBASE_PROJECT_ID": "production"},
             {"FIREBASE_SERVICE_ACCOUNT_JSON": "forbidden"},
+            {"FIREBASE_CONFIG": '{"projectId":"production"}'},
+            {"FIREBASE_CONFIG": "config.json"},
+            {"FIREBASE_CONFIG": "[]"},
             {"GOOGLE_CLOUD_PROJECT": "production"},
             {"GOOGLE_APPLICATION_CREDENTIALS": "/forbidden"},
             {"GROQ_API_KEY": "forbidden"},

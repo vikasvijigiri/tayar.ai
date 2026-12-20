@@ -197,7 +197,7 @@ jobs:
 
       - name: Install isolated Appium Android driver
         run: |
-          npm ci --prefix audits/native/appium --no-audit --no-fund
+          npm ci --prefix audits/native/appium --engine-strict --no-audit --no-fund
           (cd audits/native/appium && env -u APPIUM_HOME ./node_modules/.bin/appium driver list --installed)
       - name: Install visual comparison tools for native acceptance
         working-directory: audits/engineering
