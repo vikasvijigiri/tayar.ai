@@ -19,7 +19,7 @@ SHA = re.compile(r"[0-9a-f]{40}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
 
-def summarize(report, repository, candidate_sha, scope):
+def summarize(report, repository, candidate_sha, scope, require_exact_revision=False):
     if not REPOSITORY.fullmatch(repository) or not SHA.fullmatch(candidate_sha):
         raise ValueError("Invalid expected repository or candidate commit")
     if scope not in {"repository", "candidate"}:
@@ -32,8 +32,8 @@ def summarize(report, repository, candidate_sha, scope):
     scanned_sha = repo.get("commit")
     if not isinstance(scanned_sha, str) or not SHA.fullmatch(scanned_sha):
         raise ValueError("Scorecard report lacks a valid revision")
-    if scope == "candidate" and scanned_sha != candidate_sha:
-        raise ValueError("Scorecard candidate scan did not analyze the expected commit")
+    if (scope == "candidate" or require_exact_revision) and scanned_sha != candidate_sha:
+        raise ValueError("Scorecard scan did not analyze the expected commit")
 
     scanner = report.get("scorecard")
     if not isinstance(scanner, dict) or scanner.get("version") != "v5.3.0":
@@ -95,10 +95,13 @@ def main():
     parser.add_argument("--scope", choices=["repository", "candidate"], required=True)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--candidate-sha", required=True)
+    parser.add_argument("--require-exact-revision", action="store_true",
+                        help="Fail if the default branch scan is not the triggering commit")
     args = parser.parse_args()
     try:
         report = json.loads(args.input.read_text(encoding="utf-8"))
-        summary = summarize(report, args.repository, args.candidate_sha, args.scope)
+        summary = summarize(report, args.repository, args.candidate_sha, args.scope,
+                            require_exact_revision=args.require_exact_revision)
     except (OSError, ValueError) as exc:
         # The input can contain scanner details; avoid echoing them into logs.
         parser.exit(1, f"Invalid or unavailable Scorecard evidence: {type(exc).__name__}\n")

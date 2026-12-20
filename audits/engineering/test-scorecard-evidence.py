@@ -29,6 +29,15 @@ class ScorecardEvidenceTest(unittest.TestCase):
         self.assertEqual(summary["raw_score"], 3.2)
         self.assertEqual(summary["scope"], "repository_default_branch_and_metadata")
 
+    def test_main_push_requires_exact_full_repository_scan(self):
+        with self.assertRaisesRegex(ValueError, "expected commit"):
+            summarize(report(REPOSITORY_CHECKS, DEFAULT), REPO, CANDIDATE,
+                      "repository", require_exact_revision=True)
+        result = summarize(report(REPOSITORY_CHECKS), REPO, CANDIDATE,
+                           "repository", require_exact_revision=True)
+        self.assertTrue(result["revision_matches_candidate"])
+        self.assertEqual(len(result["checks"]), len(REPOSITORY_CHECKS))
+
     def test_exact_candidate_and_nonassessed_check(self):
         summary = summarize(report(), REPO, CANDIDATE, "candidate")
         self.assertTrue(summary["revision_matches_candidate"])

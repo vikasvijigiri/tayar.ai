@@ -1,0 +1,47 @@
+# Candidate engineering evidence — 2026-12-20
+
+This is a point-in-time register for `82cc4938bf78b8dd2e845324f20a3d526143d7a4` (PR #88), not a promotion approval. Job steps were independently read from GitHub Actions. Pending device jobs are not counted as passes. The currently deployed backend is an older revision.
+
+| Framework | Verified scope/result | Remaining gap |
+|---|---|---|
+| Opengrep | Run 50560169509, rules and scan passed | Re-run on main |
+| Ruff | Audit Python step passed | Re-run on main |
+| ESLint | Audit frontend zero-warning step passed | Re-run on main |
+| Radon | Complexity/maintainability reports generated | Complexity budget not assessed |
+| jscpd | Duplication report generated | Report is not a duplication budget |
+| dependency-cruiser | Dependency architecture step passed | Re-run on main |
+| Import Linter | Imports step passed | Re-run on main |
+| pytest | Backend CI: 667 passed, 2 skipped, 0 failures | Review skips |
+| coverage.py | 2171/2355 app lines (92.19%) | Branch coverage unmeasured |
+| Jest | 45/45 rendered component tests | Expand function coverage (68.42% within instrumented scope) |
+| React Native Testing Library | Same 45 rendered tests | Same scope limitation |
+| Maestro | Candidate native workflow in progress | Real report required |
+| Appium | Candidate native workflow in progress | Real report required |
+| Pixelmatch | Comparator smoke passed | Reviewed device baseline and difference result required |
+| Storybook | Web catalog build passed | Native catalog not assessed |
+| Android Accessibility Test Framework | Candidate native workflow in progress | Instrumented device result required |
+| MobSF | Latest candidate APK workflow in progress | Previous candidate 54/100, not current evidence |
+| OWASP ZAP | Local passive baseline step passed with existing reviewed exception | Authenticated isolated scan not verified |
+| Bandit | Baseline step passed | Re-run on main |
+| OpenSSF Scorecard | Four candidate checks 9.6; full default-branch scan 3.2 on ed8e932 | Full exact main scan after merge |
+| Trivy | HIGH/CRITICAL filesystem gate passed | Re-run on main |
+| Gitleaks | Redacted full history scan passed | Re-run on main |
+| Syft | CycloneDX SBOM generated | Inventory is not a vulnerability gate |
+| k6 | 12 local learner journeys, 231 assertions, 0 failures, p95 40.85 ms | Production load unmeasured |
+| Perfetto | Candidate native workflow in progress | Reviewed device budgets required |
+| GlitchTip | No service proof | Authorized instance and redacted smoke evidence |
+| Prometheus | Monitoring CI config/runtime passed | Production integration proof |
+| Grafana OSS | Monitoring CI config/runtime passed | Production integration proof |
+| Allure Report | Actual JUnit report generated | Re-run on main |
+| ReportPortal | No service proof | Authorized instance and ingestion test |
+| MkDocs | Strict build passed | Re-run on main |
+| OpenProject | No service proof | Authorized instance |
+| Backstage | Catalog contract tests passed | Runtime not provisioned |
+| Woodpecker CI | No runner proof | Authorized runner and job execution |
+| Open Policy Agent | Actual release policy unit tests passed | Protected acceptance with external evidence required |
+
+Sources: [Engineering Audit](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50560169508), [Dependency audit](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50560169506), [Backend CI](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50560169534), [Opengrep](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50560169509), [Monitoring CI](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50560169521), [Authenticated performance](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50560169600), [CodeQL aggregate](https://github.com/vikasvijigiri/tayar.ai/runs/156008851396), [Mobile E2E](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50560169514), [Android APK](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50560169524), [Device QA](https://github.com/vikasvijigiri/tayar.ai/actions/runs/50560169529).
+
+## Governance
+
+GitHub rulesets 29217512 and 29935070 are active. The additional ruleset targets only main with 13 strict status checks. Do not bypass them. Main is the default and only production branch; QA branches are non-production. The existing conditional merge of PR #88 must not be replaced or raced by this follow-up. After PR #88 is merged and production deployment verified, retarget this work to main and require separate checks. No external infrastructure provisioning, secret changes, review approvals, or manual deployments are implied by this record.

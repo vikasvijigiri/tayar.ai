@@ -1,7 +1,7 @@
 name: Engineering Audit
 on:
   push:
-    branches: ["audit/**"]
+    branches: ["main", "audit/**"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -54,7 +54,7 @@ jobs:
         working-directory: backend
         run: PYTHONPATH=. pytest tests -q --cov=app --cov-report=term-missing --cov-report=xml:../audit-reports/engineering/coverage.xml --junitxml=../audit-reports/engineering/backend-junit.xml
       - name: Enforce 90 percent application line coverage for release
-        if: github.event_name == 'workflow_dispatch' && inputs.require_release_coverage
+        if: github.event_name != 'workflow_dispatch' || inputs.require_release_coverage
         run: python3 audits/engineering/check-release-coverage.py audit-reports/engineering/coverage.xml
       - name: Allure report from actual JUnit
         if: always()
@@ -211,6 +211,9 @@ jobs:
           docker run --rm -e GITHUB_AUTH_TOKEN ghcr.io/ossf/scorecard:v5.3.0@sha256:291396d3e1891c89b892fc1bf3ce7b879bc5ed32f81175296010af951cda1f58 --repo="https://github.com/$GITHUB_REPOSITORY" --format=json --show-details > audit-reports/engineering/scorecard.json
           python3 audits/engineering/scorecard_evidence.py --input audit-reports/engineering/scorecard.json --output audit-reports/engineering/scorecard-repository-summary.json --scope repository --repository "$GITHUB_REPOSITORY" --candidate-sha "$CANDIDATE_SHA"
           cat audit-reports/engineering/scorecard-repository-summary.json
+      - name: Require full Scorecard to match main push revision
+        if: matrix.tool == 'scorecard' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: python3 audits/engineering/scorecard_evidence.py --input audit-reports/engineering/scorecard.json --output audit-reports/engineering/scorecard-repository-summary.json --scope repository --repository "$GITHUB_REPOSITORY" --candidate-sha "$GITHUB_SHA" --require-exact-revision
       - name: Scorecard candidate commit checks
         if: matrix.tool == 'scorecard' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         env:
@@ -228,6 +231,7 @@ jobs:
           path: |
             audit-reports/engineering/scorecard.json
             audit-reports/engineering/scorecard-repository-summary.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: matrix.tool == 'scorecard' && always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
