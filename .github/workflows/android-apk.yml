@@ -6,6 +6,9 @@ on:
     branches: [main, master]
     tags: ["v*"]
   pull_request:
+    # Adding the full-mobile-build label must actually start a build; the
+    # default pull_request event types omit labeled.
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
