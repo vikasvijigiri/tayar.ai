@@ -70,6 +70,17 @@ try {
     assert.equal(contracts.isQuestionPage({ ...page, focus_topic: { slug: "x", topic: "X", attempts: 1, accuracy_pct: 101 } }), false);
   });
 
+  test("rejects malformed alternate option fields even when another field is valid", () => {
+    for (const field of ["text", "value", "label", "key"]) {
+      for (const invalid of [null, 7, false, {}, ["text"]]) {
+        const fallback = field === "label" ? "text" : "label";
+        const options = [{ [fallback]: "Valid", [field]: invalid }, "B", "C", "D"];
+        assert.equal(contracts.isQuestion({ ...question, options }), false);
+      }
+    }
+    assert.equal(contracts.isQuestion({ ...question, options: [{ label: "A", text: "Alpha" }, "B", "C", "D"] }), true);
+  });
+
   test("validates bounded analytics and rejects non-finite metrics", () => {
     const summary = {
       exam_id: "rrb_ntpc", total_attempts: 4, overall_accuracy_pct: 75,

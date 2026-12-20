@@ -91,9 +91,12 @@ const isPercentageOrNull = (value: unknown): value is number | null =>
 
 function isQuestionOption(value: unknown): value is QuestionOption {
   if (typeof value === "string") return value.trim().length > 0;
-  return isRecord(value)
-    && [value.label, value.text, value.value, value.key]
-      .some((part) => typeof part === "string" && part.trim().length > 0);
+  if (!isRecord(value)) return false;
+  const parts = [value.label, value.text, value.value, value.key];
+  // A valid fallback does not make a malformed higher-priority field safe.
+  // The renderer may select any of these values and expects strings only.
+  return parts.every((part) => part === undefined || typeof part === "string")
+    && parts.some((part) => typeof part === "string" && part.trim().length > 0);
 }
 
 export function isQuestion(value: unknown): value is Question {
