@@ -72,3 +72,13 @@ describe("storybook learner component scenarios", () => {
     expect(screen.getByRole("header", { name: pageMeta.args.title })).toBeTruthy();
   });
 });
+
+test.each(["GROWTH", "REVISION", "SUPPORT", "SERVICE", "LIBRARY", "LEARNING"])(
+  "page header preserves accessible hierarchy in %s sections",
+  (eyebrow) => {
+    renderStory(pageMeta, pages.Standard, { eyebrow, title: "Learning section", description: "Section description" });
+    expect(screen.getByText(eyebrow)).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Learning section" })).toBeTruthy();
+    expect(screen.getByText("Section description")).toBeTruthy();
+  }
+);
