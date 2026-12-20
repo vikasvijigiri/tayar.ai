@@ -42,6 +42,11 @@ jobs:
         run: |
           radon cc backend/app -j > audit-reports/engineering/radon-complexity.json
           radon mi backend/app -j > audit-reports/engineering/radon-maintainability.json
+      - name: Enforce Radon complexity regression budget
+        if: always()
+        run: |
+          python3 audits/engineering/test-complexity-gate.py
+          python3 audits/engineering/complexity_gate.py audit-reports/engineering/radon-complexity.json audits/engineering/complexity-baseline.json
       - name: Import Linter
         if: always()
         run: PYTHONPATH=backend lint-imports --config audits/engineering/importlinter.ini

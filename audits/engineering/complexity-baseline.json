@@ -1,0 +1,6 @@
+{
+  "backend/app/account_lifecycle.py:_request_lifecycle": 32,
+  "backend/app/main.py:answer_verified_question": 67,
+  "backend/app/main.py:list_verified_questions": 60,
+  "backend/app/main.py:get_hint": 37
+}

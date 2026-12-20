@@ -53,6 +53,22 @@ def _validate_public_questions(rows: list[dict], exam_id: str) -> None:
             raise HTTPException(status_code=502, detail="Question database returned missing source-page attribution.")
 
 
+def _validate_history_details(row: dict, question: dict | None) -> None:
+    """Require the additional fields needed when returning attempt history."""
+    if row.get("answer_given") not in ("A", "B", "C", "D"):
+        raise HTTPException(status_code=502, detail="Attempt history returned an invalid submitted answer.")
+    if not isinstance(row.get("created_at"), str) or not row["created_at"].strip():
+        raise HTTPException(status_code=502, detail="Attempt history returned an invalid timestamp.")
+    if not isinstance(question, dict):
+        raise HTTPException(status_code=502, detail="Attempt history is missing question metadata.")
+    if not isinstance(question.get("question_text"), str) or not question["question_text"].strip():
+        raise HTTPException(status_code=502, detail="Attempt history returned empty question wording.")
+    if not isinstance(question.get("source_document"), str) or not question["source_document"].strip():
+        raise HTTPException(status_code=502, detail="Attempt history is missing source attribution.")
+    if not isinstance(question.get("source_page"), (str, int)) or not str(question["source_page"]).strip():
+        raise HTTPException(status_code=502, detail="Attempt history is missing source-page attribution.")
+
+
 def _validate_attempt_rows(rows: list[dict], require_history_details: bool = False) -> None:
     """Validate database attempt rows before analytics/history code can misreport or crash."""
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
@@ -71,15 +87,4 @@ def _validate_attempt_rows(rows: list[dict], require_history_details: bool = Fal
         if isinstance(question, dict) and question.get("topics") is not None and not isinstance(question["topics"], dict):
             raise HTTPException(status_code=502, detail="Attempt database returned invalid topic metadata.")
         if require_history_details:
-            if row.get("answer_given") not in ("A", "B", "C", "D"):
-                raise HTTPException(status_code=502, detail="Attempt history returned an invalid submitted answer.")
-            if not isinstance(row.get("created_at"), str) or not row["created_at"].strip():
-                raise HTTPException(status_code=502, detail="Attempt history returned an invalid timestamp.")
-            if not isinstance(question, dict):
-                raise HTTPException(status_code=502, detail="Attempt history is missing question metadata.")
-            if not isinstance(question.get("question_text"), str) or not question["question_text"].strip():
-                raise HTTPException(status_code=502, detail="Attempt history returned empty question wording.")
-            if not isinstance(question.get("source_document"), str) or not question["source_document"].strip():
-                raise HTTPException(status_code=502, detail="Attempt history is missing source attribution.")
-            if not isinstance(question.get("source_page"), (str, int)) or not str(question["source_page"]).strip():
-                raise HTTPException(status_code=502, detail="Attempt history is missing source-page attribution.")
+            _validate_history_details(row, question)
