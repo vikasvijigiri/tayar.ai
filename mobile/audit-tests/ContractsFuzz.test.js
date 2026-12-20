@@ -38,3 +38,15 @@ test("published question payloads never expose an answer key", () => {
       expect(contracts.isQuestion({ ...question, answer_key })).toBe(false);
     }), { seed: 27607, numRuns: 500 });
 });
+
+test("a valid option fallback cannot hide malformed alternative text fields", () => {
+  const nonString = fc.jsonValue().filter(value => typeof value !== "string");
+  fc.assert(fc.property(fc.constantFrom("text", "value", "label", "key"), nonString,
+    (field, invalid) => {
+      const fallback = field === "label" ? "text" : "label";
+      const question = { id: "id", exam_id: "rrb_ntpc", question_text: "Question?",
+        options: [{ [fallback]: "Valid", [field]: invalid }, "B", "C", "D"],
+        source_document: "Source", source_page: 1 };
+      expect(contracts.isQuestion(question)).toBe(false);
+    }), { seed: 27608, numRuns: 1000 });
+});
