@@ -76,7 +76,7 @@ run_appium() {
   clean_app
   adb shell monkey -p "$app" 1 >/dev/null
   sleep 5
-  /tmp/tayar-appium/node_modules/.bin/appium --address 127.0.0.1 --port 4723 > qa-artifacts/native/appium-server.log 2>&1 &
+  (cd audits/native/appium && exec env -u APPIUM_HOME ./node_modules/.bin/appium --address 127.0.0.1 --port 4723) > qa-artifacts/native/appium-server.log 2>&1 &
   local appium_pid=$!
   trap "kill $appium_pid 2>/dev/null || true" EXIT
   local ready=false

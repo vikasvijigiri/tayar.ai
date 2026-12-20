@@ -101,6 +101,7 @@ def verify():
         ("monitoring/requirements.txt", "monitoring/requirements-linux-x86_64-py312.lock"),
         ("audits/engineering/python-ci-requirements.txt", "audits/engineering/python-ci-linux-x86_64-py312.lock"),
         ("audits/engineering/pip-audit-requirements.txt", "audits/engineering/pip-audit-linux-x86_64-py312.lock"),
+        ("audits/native/perfetto-requirements.txt", "audits/native/perfetto-linux-x86_64-py312.lock"),
     )
     locks = []
     for requirements, lock in pairs:
@@ -108,7 +109,7 @@ def verify():
         verify_direct(direct_requirements(ROOT / requirements), locked)
         locks.append(locked)
         print(f"{lock}: {len(locked)} exact SHA256 pins")
-    runtime, development, _, engineering, _ = locks
+    runtime, development, _, engineering, _, _ = locks
     verify_subset(runtime, development, "Runtime/development")
     verify_subset(development, engineering, "Development/engineering")
     print("Runtime, development and engineering share identical inherited wheel sets.")

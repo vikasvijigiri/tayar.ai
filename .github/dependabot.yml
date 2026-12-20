@@ -25,3 +25,28 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 3
+  - package-ecosystem: "npm"
+    directory: "/audits/engineering"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+  - package-ecosystem: "npm"
+    directory: "/audits/engineering/allure"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+  - package-ecosystem: "npm"
+    directory: "/audits/native/appium"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+  - package-ecosystem: "npm"
+    directory: "/audits/mobile-component-toolchain"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+  - package-ecosystem: "pip"
+    directory: "/audits/native"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3

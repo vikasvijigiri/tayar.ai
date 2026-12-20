@@ -185,8 +185,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Install Perfetto trace analysis
-        run: python3 -m pip install perfetto==0.59.1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Install hash-verified Perfetto trace analysis
+        run: 'python3 -m pip install --require-hashes --only-binary=:all: -r audits/native/perfetto-linux-x86_64-py312.lock'
 
       - name: Install Maestro CLI
         run: |
@@ -194,13 +197,11 @@ jobs:
 
       - name: Install isolated Appium Android driver
         run: |
-          npm install --prefix /tmp/tayar-appium --no-audit --no-fund appium@2.19.0
-          export APPIUM_HOME="$RUNNER_TEMP/tayar-appium-home"
-          /tmp/tayar-appium/node_modules/.bin/appium driver install uiautomator2@4.2.9
-          echo "APPIUM_HOME=$APPIUM_HOME" >> "$GITHUB_ENV"
+          npm ci --prefix audits/native/appium --no-audit --no-fund
+          (cd audits/native/appium && env -u APPIUM_HOME ./node_modules/.bin/appium driver list --installed)
       - name: Install visual comparison tools for native acceptance
         working-directory: audits/engineering
-        run: npm install --no-save --package-lock=false --no-audit --no-fund pixelmatch@7.1.0 pngjs@7.0.0
+        run: npm ci --no-audit --no-fund
 
       - name: Run Maestro flows on hosted Android emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
