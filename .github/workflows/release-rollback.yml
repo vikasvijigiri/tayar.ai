@@ -1,0 +1,60 @@
+name: Protected staging rollback evidence
+on:
+  workflow_dispatch:
+    inputs:
+      previous_sha:
+        description: Immutable known-good baseline already live on isolated QA
+        required: true
+        type: string
+      confirmation:
+        description: Type I_CONFIRM_STAGING_ONLY
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tayar-staging-rollback
+  cancel-in-progress: false
+
+jobs:
+  rehearsal:
+    name: Staging rollback rehearsal
+    if: github.ref == 'refs/heads/main' && github.repository == 'vikasvijigiri/tayar.ai'
+    runs-on: ubuntu-latest
+    timeout-minutes: 38
+    # Owner must configure this environment with main-only branch protection,
+    # independent required reviewers and distinct QA-only credentials.
+    environment: staging-rollback-evidence
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify previous candidate restored and healthy
+        env:
+          BASELINE_SHA: ${{ inputs.previous_sha }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+          RENDER_STAGING_READ_TOKEN: ${{ secrets.RENDER_STAGING_READ_TOKEN }}
+          QA_FIREBASE_PROJECT_ID: ${{ vars.QA_FIREBASE_PROJECT_ID }}
+          PROD_FIREBASE_PROJECT_ID: ${{ vars.PROD_FIREBASE_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$CONFIRMATION" = I_CONFIRM_STAGING_ONLY
+          test -n "$QA_FIREBASE_PROJECT_ID"
+          test -n "$PROD_FIREBASE_PROJECT_ID"
+          test -n "$RENDER_STAGING_READ_TOKEN"
+          # This observer makes GET requests only. The authorized operator
+          # deploys candidate and restores baseline on the isolated QA service.
+          python3 audits/engineering/observe-staging-rollback.py \
+            --mode live-watch --require-ready --previous-sha "$BASELINE_SHA" \
+            --candidate-sha "$GITHUB_SHA" --timeout-seconds 1800 \
+            --poll-seconds 10 --output staging-rollback-observation.json
+      - name: Retain sanitized operational observation
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: staging-rollback-observation
+          path: staging-rollback-observation.json
+          if-no-files-found: error

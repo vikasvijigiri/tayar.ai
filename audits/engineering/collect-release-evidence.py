@@ -18,6 +18,7 @@ WORKFLOWS = {
     "security": (".github/workflows/security.yml", {"push"}),
     "opengrep": (".github/workflows/opengrep.yml", {"push", "workflow_dispatch"}),
     "mobile": (".github/workflows/mobile-e2e.yml", {"workflow_dispatch"}),
+    "rollback": (".github/workflows/release-rollback.yml", {"workflow_dispatch"}),
 }
 
 # Keep in lockstep with policy.rego. Step names intentionally do not match
@@ -57,8 +58,9 @@ REQUIRED = {
         ("opengrep", "audit", "Scan application and generate JSON"),
         ("mobile", "MobSF local APK static analysis", "Scan APK using ephemeral local MobSF"),
     ],
-    # No trusted rollback exercise producer yet. Do not synthesize passing proof.
-    "rollback": [],
+    "rollback": [
+        ("rollback", "Staging rollback rehearsal", "Verify previous candidate restored and healthy"),
+    ],
 }
 
 
@@ -181,7 +183,7 @@ def collect(api, run_ids, sha, repo, ref):
     for name, requirements in REQUIRED.items():
         # Do not mark empty sets as passing.
         if not requirements:
-            gates[name] = {"status": "not_run", "checks": [], "reason": "No trusted rollback exercise producer"}
+            gates[name] = {"status": "not_run", "checks": [], "reason": "Missing required evidence definition"}
             continue
         checks = []
         for kind, job, step in requirements:
@@ -246,3 +248,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+

@@ -351,7 +351,23 @@ def wait_successor(api, earlier, expected_sha, deadline, poll_seconds, clock=tim
     raise EvidenceError("Timed out waiting for independently triggered staging deployment")
 
 
-def watch(api, qa, previous_sha, candidate_sha, approved_project, timeout_seconds, poll_seconds):
+def require_healthy_phase(phase, observation, sha):
+    if (
+        observation.get("revision") != sha
+        or observation.get("identity_http") != 200
+        or observation.get("liveness_http") != 200
+        or observation.get("firebase_configured") is not True
+        or observation.get("approved_project_matched") is not True
+        or observation.get("readiness_http") != 200
+        or observation.get("readiness_status") != "ready"
+    ):
+        raise EvidenceError(f"Release rollback requires a healthy isolated {phase} revision")
+
+
+def watch(api, qa, previous_sha, candidate_sha, approved_project, timeout_seconds, poll_seconds, *, require_ready=False):
+    if require_ready and not approved_project:
+        raise EvidenceError("Release rollback requires an independently approved QA project")
+
     require_sha(previous_sha)
     require_sha(candidate_sha)
     if previous_sha == candidate_sha:
@@ -361,6 +377,8 @@ def watch(api, qa, previous_sha, candidate_sha, approved_project, timeout_second
     if initial["sha"] != previous_sha:
         raise EvidenceError("Start with the baseline revision already live")
     observation = {"baseline": observe_live(api, qa, initial, approved_project)}
+    if require_ready:
+        require_healthy_phase("baseline", observation["baseline"], previous_sha)
     print("Verified live baseline; operator may now deploy the exact candidate to QA.", file=sys.stderr, flush=True)
     deadline = time.monotonic() + timeout_seconds
     candidate = wait_successor(api, initial, candidate_sha, deadline, poll_seconds)
@@ -375,6 +393,9 @@ def watch(api, qa, previous_sha, candidate_sha, approved_project, timeout_second
     if checked_candidate["id"] != candidate["id"] or checked_restored["id"] != restored["id"]:
         raise EvidenceError("Final provider history differs from observed deployment sequence")
     observation["restored"] = observe_live(api, qa, checked_restored, approved_project)
+    if require_ready:
+        for phase, sha in (("baseline", previous_sha), ("candidate", candidate_sha), ("restored", previous_sha)):
+            require_healthy_phase(phase, observation[phase], sha)
     return make_report(service, (baseline, checked_candidate, checked_restored), method, observation, "live_watch")
 
 
@@ -385,10 +406,14 @@ def main(argv=None):
     parser.add_argument("--mode", choices=("retrospective", "live-watch"), default="retrospective")
     parser.add_argument("--timeout-seconds", type=int, default=1200)
     parser.add_argument("--poll-seconds", type=int, default=10)
+    parser.add_argument("--require-ready", action="store_true",
+                        help="Require live observation of three healthy isolated revisions")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
     if not 30 <= args.timeout_seconds <= 1800 or not 5 <= args.poll_seconds <= 60:
         parser.error("Watch timeout must be 30–1800 seconds; poll interval 5–60 seconds")
+    if args.require_ready and args.mode != "live-watch":
+        parser.error("Release readiness requires live-watch, never retrospective history")
     if args.output.exists():
         parser.error("Choose a new output path; refusing to overwrite evidence")
     try:
@@ -398,7 +423,8 @@ def main(argv=None):
         api = RenderAPI(os.environ.get("RENDER_STAGING_READ_TOKEN"))
         qa = PublicQA()
         if args.mode == "live-watch":
-            report = watch(api, qa, args.previous_sha, args.candidate_sha, approved, args.timeout_seconds, args.poll_seconds)
+            report = watch(api, qa, args.previous_sha, args.candidate_sha, approved,
+                           args.timeout_seconds, args.poll_seconds, require_ready=args.require_ready)
         else:
             report = retrospect(api, qa, args.previous_sha, args.candidate_sha, approved)
         with args.output.open("x", encoding="utf-8") as output:
@@ -414,3 +440,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
+
