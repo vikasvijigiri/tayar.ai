@@ -40,17 +40,9 @@ python3 .github/scripts/prepare-device-emulator-qa.py verify-packaged-manifest "
 # enlargement of the narrowly scoped emulator HTTP policy by manifest merging.
 network_path="$(python3 .github/scripts/prepare-device-emulator-qa.py network-resource-path "$private/resources.txt" "$apk")"
 apkanalyzer resources xml --file "/$network_path" "$apk" > "$private/network.xml"
-python3 - "$private/network.xml" <<'PY'
-import sys
-import xml.etree.ElementTree as ET
-node = ET.parse(sys.argv[1]).getroot()
-assert node.tag == "network-security-config" and not node.attrib
-assert len(node) == 2
-base, domain = node
-assert base.tag == "base-config" and base.attrib == {"cleartextTrafficPermitted": "false"} and len(base) == 0
-assert domain.tag == "domain-config" and domain.attrib == {"cleartextTrafficPermitted": "true"} and len(domain) == 1
-assert domain[0].tag == "domain" and domain[0].attrib == {"includeSubdomains": "false"} and domain[0].text.strip() == "10.0.2.2"
-PY
+"$aapt2" dump xmltree --file "$network_path" "$apk" > "$private/network-tree.txt"
+python3 .github/scripts/prepare-device-emulator-qa.py verify-network-xml "$private/network.xml" "$private/network-tree.txt"
+
 stage=backend_readiness
 (
   cd backend

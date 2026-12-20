@@ -147,6 +147,40 @@ export async function getToken(): Promise<string> {
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 qa.packaged_network_resource_path(bad, apk)
 
+
+    def test_packaged_network_domain_requires_aapt2_text_under_exact_element(self):
+        # apkanalyzer may emit a self-closing domain even when binary XML has text.
+        decoded = qa.NETWORK_XML.replace(">10.0.2.2</domain>", "/>")
+        tree = (
+            "E: network-security-config (line=2)\n"
+            "    E: base-config (line=3)\n"
+            "      A: cleartextTrafficPermitted=false\n"
+            "    E: domain-config (line=4)\n"
+            "      A: cleartextTrafficPermitted=true\n"
+            "        E: domain (line=5)\n"
+            "          A: includeSubdomains=false\n"
+            "            T: '10.0.2.2'\n"
+        )
+        qa.validate_packaged_network_xml(decoded, tree)
+        qa.validate_packaged_network_xml(qa.NETWORK_XML, tree)
+        for bad in (
+            tree.replace("10.0.2.2", "10.0.2.20"),
+            tree.replace("            T:", "        T:"),
+            tree.replace("            T: '10.0.2.2'\n", ""),
+            tree + "            T: 'example.invalid'\n",
+            tree + "        E: domain (line=7)\n",
+            tree.replace("E: domain (", "E: other ("),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                qa.validate_packaged_network_xml(decoded, bad)
+        for bad in (
+            qa.NETWORK_XML.replace("10.0.2.2", "example.invalid"),
+            qa.NETWORK_XML.replace('includeSubdomains="false"', 'includeSubdomains="true"'),
+            qa.NETWORK_XML.replace('cleartextTrafficPermitted="false"', 'cleartextTrafficPermitted="true"'),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                qa.validate_packaged_network_xml(bad, tree)
+
     def test_split_keeps_continuation_and_signout_without_launch_reset(self):
         flow = self.base / "journey.yaml"
         flow.write_text('appId: ai.tayar.adaptive\n---\n- launchApp:\n    clearState: true\n- inputText: "${TEST_PHONE}"\n- scrollUntilVisible:\n    element:\n      id: "auth-otp"\n- tapOn:\n    id: "auth-otp"\n- inputText: "${TEST_OTP}"\n- tapOn: "Sign out securely"\n')

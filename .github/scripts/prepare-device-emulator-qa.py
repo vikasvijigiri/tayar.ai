@@ -234,6 +234,72 @@ def packaged_network_resource_path(resource_dump: str, apk: Path) -> str:
     return path
 
 
+def validate_packaged_network_xml(decoded_xml: str, xmltree: str) -> None:
+    """Check shape/attributes and exact domain text independently.
+
+    apkanalyzer may omit binary XML text nodes when printing XML. AAPT2's
+    xmltree visitor prints text as T: '...'. Never assume the domain from
+    the source file or merely accept absence in decoded XML.
+    """
+    root = ET.fromstring(decoded_xml)
+    if root.tag != "network-security-config" or root.attrib or len(root) != 2:
+        raise ValueError("Unexpected packaged network policy shape")
+    base, config = root
+    if (base.tag != "base-config" or base.attrib != {"cleartextTrafficPermitted": "false"}
+            or len(base) != 0 or config.tag != "domain-config"
+            or config.attrib != {"cleartextTrafficPermitted": "true"} or len(config) != 1):
+        raise ValueError("Unexpected packaged network policy settings")
+    domain = config[0]
+    if domain.tag != "domain" or domain.attrib != {"includeSubdomains": "false"} or len(domain):
+        raise ValueError("Unexpected packaged domain policy")
+    if domain.text is not None and domain.text.strip() != HOST:
+        raise ValueError("Decoded XML contains an unexpected domain")
+    for node in (root, base, config):
+        if node.text and node.text.strip():
+            raise ValueError("Unexpected network policy text")
+    if any(node.tail and node.tail.strip() for node in (root, base, config, domain)):
+        raise ValueError("Unexpected network policy text")
+
+    elements = []
+    stack = []
+    text_nodes = []
+    for line in xmltree.splitlines():
+        if not line.strip():
+            continue
+        match = re.fullmatch(r"( *)E: ([a-z-]+) \(line=[0-9]+\)", line)
+        if match:
+            indent, name = len(match[1]), match[2]
+            while stack and indent <= stack[-1][0]:
+                stack.pop()
+            stack.append((indent, name))
+            elements.append(tuple(name for _, name in stack))
+            continue
+        attr = re.fullmatch(r"( *)A: .+", line)
+        if attr:
+            if not stack or len(attr[1]) <= stack[-1][0]:
+                raise ValueError("Unexpected AAPT2 XML attribute placement")
+            continue
+        value = re.fullmatch(r"( *)T: '([^']*)'", line)
+        if value:
+            indent = len(value[1])
+            while stack and indent <= stack[-1][0]:
+                stack.pop()
+            if not stack:
+                raise ValueError("Unexpected AAPT2 XML text placement")
+            if value[2].strip():
+                text_nodes.append((tuple(name for _, name in stack), value[2]))
+            continue
+        raise ValueError("Unexpected AAPT2 XML tree record")
+    desired = [
+        ("network-security-config",),
+        ("network-security-config", "base-config"),
+        ("network-security-config", "domain-config"),
+        ("network-security-config", "domain-config", "domain"),
+    ]
+    if elements != desired or text_nodes != [(desired[-1], HOST)]:
+        raise ValueError("Compiled XML does not contain the single exact emulator-only domain")
+
+
 def split_flow(source: Path, output: Path) -> None:
     text = source.read_text(encoding="utf-8")
     if text.count("appId: ai.tayar.adaptive\n") != 1:
@@ -283,6 +349,9 @@ def main() -> None:
     resource_path = sub.add_parser("network-resource-path")
     resource_path.add_argument("resource_dump", type=Path)
     resource_path.add_argument("apk", type=Path)
+    network_xml = sub.add_parser("verify-network-xml")
+    network_xml.add_argument("decoded_xml", type=Path)
+    network_xml.add_argument("xmltree", type=Path)
     flow = sub.add_parser("split-flow")
     flow.add_argument("source", type=Path)
     flow.add_argument("output", type=Path)
@@ -293,6 +362,7 @@ def main() -> None:
         case "manifest": configure_generated_manifest(args.target)
         case "verify-packaged-manifest": validate_packaged_manifest(args.manifest.read_text(), args.resource_dump.read_text())
         case "network-resource-path": print(packaged_network_resource_path(args.resource_dump.read_text(), args.apk))
+        case "verify-network-xml": validate_packaged_network_xml(args.decoded_xml.read_text(), args.xmltree.read_text())
         case "split-flow": split_flow(args.source, args.output)
         case "otp": print(retrieve_otp())
 
