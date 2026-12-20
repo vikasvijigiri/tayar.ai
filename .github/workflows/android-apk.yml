@@ -3,13 +3,19 @@ name: Android APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
     tags: ["v*"]
   pull_request:
     # Adding the full-mobile-build label must actually start a build; the
     # default pull_request event types omit labeled.
     types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
+    inputs:
+      production:
+        description: Build a persistently signed production candidate from main
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -34,8 +40,13 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
+          PRODUCTION_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.production == true }}
         run: |
           set -euo pipefail
+          if [[ "$PRODUCTION_REQUESTED" == "true" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Production signing is allowed only from main."
+            exit 1
+          fi
           if [[ "$EVENT_NAME" == "workflow_dispatch" || "$EVENT_NAME" == "push" ]]; then
             echo "required=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -54,6 +65,8 @@ jobs:
     if: needs.changes.outputs.required == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Production secrets must exist only in the main-restricted environment.
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.production == true && github.ref == 'refs/heads/main' && 'android-production' || 'android-qa' }}
     outputs:
       persistent_signing: ${{ steps.sign_apk.outputs.persistent_signing }}
     defaults:
@@ -130,10 +143,12 @@ jobs:
         id: sign_apk
         shell: bash
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ github.event_name == 'workflow_dispatch' && inputs.production == true && github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && inputs.production == true && github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ github.event_name == 'workflow_dispatch' && inputs.production == true && github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && inputs.production == true && github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_PASSWORD || '' }}
+          PRODUCTION_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.production == true && github.ref == 'refs/heads/main' }}
+          ANDROID_RELEASE_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
         run: |
           set -euo pipefail
           apk="android/app/build/outputs/apk/release/app-release.apk"
@@ -142,19 +157,24 @@ jobs:
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$apksigner"
 
-          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" || -n "${ANDROID_KEYSTORE_PASSWORD:-}" || -n "${ANDROID_KEY_ALIAS:-}" || -n "${ANDROID_KEY_PASSWORD:-}" ]]; then
+          trap 'rm -f "$keystore"' EXIT
+          if [[ "$PRODUCTION_REQUESTED" == "true" ]]; then
             if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" || -z "${ANDROID_KEYSTORE_PASSWORD:-}" || -z "${ANDROID_KEY_ALIAS:-}" || -z "${ANDROID_KEY_PASSWORD:-}" ]]; then
-              echo "Persistent signing is partially configured. Set all four ANDROID_KEYSTORE_* / ANDROID_KEY_* secrets or remove them for a QA-only build."
+              echo "Production signing requires all four environment signing secrets. Refusing to fall back to QA."
               exit 1
             fi
+            [[ "$ANDROID_RELEASE_CERT_SHA256" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "Missing approved release certificate fingerprint."; exit 1; }
+            umask 077
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
             "$apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
               --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" --key-pass "env:ANDROID_KEY_PASSWORD" "$apk"
+            actual_cert=$("$apksigner" verify --print-certs "$apk" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')
+            [[ "${actual_cert,,}" == "${ANDROID_RELEASE_CERT_SHA256,,}" ]] || { echo "Release certificate fingerprint mismatch."; exit 1; }
             echo "persistent_signing=true" >> "$GITHUB_OUTPUT"
             echo "Signed APK with the configured persistent release key."
           else
             if [[ "${GITHUB_REF_TYPE:-branch}" == "tag" ]]; then
-              echo "Tagged release builds require the persistent Android signing secrets; refusing a non-upgradable release APK."
+              echo "Production builds must be manually dispatched from main, never from a tag."
               exit 1
             fi
             # Ephemeral signing is only for private QA. Never commit or upload this key.
@@ -208,7 +228,7 @@ jobs:
       - name: Upload signed APK, checksum and provenance
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: tayar-ai-android-apk
+          name: ${{ steps.sign_apk.outputs.persistent_signing == 'true' && 'tayar-ai-android-production-candidate' || 'tayar-ai-android-apk' }}
           path: |
             mobile/android/app/build/outputs/apk/release/app-release.apk
             mobile/android-apk-sha256.txt
