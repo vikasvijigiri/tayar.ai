@@ -19,12 +19,13 @@ python3 audits/engineering/collect-release-evidence.py \
   --security-run "$SECURITY_RUN" \
   --opengrep-run "$OPENGREP_RUN" \
   --mobile-run "$MOBILE_RUN" \
+  --rollback-run "$ROLLBACK_RUN" \
   --output release-evidence.json
 bash audits/engineering/evaluate-release.sh release-evidence.json
 ```
 
 The collector requires `GITHUB_TOKEN`, `GITHUB_REPOSITORY`, `GITHUB_SHA` and
-`GITHUB_REF_NAME` from the workflow context. The four numeric arguments are
+`GITHUB_REF_NAME` from the workflow context. The five numeric arguments are
 existing run IDs, not trust decisions. It checks the expected workflow path,
 repository of the run and candidate, branch, SHA, trigger event, latest
 attempt, complete job list, job revision, job outcome and exact required
@@ -65,14 +66,34 @@ All automated release gates have scope limits. For example, successful CodeQL
 execution alone does not establish that every security finding is resolved.
 Review the actual findings before release.
 
-## Outstanding deployment prerequisite
+## Protected staging rollback prerequisite
 
-The release policy requires `main` and all six concrete release gates.
-The collector deliberately reports rollback as `not_run` because no trusted
-staging rollback rehearsal producer exists yet. A successful staging rollback
-exercise, with verified candidate and previous known-good revisions and
-restored health, must be implemented and verified before this gate can pass.
-Do not add placeholder rollback results or caller-provided approval flags.
+The collector requires the same-main-revision manual workflow `release-rollback.yml`.
+The owner must configure the `staging-rollback-evidence` GitHub environment
+with a main-only branch rule, required independent reviewers and a dedicated
+read-only QA Render token (`RENDER_STAGING_READ_TOKEN`). Configure independently
+verified, distinct `QA_FIREBASE_PROJECT_ID` and `PROD_FIREBASE_PROJECT_ID`
+environment variables; do not use production credentials or data.
+
+Start with a healthy known-good baseline live on the exact isolated QA service.
+Dispatch Protected staging rollback evidence from main with the baseline SHA
+and `I_CONFIRM_STAGING_ONLY`. The workflow verifies the actual service and
+live baseline identity and readiness before the operator deploys the exact
+workflow SHA. Follow the isolated staging rollback runbook, manually restore
+the baseline after the candidate observation, and restore even if a probe
+fails. The observer performs read-only requests; it never deploys, changes
+provider settings or uses a caller-supplied observation. Release mode refuses
+retrospective or unready evidence, validates all three revisions and checks
+that the service is unchanged during observation. The workflow must finish
+successfully and retain its sanitized observation for the same commit. The
+collector checks that trusted run's exact step rather than accepting a
+self-reported pass.
+
+This is application source/artifact rollback evidence only, not database
+restore, production deployment approval or evidence of independent review.
+Environment protection and credentials must be verified before use. Until a
+real healthy rehearsal completes, rollback remains unverified and release
+acceptance must fail closed.
 
 Before any production deployment is wired to this gate, establish owner-approved
 protected branch and deployment environment rules, independent approval of
@@ -87,3 +108,4 @@ the actual deployment paths consume trustworthy evidence and fail closed.
 No production service, deploy hook or signing configuration is changed by this
 policy. The synthetic unit tests demonstrate allow/deny logic only and are
 never release evidence.
+

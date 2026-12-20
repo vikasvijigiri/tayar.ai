@@ -235,11 +235,35 @@ class LiveWatchTests(unittest.TestCase):
             qa.responses["/health/identity"] = (200, {"environment": "staging", "revision": expected_sha}, "no-store")
             return observe.verified_history(api)[0]
         with patch.object(observe, "wait_successor", switch):
-            report = observe.watch(api, qa, OLD, NEW, QA_ID, 120, 5)
+            report = observe.watch(api, qa, OLD, NEW, QA_ID, 120, 5, require_ready=True)
         self.assertEqual(report["observation_mode"], "live_watch")
         self.assertEqual(report["ready_all_three_phases"], "passed")
         self.assertEqual(set(report["http_observations"]), {"baseline", "candidate", "restored"})
         self.assertEqual(report["release_gate"], "not_run")
+
+    def test_release_watch_rejects_unready_baseline_before_any_deploy(self):
+        api = FakeRender()
+        api.rows = [dict(api.rows[2], status="live")]
+        with patch.object(observe, "wait_successor") as successor:
+            with self.assertRaisesRegex(observe.EvidenceError, "baseline"):
+                observe.watch(api, FakeQA(project=QA_ID), OLD, NEW, QA_ID, 120, 5, require_ready=True)
+            successor.assert_not_called()
+
+    def test_release_watch_requires_approved_project(self):
+        with self.assertRaisesRegex(observe.EvidenceError, "approved"):
+            observe.watch(FakeRender(), FakeQA(), OLD, NEW, None, 120, 5, require_ready=True)
+
+    def test_release_health_check_requires_all_exact_contract_fields(self):
+        valid = {"revision": NEW, "identity_http": 200, "liveness_http": 200,
+                 "firebase_configured": True, "approved_project_matched": True,
+                 "readiness_http": 200, "readiness_status": "ready"}
+        observe.require_healthy_phase("candidate", valid, NEW)
+        for key, value in (("revision", OLD), ("identity_http", 503),
+                           ("liveness_http", 503), ("firebase_configured", False),
+                           ("approved_project_matched", False), ("readiness_http", 503),
+                           ("readiness_status", "not_ready")):
+            with self.subTest(key=key), self.assertRaises(observe.EvidenceError):
+                observe.require_healthy_phase("candidate", {**valid, key: value}, NEW)
 
     def test_wait_successor_rejects_extra_deploy(self):
         api = FakeRender()
@@ -299,3 +323,4 @@ class TransportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

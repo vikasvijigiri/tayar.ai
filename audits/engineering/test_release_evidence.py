@@ -26,7 +26,7 @@ class MockGitHub:
         self.jobs = {}
         for kind, run_id in self.run_ids.items():
             path, events = collector.WORKFLOWS[kind]
-            event = "workflow_dispatch" if kind in {"engineering", "mobile"} else "push"
+            event = "workflow_dispatch" if kind in {"engineering", "mobile", "rollback"} else "push"
             assert event in events
             self.runs[run_id] = {
                 "id": run_id, "run_attempt": 1, "path": path, "head_sha": SHA,
@@ -64,12 +64,23 @@ class ReleaseEvidenceTests(unittest.TestCase):
     def evidence(self):
         return collector.collect(self.api, self.api.run_ids, SHA, REPO, REF)["gates"]
 
-    def test_valid_automated_sources_never_fabricate_rollback(self):
+    def test_valid_synthetic_workflow_sources_collect_all_gates(self):
         gates = self.evidence()
-        for gate in ("backend", "native", "security", "authenticated_e2e", "visual"):
+        for gate in ("backend", "native", "security", "authenticated_e2e", "visual", "rollback"):
             self.assertEqual(gates[gate]["status"], "passed", gate)
             self.assertTrue(gates[gate]["checks"])
-        self.assertEqual(gates["rollback"]["status"], "not_run")
+    def test_rollback_run_requires_successful_exact_workflow_step(self):
+        job = self.api.find_job("rollback", "Staging rollback rehearsal")
+        job["steps"][0]["conclusion"] = "skipped"
+        self.assertEqual(self.evidence()["rollback"]["status"], "not_run")
+
+    def test_wrong_rollback_revision_rejected(self):
+        self.api.runs[self.api.run_ids["rollback"]]["head_sha"] = "b" * 40
+        self.assertEqual(self.evidence()["rollback"]["status"], "unverified")
+
+    def test_untrusted_rollback_trigger_rejected(self):
+        self.api.runs[self.api.run_ids["rollback"]]["event"] = "push"
+        self.assertEqual(self.evidence()["rollback"]["status"], "unverified")
 
     def test_opa_requirements_match_collector_contract(self):
         policy = Path(__file__).with_name("policy.rego").read_text(encoding="utf-8")
@@ -78,17 +89,11 @@ class ReleaseEvidenceTests(unittest.TestCase):
             gate: sorted([collector.WORKFLOWS[kind][0], job, step] for kind, job, step in checks)
             for gate, checks in collector.REQUIRED.items() if checks
         }
-        actual = {gate: sorted(checks) for gate, checks in policy_checks.items() if gate != "rollback"}
+        actual = {gate: sorted(checks) for gate, checks in policy_checks.items()}
         self.assertEqual(actual, expected)
-        # A future trusted rollback producer must explicitly replace this reservation.
-        self.assertEqual(collector.REQUIRED["rollback"], [])
-        self.assertEqual(policy_checks["rollback"], [[
-            ".github/workflows/release-rollback.yml", "Staging rollback rehearsal",
-            "Verify previous candidate restored and healthy",
-        ]])
         policy_events = json.JSONDecoder().raw_decode(policy.split("allowed_events := ", 1)[1])[0]
         self.assertEqual(
-            {path: set(events) for path, events in policy_events.items() if path != ".github/workflows/release-rollback.yml"},
+            {path: set(events) for path, events in policy_events.items()},
             {path: events for path, events in collector.WORKFLOWS.values()},
         )
 

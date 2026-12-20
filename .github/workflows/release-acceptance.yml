@@ -18,6 +18,10 @@ on:
         description: Manual Mobile E2E run ID with authenticated and visual acceptance
         required: true
         type: string
+      rollback_run:
+        description: Protected staging rollback rehearsal run ID for this exact commit
+        required: true
+        type: string
 permissions:
   contents: read
   actions: read
@@ -37,12 +41,14 @@ jobs:
           SECURITY_RUN: ${{ inputs.security_run }}
           OPENGREP_RUN: ${{ inputs.opengrep_run }}
           MOBILE_RUN: ${{ inputs.mobile_run }}
+          ROLLBACK_RUN: ${{ inputs.rollback_run }}
         run: |
           python3 audits/engineering/collect-release-evidence.py \
             --engineering-run "$ENGINEERING_RUN" \
             --security-run "$SECURITY_RUN" \
             --opengrep-run "$OPENGREP_RUN" \
             --mobile-run "$MOBILE_RUN" \
+            --rollback-run "$ROLLBACK_RUN" \
             --output release-evidence.json
       - name: Enforce OPA release policy without deploying
         run: bash audits/engineering/evaluate-release.sh release-evidence.json
@@ -52,3 +58,4 @@ jobs:
           name: trusted-release-evidence
           path: release-evidence.json
           if-no-files-found: error
+
