@@ -12,6 +12,7 @@ import json
 import re
 import shutil
 import xml.etree.ElementTree as ET
+import zipfile
 from urllib.request import ProxyHandler, build_opener
 from pathlib import Path
 
@@ -207,6 +208,32 @@ def validate_packaged_manifest(manifest_xml: str, resource_dump: str) -> None:
         raise ValueError("Packaged QA manifest declares forbidden permission")
 
 
+def packaged_network_resource_path(resource_dump: str, apk: Path) -> str:
+    """Resolve the exact resource-table file, including AAPT2 shortened paths."""
+    header = re.compile(r"(?m)^\s*resource\s+0x[0-9a-fA-F]+\s+(?:"
+                        + re.escape(PACKAGE) + r":)?xml/" + RESOURCE + r"(?:\s|$)")
+    matches = list(header.finditer(resource_dump))
+    if len(matches) != 1:
+        raise ValueError("Packaged QA network policy resource is missing or ambiguous")
+    # Bound extraction to this resource entry; a following XML resource is
+    # never an acceptable fallback. Every configuration must refer to the
+    # same file so Android cannot select an unchecked alternative.
+    rest = resource_dump[matches[0].end():]
+    block = re.split(r"(?m)^\s*resource\s+0x[0-9a-fA-F]+\s+", rest, maxsplit=1)[0]
+    paths = re.findall(r"\(file\)\s+(\S+)", block)
+    if len(paths) != 1:
+        raise ValueError("Expected exactly one packaged network-policy XML file")
+    path = paths[0]
+    if not re.fullmatch(r"res/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.xml", path):
+        raise ValueError("Unsafe packaged network-policy resource path")
+    if any(part in {".", ".."} for part in path.split("/")):
+        raise ValueError("Unsafe packaged network-policy resource path")
+    with zipfile.ZipFile(apk) as archive:
+        if archive.namelist().count(path) != 1 or archive.getinfo(path).file_size == 0:
+            raise ValueError("Network-policy XML missing or ambiguous in packaged APK")
+    return path
+
+
 def split_flow(source: Path, output: Path) -> None:
     text = source.read_text(encoding="utf-8")
     if text.count("appId: ai.tayar.adaptive\n") != 1:
@@ -253,6 +280,9 @@ def main() -> None:
     packaged = sub.add_parser("verify-packaged-manifest")
     packaged.add_argument("manifest", type=Path)
     packaged.add_argument("resource_dump", type=Path)
+    resource_path = sub.add_parser("network-resource-path")
+    resource_path.add_argument("resource_dump", type=Path)
+    resource_path.add_argument("apk", type=Path)
     flow = sub.add_parser("split-flow")
     flow.add_argument("source", type=Path)
     flow.add_argument("output", type=Path)
@@ -262,6 +292,7 @@ def main() -> None:
         case "variant": make_variant(args.source, args.target)
         case "manifest": configure_generated_manifest(args.target)
         case "verify-packaged-manifest": validate_packaged_manifest(args.manifest.read_text(), args.resource_dump.read_text())
+        case "network-resource-path": print(packaged_network_resource_path(args.resource_dump.read_text(), args.apk))
         case "split-flow": split_flow(args.source, args.output)
         case "otp": print(retrieve_otp())
 

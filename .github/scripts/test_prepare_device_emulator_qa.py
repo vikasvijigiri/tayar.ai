@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+import zipfile
 
 SCRIPT = Path(__file__).with_name("prepare-device-emulator-qa.py")
 spec = importlib.util.spec_from_file_location("device_qa", SCRIPT)
@@ -124,6 +125,27 @@ export async function getToken(): Promise<string> {
                 qa.validate_packaged_manifest(template.replace("REFERENCE", ref), resources)
         with self.assertRaises(ValueError):
             qa.validate_packaged_manifest(template.replace("REFERENCE", "@0x7f140123"), "")
+
+
+    def test_packaged_network_path_resolves_shortened_resource_not_neighbor(self):
+        apk = self.base / "app.apk"
+        with zipfile.ZipFile(apk, "w") as archive:
+            archive.writestr("res/aB.xml", b"binary XML")
+            archive.writestr("res/other.xml", b"another XML")
+        table = ("    resource 0x7f140123 ai.tayar.adaptive.qa:xml/qa_device_network_security\n"
+                 "      () (file) res/aB.xml type=XML\n"
+                 "    resource 0x7f140124 xml/unrelated\n"
+                 "      () (file) res/other.xml type=XML\n")
+        self.assertEqual(qa.packaged_network_resource_path(table, apk), "res/aB.xml")
+        for bad in (
+            table.replace("res/aB.xml", "res/missing.xml"),
+            table.replace("res/aB.xml", "res/../other.xml"),
+            table.replace("() (file) res/aB.xml type=XML", "() (file) res/aB.xml type=XML\n      (v23) (file) res/other.xml type=XML"),
+            table.replace("() (file) res/aB.xml type=XML", "() @0x7f140124"),
+            table.replace("qa_device_network_security", "wrong_policy"),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                qa.packaged_network_resource_path(bad, apk)
 
     def test_split_keeps_continuation_and_signout_without_launch_reset(self):
         flow = self.base / "journey.yaml"

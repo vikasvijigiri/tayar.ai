@@ -38,7 +38,8 @@ test -x "$aapt2"
 python3 .github/scripts/prepare-device-emulator-qa.py verify-packaged-manifest "$private/manifest.xml" "$private/resources.txt"
 # Independent inspection of the packaged XML resource catches any accidental
 # enlargement of the narrowly scoped emulator HTTP policy by manifest merging.
-apkanalyzer resources xml --file /res/xml/qa_device_network_security.xml "$apk" > "$private/network.xml"
+network_path="$(python3 .github/scripts/prepare-device-emulator-qa.py network-resource-path "$private/resources.txt" "$apk")"
+apkanalyzer resources xml --file "/$network_path" "$apk" > "$private/network.xml"
 python3 - "$private/network.xml" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
