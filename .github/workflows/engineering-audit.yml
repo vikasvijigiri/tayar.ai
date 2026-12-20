@@ -239,6 +239,9 @@ jobs:
       - name: Trusted release evidence collector tests
         if: matrix.tool == 'opa'
         run: python3 -m unittest discover -s audits/engineering -p 'test_release_evidence.py'
+      - name: Isolated staging rollback observer regression tests
+        if: matrix.tool == 'opa'
+        run: python3 -m unittest discover -s audits/engineering -p 'test_staging_rollback.py'
       - name: OPA release policy tests
         if: matrix.tool == 'opa'
         run: docker run --rm -v "$PWD/audits/engineering:/policy:ro" openpolicyagent/opa:1.10.1@sha256:4715d0574ca2f8c5ecd65b4e5b0833a53aea0f79c31e52a93972b104bbd614fd test /policy/policy.rego /policy/policy_test.rego -v

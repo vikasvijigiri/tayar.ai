@@ -13,11 +13,9 @@ import {
   useWindowDimensions,
 } from "react-native";
 import * as SecureStore from "expo-secure-store";
-import * as Linking from "expo-linking";
-import * as WebBrowser from "expo-web-browser";
 import * as Crypto from "expo-crypto";
 import type { FirebaseAuthTypes } from "@react-native-firebase/auth";
-import { SessionVault, oauthCode } from "./src/auth/session";
+import { SessionVault } from "./src/auth/session";
 import { firebaseAuthErrorMessage, getFirebaseSessionToken, getFirebaseUser, sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase, subscribeToFirebaseUser } from "./src/auth/firebase";
 import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS } from "./src/api/client";
 import { C, layout, visual } from "./src/theme/tokens";
@@ -328,27 +326,8 @@ function AppContent() {
       const firebaseUser = await firebaseGoogleSignIn();
       const firebaseToken = await firebaseUser.user.getIdToken(true);
       await onboardFirebase(firebaseToken, firebaseUser.user.uid, epoch); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== firebaseUser.user.uid) return; setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
-      /* Legacy Supabase OAuth fallback retained below until Firebase rollout is enabled. */
-      /*
-      const cfg = await authConfig();
-      const redirectTo = Linking.createURL("auth/callback");
-      const random = await Crypto.getRandomBytesAsync(32);
-      const verifier = Array.from(random, (byte) => byte.toString(16).padStart(2, "0")).join("");
-      const digestHex = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier);
-      const digestBytes = (digestHex.match(/.{2}/g) || []).map((part) => parseInt(part, 16));
-      const challenge = btoa(String.fromCharCode(...digestBytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-      await SecureStore.setItemAsync("tayar_oauth_verifier", verifier);
-      const authorize = cfg.url + "/auth/v1/authorize?provider=google&redirect_to=" + encodeURIComponent(redirectTo) + "&code_challenge=" + challenge + "&code_challenge_method=s256";
-      const result = await WebBrowser.openAuthSessionAsync(authorize, redirectTo);
-      if (result.type === "cancel" || result.type === "dismiss") { await SecureStore.deleteItemAsync("tayar_oauth_verifier"); return; }
-      if (result.type !== "success") throw new Error("Google sign-in was interrupted.");
-      const code = oauthCode(result.url, redirectTo);
-      const savedVerifier = await SecureStore.getItemAsync("tayar_oauth_verifier");
-      await SecureStore.deleteItemAsync("tayar_oauth_verifier");
-      if (!savedVerifier) throw new Error("Sign-in expired. Try again.");
-      await persistSession(await authRequest("token?grant_type=pkce", { auth_code: code, code_verifier: savedVerifier }), epoch);
-      */
-    } catch (error) { await SecureStore.deleteItemAsync("tayar_oauth_verifier"); setAuthError(true); setAuthMessage(firebaseAuthErrorMessage(error, "Google sign-in failed.")); }
+
+    } catch (error) { setAuthError(true); setAuthMessage(firebaseAuthErrorMessage(error, "Google sign-in failed.")); }
     finally { setAuthLoading(false); }
   };
 
@@ -361,6 +340,7 @@ function AppContent() {
     const cleanupPending = Promise.allSettled([
       signOutFirebase().catch(() => undefined),
       sessionVault.current.clear(),
+      // Remove an obsolete verifier from upgrades of legacy browser-OAuth builds.
       SecureStore.deleteItemAsync("tayar_oauth_verifier"),
     ]);
     clearLearnerState();
@@ -923,4 +903,3 @@ export default function App() {
 function ServiceStatus({status}:{status:ApiStatus}) {
   return <View style={s.statusRow}><View style={[s.statusDot,{backgroundColor:status==="online"?C.teal:status==="offline"?C.red:C.amber}]}/><Text style={s.statusText}>{status==="online"?"Learning services connected":status==="offline"?"Service unavailable · retry later":"Connecting to learning services…"}</Text></View>;
 }
-

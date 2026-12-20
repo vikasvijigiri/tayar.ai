@@ -20,7 +20,11 @@ if (!app.includes('https://tayar-ai-api.onrender.com')) throw new Error('Missing
 if (!app.includes('/health')) throw new Error('Missing backend health check integration');
 if (!apiClient.includes('AbortController') || !apiClient.includes('DEFAULT_REQUEST_TIMEOUT_MS')) throw new Error('Mobile API calls must have bounded timeouts');
 if (!app.includes('Service unavailable')) throw new Error('Missing offline/error state');
-if (!app.includes('/auth/v1/')) throw new Error('Missing Supabase authentication integration');
+const firebase = readText('src/auth/firebase.ts');
+if (app.includes('/auth/v1/') || app.includes("expo-web-browser") || app.includes("expo-linking")
+    || Object.keys(pkg.dependencies).some(name => ["expo-web-browser", "expo-linking"].includes(name))) {
+  throw new Error('Legacy browser/Supabase sign-in must not be bundled with native Firebase auth');
+}
 const sessionModule = readText('src/auth/session.ts');
 if (!sessionModule.includes('tayar_access_token') || !sessionModule.includes('tayar_refresh_token') || !app.includes('sessionVault.current')) throw new Error('Missing secure session lifecycle');
 if (!pkg.dependencies['expo-secure-store']) throw new Error('Secure token storage dependency missing');
@@ -50,12 +54,16 @@ if (!app.includes("const nextLimit = Math.min(10, totalQuestionCount - questions
 if (!app.includes("setCurrentTestSize(current => current + next.length)")) throw new Error("New-test rotation must account for questions loaded after the first page");
 console.log('Mobile source smoke tests passed: auth, secure session, API status, verified practice and solution rendering');
 
-if (!app.includes("Continue with Google") || !app.includes("code_challenge_method=s256")) throw new Error("Google OAuth must use PKCE");
+if (!app.includes("Continue with Google") || !app.includes("firebaseGoogleSignIn()")
+    || !firebase.includes("GoogleSignin.signIn()") || !firebase.includes("auth.GoogleAuthProvider.credential(idToken)")
+    || !firebase.includes("signInWithCredential(credential)")) throw new Error("Google sign-in must use native Firebase SDK credentials");
 if (!app.includes("sendFirebasePhoneCode") || !app.includes("firebaseConfirmation.current.confirm")) throw new Error("Firebase SMS OTP send and verification must be implemented");
 if (!app.includes("/v1/auth/onboard") || !app.includes("onboardFirebase")) throw new Error("Firebase sessions must be onboarded before learner routes are shown");
 if (!app.includes("getFirebaseSessionToken(true)")) throw new Error("Firebase sessions must refresh natively instead of using the legacy vault refresh endpoint");
 if (app.includes("you@example.com") || app.includes("EMAIL") || app.includes("PASSWORD")) throw new Error("Email/password login must not be shown");
-if (!app.includes("tayar_oauth_verifier")) throw new Error("OAuth verifier must be stored securely");
+if (!app.includes('SecureStore.deleteItemAsync("tayar_oauth_verifier")') || app.includes('SecureStore.setItemAsync("tayar_oauth_verifier"')) {
+  throw new Error("Obsolete OAuth verifier must be removed on sign-out, never written");
+}
 if (!app.includes("Persist the entire logical request locally") || !app.includes("submission.elapsed_ms") || !app.includes("submission.answer_given")) throw new Error("Retries must preserve the exact original answer payload");
 if (!app.includes('pendingAnswer ? "Retry same answer" : "Submit answer"')) throw new Error("Ambiguous answer submissions must offer safe same-answer retries");
 if (!contracts.includes("export function isQuestion") || !contracts.includes("export function isAttemptSummary") || !contracts.includes("export function isAttemptHistory")) throw new Error("Shared runtime API contract validators are missing");
@@ -66,7 +74,7 @@ if (app.includes('checkService("metrics"') || app.includes('checkService("metric
 if (!app.includes("Prometheus metrics are restricted to authorized monitoring scrapers")) throw new Error("Service centre must explain that Prometheus metrics are server-only");
 if (!app.includes("healthy = isFirestoreReadiness(body)") || !contracts.includes('value.dependencies.firestore === "connected"') || !contracts.includes('value.dependencies.question_bank === "available"')) throw new Error("Readiness checker must validate Firestore dependency state");
 if (!app.includes("Clear account-scoped state before returning to the sign-in screen")) throw new Error("Sign-out must clear account-scoped state");
-console.log("Phone OTP, Google PKCE and minimal login source checks passed");
+console.log("Phone OTP, native Firebase Google sign-in and minimal login source checks passed");
 
 if (!app.includes("const authenticatedFetch") || !app.includes("refreshSession()")) throw new Error("Authenticated requests must refresh and retry expired sessions");
 const submitAnswerSource = app.slice(app.indexOf("const submitAnswer = async () => {"), app.indexOf("const requestHint = async () => {"));
