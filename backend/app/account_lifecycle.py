@@ -69,11 +69,16 @@ async def _request_lifecycle(request: Request, idempotency_key: UUID, *, recover
             learner = await create_lifecycle_request(
                 user_id=claims["uid"], request_id=str(idempotency_key), action=action
             )
+        except PermissionError as exc:
+            raise HTTPException(403, "Account access restricted.") from exc
         except ValueError as exc:
-            raise HTTPException(422, "Invalid lifecycle request.") from exc
+            raise HTTPException(409, "Request key conflict.") from exc
         except Exception as exc:
             raise HTTPException(503, f"Account {action} is unavailable.") from exc
-        return JSONResponse(learner, status_code=202, headers={"Cache-Control": "no-store"})
+        if not isinstance(learner, dict) or learner.get("request_id") != str(idempotency_key) or learner.get("status") != expected:
+            raise HTTPException(502, f"Invalid {action} receipt.")
+        return JSONResponse({"request_id": str(idempotency_key), "status": expected}, status_code=202,
+                            headers={"Cache-Control": "no-store"})
     base = os.getenv("SUPABASE_URL", "").rstrip("/")
     service = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     if not base or not service:
@@ -106,6 +111,8 @@ async def _request_lifecycle(request: Request, idempotency_key: UUID, *, recover
         if not isinstance(body, dict) or set(body) != {"request_id", "status"} or body["status"] != expected:
             raise ValueError("Invalid receipt")
         receipt = str(UUID(body["request_id"]))
+        if receipt != str(idempotency_key):
+            raise ValueError("Receipt does not match request")
     except (ValueError, TypeError, AttributeError) as exc:
         raise HTTPException(502, f"Invalid {action} receipt.") from exc
     return JSONResponse({"request_id": receipt, "status": expected}, status_code=202,

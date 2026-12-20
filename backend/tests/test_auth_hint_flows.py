@@ -1,3 +1,5 @@
+from unittest.mock import AsyncMock
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -80,7 +82,11 @@ def fake_supabase(monkeypatch):
         200, {"access_token": "fake-access", "refresh_token": "fake-refresh", "user": {"id": "test-user"}}
     )
     FakeAsyncClient.post_error = None
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(main, "resolve_app_user_id", AsyncMock(return_value="test-user"))
+    async def get_question(question_id):
+        rows = FakeAsyncClient.question_response.json()
+        return rows[0] if rows else None
+    monkeypatch.setattr(main, "get_question", get_question)
     monkeypatch.setenv("SUPABASE_URL", "https://supabase.test")
     monkeypatch.setenv("SUPABASE_ANON_KEY", "fake-anon")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "fake-service")
@@ -101,10 +107,10 @@ def test_legacy_email_password_routes_are_disabled():
         assert response.status_code == 404
 
 
-def test_refresh_returns_rotated_session(fake_supabase):
+def test_legacy_refresh_is_retired(fake_supabase):
     response = client.post("/v1/auth/refresh", json={"refresh_token": "refresh-token-value"})
-    assert response.status_code == 200
-    assert response.json()["refresh_token"] == "fake-refresh"
+    assert response.status_code == 410
+    assert "Firebase" in response.json()["detail"]
 
 
 def test_hint_requires_bearer_token():

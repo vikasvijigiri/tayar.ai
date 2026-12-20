@@ -1,0 +1,177 @@
+[
+  {
+    "id": 1,
+    "tool": "Opengrep",
+    "status": "verified"
+  },
+  {
+    "id": 2,
+    "tool": "Ruff",
+    "status": "verified"
+  },
+  {
+    "id": 3,
+    "tool": "ESLint",
+    "status": "verified zero-warning ESLint gate on 152f6c3"
+  },
+  {
+    "id": 4,
+    "tool": "Radon",
+    "status": "verified"
+  },
+  {
+    "id": 5,
+    "tool": "jscpd",
+    "status": "verified"
+  },
+  {
+    "id": 6,
+    "tool": "dependency-cruiser",
+    "status": "verified"
+  },
+  {
+    "id": 7,
+    "tool": "Import Linter",
+    "status": "verified"
+  },
+  {
+    "id": 8,
+    "tool": "pytest",
+    "status": "verified 361 passed, 1 skipped on 5264cad; Firebase emulator acceptance 17 passed"
+  },
+  {
+    "id": 9,
+    "tool": "coverage.py",
+    "status": "verified 72.71% full-app line coverage on 5264cad; 70% regression gate passed"
+  },
+  {
+    "id": 10,
+    "tool": "Jest",
+    "status": "verified 19 rendered component tests on 5264cad"
+  },
+  {
+    "id": 11,
+    "tool": "React Native Testing Library",
+    "status": "verified 19 rendered component tests on 5264cad"
+  },
+  {
+    "id": 12,
+    "tool": "Maestro",
+    "status": "verified unauthenticated smoke and input validation on 152f6c3; dedicated staging acceptance not run"
+  },
+  {
+    "id": 13,
+    "tool": "Appium",
+    "status": "verified native login assertions on 152f6c3"
+  },
+  {
+    "id": 14,
+    "tool": "Pixelmatch",
+    "status": "verified comparator and real candidate screenshot on 152f6c3; reviewed-baseline enforcement implemented, baseline approval pending"
+  },
+  {
+    "id": 15,
+    "tool": "Storybook",
+    "status": "isolated Storybook web catalog build verified in CI on 5264cad; native-device Storybook not verified"
+  },
+  {
+    "id": 16,
+    "tool": "Android Accessibility Test Framework",
+    "status": "real instrumented ATF login test implemented; new device run pending"
+  },
+  {
+    "id": 17,
+    "tool": "MobSF",
+    "status": "scan executed on 152f6c3 (score 43, high findings certificate/manifest); candidate signing and SDK remediation pending rescan"
+  },
+  {
+    "id": 18,
+    "tool": "OWASP ZAP",
+    "status": "verified local passive baseline with documented exception; authenticated scan pending"
+  },
+  {
+    "id": 19,
+    "tool": "Bandit",
+    "status": "verified"
+  },
+  {
+    "id": 20,
+    "tool": "OpenSSF Scorecard",
+    "status": "5264cad candidate selected score 5.3/10 (workflow 10, pins 5, policy 4, vulnerabilities 0); repository main score 3.2/10; direct pin and reporting guidance remediation awaiting rescan"
+  },
+  {
+    "id": 21,
+    "tool": "Trivy",
+    "status": "verified"
+  },
+  {
+    "id": 22,
+    "tool": "Gitleaks",
+    "status": "verified"
+  },
+  {
+    "id": 23,
+    "tool": "Syft",
+    "status": "verified"
+  },
+  {
+    "id": 24,
+    "tool": "k6",
+    "status": "verified health benchmark"
+  },
+  {
+    "id": 25,
+    "tool": "Perfetto",
+    "status": "verified trace collection on 152f6c3; scheduler/FrameTimeline analyzer implemented, new run and approved performance budget pending"
+  },
+  {
+    "id": 26,
+    "tool": "GlitchTip",
+    "status": "server prerequisite"
+  },
+  {
+    "id": 27,
+    "tool": "Prometheus",
+    "status": "verified CI runtime; production pending"
+  },
+  {
+    "id": 28,
+    "tool": "Grafana OSS",
+    "status": "verified CI runtime; production pending"
+  },
+  {
+    "id": 29,
+    "tool": "Allure Report",
+    "status": "verified report generation"
+  },
+  {
+    "id": 30,
+    "tool": "ReportPortal",
+    "status": "server prerequisite"
+  },
+  {
+    "id": 31,
+    "tool": "MkDocs",
+    "status": "verified"
+  },
+  {
+    "id": 32,
+    "tool": "OpenProject",
+    "status": "server prerequisite"
+  },
+  {
+    "id": 33,
+    "tool": "Backstage",
+    "status": "5-entity catalog source descriptor and validation verified in CI; Backstage runtime not provisioned"
+  },
+  {
+    "id": 34,
+    "tool": "Woodpecker CI",
+    "status": "runner prerequisite"
+  },
+  {
+    "id": 35,
+    "tool": "Open Policy Agent",
+    "status": "trusted run evidence collector tests passed on 5264cad; 12/13 OPA tests passed; fixture correction pending rerun; protected release enforcement and rollback evidence pending"
+  }
+]

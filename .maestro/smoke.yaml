@@ -4,5 +4,12 @@ tags:
 ---
 - launchApp:
     clearState: true
-- assertVisible: "Continue"
+- assertVisible: "Your exam journey starts here"
+- scrollUntilVisible:
+    element: "^Continue$"
+    direction: DOWN
+- assertVisible: "^Continue$"
+- scrollUntilVisible:
+    element: "Continue with Google"
+    direction: DOWN
 - assertVisible: "Continue with Google"

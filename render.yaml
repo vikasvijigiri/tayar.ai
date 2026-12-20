@@ -3,6 +3,8 @@ services:
     name: tayar-ai-api
     runtime: python
     plan: free
+    branch: main
+    autoDeployTrigger: checksPass
     rootDir: backend
     # Release checks run as required GitHub CI gates before main can merge.
     # Keep the Render build limited to runtime dependencies so deploy startup

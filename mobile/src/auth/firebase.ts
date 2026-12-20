@@ -1,16 +1,21 @@
 import auth, { FirebaseAuthTypes } from "@react-native-firebase/auth";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 
-// This is the OAuth web client ID generated for the Firebase Android app.
-// It is public client configuration, not a secret.
-const GOOGLE_WEB_CLIENT_ID = "1019590571254-v9ak211tps2dlstmbiiovh3vtb7jkv7c.apps.googleusercontent.com";
+import { resolveGoogleWebClientId } from "./googleClient";
 
 let configured = false;
 
 // Configure once per native process; repeated screen mounts must not reset the client.
 export function configureFirebaseAuth(): void {
   if (configured) return;
-  GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID, offlineAccess: false });
+  // Expo inlines only static dot references to EXPO_PUBLIC_ variables.
+  const webClientId = resolveGoogleWebClientId(auth().app.options, {
+    environment: process.env.EXPO_PUBLIC_AUTH_ENVIRONMENT,
+    projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
+    projectNumber: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_NUMBER,
+    clientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+  });
+  GoogleSignin.configure({ webClientId, offlineAccess: false });
   configured = true;
 }
 

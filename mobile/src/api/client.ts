@@ -35,7 +35,8 @@ export async function apiFetch(
         && attempt < maxAttempts - 1
         && SAFE_RETRY_STATUSES.has(response.status)
       ) {
-        try { await response.body?.cancel(); } catch { /* Release a failed upstream response if supported. */ }
+        // A failed stream cleanup must not prevent retrying a safe read.
+        await Promise.resolve().then(() => response?.body?.cancel()).catch(() => undefined);
         await new Promise((resolve) => setTimeout(resolve, retryDelayMs(response, attempt)));
         continue;
       }

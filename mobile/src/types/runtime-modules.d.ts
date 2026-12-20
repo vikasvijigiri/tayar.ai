@@ -7,14 +7,6 @@ declare module "expo-secure-store" {
   export function deleteItemAsync(key: string): Promise<void>;
 }
 
-declare module "expo-linking" {
-  export function createURL(path?: string): string;
-}
-
-declare module "expo-web-browser" {
-  export function openAuthSessionAsync(url: string, redirectUrl?: string): Promise<{ type: string; url?: string }>;
-}
-
 declare module "expo-crypto" {
   export const CryptoDigestAlgorithm: { SHA256: string };
   export function randomUUID(): string;

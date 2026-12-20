@@ -16,7 +16,7 @@ from app.firebase_auth import (
     FirebaseTokenError,
     verify_firebase_id_token,
 )
-from app.firestore_backend import ensure_user
+from app.firestore_backend import FirestoreConfigurationError, ensure_user
 from app.firestore_backend import is_enabled as firestore_enabled
 from app.resilience import safe_get
 
@@ -64,8 +64,8 @@ def token_issuer_hint(token: str) -> str | None:
     if len(parts) != 3:
         return None
     try:
-        payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
-    except (ValueError, UnicodeError, binascii.Error):
+        payload = json.loads(base64.b64decode(parts[1] + "=" * (-len(parts[1]) % 4), altchars=b"-_", validate=True))
+    except (ValueError, UnicodeError, binascii.Error, RecursionError):
         return None
     issuer = payload.get("iss") if isinstance(payload, dict) else None
     return issuer if isinstance(issuer, str) else None
@@ -78,14 +78,21 @@ async def resolve_app_user_id(
     if firestore_enabled():
         try:
             claims = await asyncio.to_thread(verify_firebase_id_token, token, check_revoked=True)
-            learner = await ensure_user(claims["uid"])
+            uid = claims.get("uid") if isinstance(claims, dict) else None
+            if not isinstance(uid, str) or not uid.strip():
+                raise FirebaseTokenError("Invalid verified subject")
+            learner = await ensure_user(uid)
+            if not isinstance(learner, dict) or learner.get("id") != uid:
+                raise HTTPException(502, "Firebase learner identity is invalid.")
         except FirebaseAuthConfigurationError as exc:
             raise HTTPException(503, "Firebase authentication is not configured.") from exc
         except FirebaseTokenError as exc:
             raise HTTPException(401, "Invalid or expired access token.") from exc
         except PermissionError as exc:
             raise HTTPException(403, "Account access restricted.") from exc
-        return str(learner["id"])
+        except FirestoreConfigurationError as exc:
+            raise HTTPException(503, "Learner identity service is temporarily unavailable.") from exc
+        return uid
     firebase_enabled = os.getenv("FIREBASE_AUTH_ENABLED", "false").strip().lower()
     issuer = token_issuer_hint(token)
     legacy_issuer = base_url.rstrip("/") + "/auth/v1"

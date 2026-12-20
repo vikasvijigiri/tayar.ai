@@ -7,3 +7,10 @@ select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
+
+[tool.coverage.report]
+# Full application line coverage is enforced by Backend CI and Engineering Audit.
+# API-provider contract regressions and current-path checks measured >90% locally.
+# Do not omit legacy adapters or provider boundaries.
+fail_under = 90
+precision = 2

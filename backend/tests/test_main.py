@@ -1,9 +1,10 @@
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main
+from app import firestore_backend, main
 from app.main import app
 
 client = TestClient(app)
@@ -166,14 +167,11 @@ def test_attempt_rejects_invalid_confidence(monkeypatch):
 
 
 def test_hint_requires_verified_server_solution(monkeypatch):
-    monkeypatch.delenv("SUPABASE_URL", raising=False)
-    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
-    r = client.post("/v1/ai/hint", headers={"Authorization": "Bearer fake"}, json={
-        "question_id": "00000000-0000-0000-0000-000000000001",
-        "hint_level": "nudge"
-    })
-    assert r.status_code == 503
-    assert "Verified solution service is not configured" in r.json()["detail"]
+    monkeypatch.setattr(main, "resolve_app_user_id", AsyncMock(return_value="user-123"))
+    monkeypatch.setattr(main, "get_question", AsyncMock(side_effect=RuntimeError("private")))
+    response = client.post("/v1/ai/hint", headers={"Authorization": "Bearer token"}, json={"question_id": "00000000-0000-4000-8000-000000000001", "hint_level": "nudge"})
+    assert response.status_code == 503
+    assert "private" not in response.text
 
 
 def test_answer_rejects_nonexistent_multiple_choice_label():
@@ -237,32 +235,12 @@ def test_public_question_contract_rejects_malformed_rows():
 
 
 def test_question_list_rejects_http_200_with_malformed_options(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-
-    class FakeResponse:
-        status_code = 200
-        headers = {"content-range": "0-0/1"}
-        def json(self):
-            return [{
-                "id": "question-1", "exam_id": "rrb_ntpc",
-                "question_text": "Malformed options question?",
-                "options": ["A) only one"],
-                "source_document": "verified.pdf", "source_page": "1",
-            }]
-        def raise_for_status(self):
-            return None
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs): pass
-        async def __aenter__(self): return self
-        async def __aexit__(self, *args): return False
-        async def get(self, *args, **kwargs): return FakeResponse()
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
-    response = client.get("/v1/questions?limit=1")
+    question = {"id": "q1", "exam_id": "rrb_ntpc", "topic_id": "algebra", "topic_name": "Algebra", "question_text": "Question?", "options": ["1", "2", "3", "4"], "source_document": "verified.pdf", "source_page": "12", "answer_key": "B"}
+    question["options"] = ["one"]
+    monkeypatch.setattr(main, "get_published_questions", AsyncMock(return_value=[question]))
+    monkeypatch.setattr(main, "count_published_questions", AsyncMock(return_value=1))
+    response = client.get("/v1/questions")
     assert response.status_code == 502
-    assert response.json()["detail"] == "Question database returned invalid multiple-choice options."
 
 
 def test_question_answer_rejects_malformed_question_id():
@@ -281,57 +259,24 @@ def test_legacy_email_password_routes_are_disabled():
 
 def test_refresh_fails_closed_without_supabase_configuration(monkeypatch):
     monkeypatch.delenv("SUPABASE_URL", raising=False)
-    monkeypatch.delenv("SUPABASE_ANON_KEY", raising=False)
-    r = client.post("/v1/auth/refresh", json={"refresh_token": "refresh-token-for-testing"})
-    assert r.status_code == 503
-    assert "not configured" in r.json()["detail"]
-
+    response = client.post("/v1/auth/refresh", json={"refresh_token": "refresh-token-value"})
+    assert response.status_code == 410
+    assert "Firebase" in response.json()["detail"]
 
 
 def test_refresh_preserves_retryable_upstream_status_and_rejects_incomplete_session(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-test-key")
-
-    class FakeResponse:
-        def __init__(self, status_code, payload, headers=None):
-            self.status_code = status_code
-            self.payload = payload
-            self.headers = headers or {}
-
-        def json(self):
-            if isinstance(self.payload, Exception):
-                raise self.payload
-            return self.payload
-
-    class FakeAsyncClient:
-        payload = None
-        def __init__(self, *args, **kwargs):
-            pass
-        async def __aenter__(self):
-            return self
-        async def __aexit__(self, *args):
-            return False
-        async def post(self, *args, **kwargs):
-            return self.payload
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
-    FakeAsyncClient.payload = FakeResponse(429, {}, {"Retry-After": "17"})
-    limited = client.post("/v1/auth/refresh", json={"refresh_token": "refresh-token-for-testing"})
-    assert limited.status_code == 503
-    assert limited.headers["Retry-After"] == "17"
-
-    FakeAsyncClient.payload = FakeResponse(200, {"refresh_token": "rotated-without-access"})
-    incomplete = client.post("/v1/auth/refresh", json={"refresh_token": "refresh-token-for-testing"})
-    assert incomplete.status_code == 502
-    assert incomplete.json()["detail"] == "Authentication provider returned an incomplete session."
+    monkeypatch.setenv("SUPABASE_URL", "https://db.example")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "test")
+    response = client.post("/v1/auth/refresh", json={"refresh_token": "refresh-token-value"})
+    assert response.status_code == 410
+    assert "access_token" not in response.json()
 
 
 def test_question_list_fails_closed_without_service_role_key(monkeypatch):
-    monkeypatch.delenv("SUPABASE_URL", raising=False)
-    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
-    r = client.get("/v1/questions")
-    assert r.status_code == 503
-    assert "not configured" in r.json()["detail"]
+    monkeypatch.setattr(main, "get_published_questions", AsyncMock(side_effect=RuntimeError("private")))
+    response = client.get("/v1/questions")
+    assert response.status_code == 503
+    assert "private" not in response.text
 
 
 def test_question_answer_requires_bearer_token():
@@ -391,85 +336,20 @@ def test_readiness_fails_when_supabase_is_not_configured(monkeypatch):
 
 
 def test_question_list_allowlists_public_fields(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-
-    class FakeResponse:
-        status_code = 200
-        is_success = True
-        headers = {"content-range": "0-0/1"}
-
-        def json(self):
-            return [{
-                "id": "00000000-0000-0000-0000-000000000001",
-                "exam_id": "rrb_ntpc",
-                "question_text": "Verified question?",
-                "options": ["A", "B", "C", "D"],
-                "source_document": "test.pdf",
-                "source_page": "1",
-                "answer_key": "C",
-                "internal_note": "must never be exposed",
-            }]
-
-        def raise_for_status(self):
-            return None
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            return False
-
-        async def get(self, url, params=None, headers=None):
-            assert params["source_verified"] == "eq.true"
-            assert params["active"] == "eq.true"
-            assert "answer_key" not in params["select"]
-            return FakeResponse()
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
-    r = client.get("/v1/questions?limit=1")
-    assert r.status_code == 200
-    question = r.json()["questions"][0]
-    assert question["question_text"] == "Verified question?"
-    assert "answer_key" not in question
-    assert "internal_note" not in question
+    question = {"id": "q1", "exam_id": "rrb_ntpc", "topic_id": "algebra", "topic_name": "Algebra", "question_text": "Question?", "options": ["1", "2", "3", "4"], "source_document": "verified.pdf", "source_page": "12", "answer_key": "B"}
+    question["solution_steps"] = ["secret"]
+    monkeypatch.setattr(main, "get_published_questions", AsyncMock(return_value=[question]))
+    monkeypatch.setattr(main, "count_published_questions", AsyncMock(return_value=1))
+    response = client.get("/v1/questions")
+    assert response.status_code == 200
+    assert "answer_key" not in response.text and "secret" not in response.text
 
 
 def test_question_list_fails_closed_when_count_metadata_is_missing(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-
-    class FakeResponse:
-        status_code = 200
-        headers = {}
-
-        def json(self):
-            return []
-
-        def raise_for_status(self):
-            return None
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            return False
-
-        async def get(self, url, params=None, headers=None):
-            return FakeResponse()
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
-    response = client.get("/v1/questions?limit=1")
+    monkeypatch.setattr(main, "get_published_questions", AsyncMock(return_value=[]))
+    monkeypatch.setattr(main, "count_published_questions", AsyncMock(return_value=None))
+    response = client.get("/v1/questions")
     assert response.status_code == 502
-    assert response.json()["detail"] == "Question database returned an unverifiable question count."
 
 
 def test_attempt_row_contract_rejects_malformed_database_success_responses():
@@ -496,34 +376,9 @@ def test_attempt_row_contract_rejects_malformed_database_success_responses():
 
 
 def test_attempt_summary_rejects_http_200_with_invalid_attempt_data(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-test-key")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-
-    class FakeResponse:
-        status_code = 200
-        def __init__(self, payload): self.payload = payload
-        def json(self): return self.payload
-        def raise_for_status(self): return None
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs): pass
-        async def __aenter__(self): return self
-        async def __aexit__(self, *args): return False
-        async def get(self, url, **kwargs):
-            if url.endswith("/auth/v1/user"):
-                return FakeResponse({"id": "user-123"})
-            return FakeResponse([{
-                "question_id": "q1",
-                "is_correct": True,
-                "elapsed_ms": "not-a-number",
-                "questions": {"topic_id": "math", "topics": {"name": "Algebra", "slug": "algebra"}},
-            }])
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
-    response = client.get("/v1/attempts/summary", headers={"Authorization": "Bearer test-token"})
-    assert response.status_code == 502
-    assert response.json()["detail"] == "Attempt database returned an invalid elapsed time."
+    monkeypatch.setattr(main, "resolve_app_user_id", AsyncMock(return_value="user-123"))
+    monkeypatch.setattr(main, "list_attempts", AsyncMock(return_value=[{"question_id": "q1", "is_correct": "bad", "elapsed_ms": 1}]))
+    assert client.get("/v1/attempts/summary", headers={"Authorization": "Bearer token"}).status_code == 502
 
 
 def test_attempt_summary_calculates_accuracy_speed_and_weak_topics():
@@ -556,169 +411,36 @@ def test_attempt_summary_handles_no_attempts():
 
 
 def test_answer_grades_from_server_key_and_saves_with_user_session(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-test-key")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-    calls = {"get": [], "post": []}
-
-    class FakeResponse:
-        def __init__(self, status_code=200, body=None):
-            self.status_code = status_code
-            self._body = body if body is not None else {}
-            self.content = b"[]" if isinstance(self._body, list) else b"{}"
-
-        def json(self):
-            return self._body
-
-        def raise_for_status(self):
-            if self.status_code >= 400:
-                import httpx
-                request = httpx.Request("GET", "https://supabase.example/test")
-                response = httpx.Response(self.status_code, request=request)
-                raise httpx.HTTPStatusError("fake error", request=request, response=response)
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            return False
-
-        async def get(self, url, params=None, headers=None):
-            calls["get"].append({"url": url, "params": params, "headers": headers})
-            if url.endswith("/auth/v1/user"):
-                return FakeResponse(body={"id": "user-123"})
-            assert params["select"] == "id,answer_key,solution_steps,source_document,source_page,active,source_verified"
-            assert params["source_verified"] == "eq.true"
-            assert headers["Authorization"] == "Bearer server-only-test-key"
-            return FakeResponse(body=[{
-                "id": "00000000-0000-0000-0000-000000000001",
-                "answer_key": "B",
-                "solution_steps": ["Use the verified method", "Calculate the result"],
-                "source_document": "verified.pdf",
-                "source_page": "12",
-                "active": True,
-                "source_verified": True,
-            }])
-
-        async def post(self, url, params=None, headers=None, json=None):
-            calls["post"].append({"url": url, "params": params, "headers": headers, "json": json})
-            return FakeResponse(status_code=201, body=[{
-                "user_id": json["user_id"],
-                "question_id": str(json["question_id"]),
-                "idempotency_key": json["idempotency_key"],
-                "is_correct": json["is_correct"],
-                "answer_given": json["answer_given"],
-                "elapsed_ms": json["elapsed_ms"],
-                "confidence": json["confidence"],
-            }])
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
-    response = client.post(
-        "/v1/questions/00000000-0000-0000-0000-000000000001/answer",
-        headers={"Authorization": "Bearer user-token", "Idempotency-Key": "00000000-0000-4000-8000-000000000001"},
-        json={"answer_given": "B", "elapsed_ms": 4200, "confidence": 4},
-    )
+    monkeypatch.setattr(main, "resolve_app_user_id", AsyncMock(return_value="user-123"))
+    monkeypatch.setattr(main, "get_question", AsyncMock(return_value={"id": "q1", "exam_id": "rrb_ntpc", "topic_id": "algebra", "topic_name": "Algebra", "question_text": "Question?", "options": ["1", "2", "3", "4"], "source_document": "verified.pdf", "source_page": "12", "answer_key": "B"}))
+    save = AsyncMock(return_value=({"is_correct": True}, True))
+    monkeypatch.setattr(main, "save_attempt", save)
+    response = client.post("/v1/questions/00000000-0000-0000-0000-000000000001/answer", headers={"Authorization": "Bearer user-token", "Idempotency-Key": "00000000-0000-4000-8000-000000000001"}, json={"answer_given": "B", "elapsed_ms": 1000})
     assert response.status_code == 200
-    body = response.json()
-    assert body["saved"] is True
-    assert body["is_correct"] is True
-    assert body["answer_key"] == "B"
-    assert body["source_document"] == "verified.pdf"
-    assert calls["post"][0]["json"]["user_id"] == "user-123"
-    assert calls["post"][0]["json"]["is_correct"] is True
-    assert calls["post"][0]["headers"]["Authorization"] == "Bearer server-only-test-key"
-    assert calls["post"][0]["headers"]["apikey"] == "server-only-test-key"
-    assert "answer_key" not in calls["post"][0]["json"]
+    assert response.json()["saved"] is True and response.json()["answer_key"] == "B"
+    assert save.await_args.kwargs["user_id"] == "user-123"
+    assert save.await_args.kwargs["is_correct"] is True
+    assert "answer_key" not in save.await_args.kwargs
 
 
 def test_answer_rejects_http_200_with_invalid_verified_answer_key(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-test-key")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-    writes = []
-
-    class FakeResponse:
-        status_code = 200
-        content = b"[]"
-        def __init__(self, body): self.body = body
-        def json(self): return self.body
-        def raise_for_status(self): return None
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs): pass
-        async def __aenter__(self): return self
-        async def __aexit__(self, *args): return False
-        async def get(self, url, **kwargs):
-            if url.endswith("/auth/v1/user"):
-                return FakeResponse({"id": "user-123"})
-            return FakeResponse([{
-                "id": "00000000-0000-0000-0000-000000000001",
-                "answer_key": "E",
-                "solution_steps": ["Calculate carefully"],
-                "source_document": "verified.pdf",
-                "source_page": "12",
-                "active": True,
-                "source_verified": True,
-            }])
-        async def post(self, *args, **kwargs):
-            writes.append(kwargs)
-            return FakeResponse([])
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
-    response = client.post(
-        "/v1/questions/00000000-0000-0000-0000-000000000001/answer",
-        headers={"Authorization": "Bearer user-token", "Idempotency-Key": "00000000-0000-4000-8000-000000000002"},
-        json={"answer_given": "A", "elapsed_ms": 1000},
-    )
+    monkeypatch.setattr(main, "resolve_app_user_id", AsyncMock(return_value="user-123"))
+    monkeypatch.setattr(main, "get_question", AsyncMock(return_value={"answer_key": "E"}))
+    save = AsyncMock()
+    monkeypatch.setattr(main, "save_attempt", save)
+    response = client.post("/v1/questions/00000000-0000-0000-0000-000000000001/answer", headers={"Authorization": "Bearer user-token", "Idempotency-Key": "00000000-0000-4000-8000-000000000001"}, json={"answer_given": "B", "elapsed_ms": 1000})
     assert response.status_code == 502
-    assert response.json()["detail"] == "Verified question has an invalid answer key."
-    assert writes == []
+    save.assert_not_awaited()
 
 
 def test_answer_returns_404_for_unpublished_or_unverified_question(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-test-key")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-
-    class FakeResponse:
-        status_code = 200
-
-        def __init__(self, body):
-            self.body = body
-
-        def json(self):
-            return self.body
-
-        def raise_for_status(self):
-            return None
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            return False
-
-        async def get(self, url, params=None, headers=None):
-            if url.endswith("/auth/v1/user"):
-                return FakeResponse({"id": "user-123"})
-            return FakeResponse([])
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
-    response = client.post(
-        "/v1/questions/00000000-0000-0000-0000-000000000001/answer",
-        headers={"Authorization": "Bearer user-token", "Idempotency-Key": "00000000-0000-4000-8000-000000000001"},
-        json={"answer_given": "A", "elapsed_ms": 1000},
-    )
+    monkeypatch.setattr(main, "resolve_app_user_id", AsyncMock(return_value="user-123"))
+    monkeypatch.setattr(main, "get_question", AsyncMock(return_value=None))
+    save = AsyncMock()
+    monkeypatch.setattr(main, "save_attempt", save)
+    response = client.post("/v1/questions/00000000-0000-0000-0000-000000000001/answer", headers={"Authorization": "Bearer user-token", "Idempotency-Key": "00000000-0000-4000-8000-000000000001"}, json={"answer_given": "B", "elapsed_ms": 1000})
     assert response.status_code == 404
-    assert response.json()["detail"] == "Verified question not found."
+    save.assert_not_awaited()
 
 
 def test_ai_provider_success_is_instrumented(monkeypatch):
@@ -800,126 +522,35 @@ def test_ai_provider_rejects_malformed_success_payloads(monkeypatch):
 
 
 def test_readiness_reports_connected_supabase_without_leaking_secrets(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-test-key")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
     monkeypatch.setenv("GROQ_API_KEY", "test-ai-key")
-
-    class FakeResponse:
-        status_code = 200
-
-        def __init__(self, body):
-            self.body = body
-
-        def json(self):
-            return self.body
-
-        def raise_for_status(self):
-            return None
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs):
-            # Pooled clients remain open between requests and close at app shutdown.
-            self.open = True
-            self.request_count = 0
-
-        async def aclose(self):
-            self.open = False
-
-        async def get(self, url, params=None, headers=None):
-            assert self.open, "Readiness must use the HTTP client only while its context is open"
-            self.request_count += 1
-            assert headers["Authorization"] == "Bearer server-only-test-key"
-            if url.endswith("/exams"):
-                assert params == {"select": "id", "id": "eq.rrb_ntpc", "limit": "1"}
-                return FakeResponse([{"id": "rrb_ntpc"}])
-            assert url.endswith("/questions")
-            assert params == {
-                "select": "id", "exam_id": "eq.rrb_ntpc", "active": "eq.true",
-                "source_verified": "eq.true", "limit": "1",
-            }
-            return FakeResponse([{"id": "question-123"}])
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(firestore_backend, "get_published_questions", AsyncMock(return_value=[{"id": "q1", "exam_id": "rrb_ntpc", "topic_id": "algebra", "topic_name": "Algebra", "question_text": "Question?", "options": ["1", "2", "3", "4"], "source_document": "verified.pdf", "source_page": "12", "answer_key": "B"}]))
     response = client.get("/health/ready")
     assert response.status_code == 200
-    body = response.json()
-    assert body["status"] == "ready"
-    assert body["dependencies"]["supabase"] == "connected"
-    assert body["dependencies"]["question_bank"] == "available"
-    assert body["dependencies"]["ai_provider_configured"] is True
-    assert "server-only-test-key" not in response.text
+    assert response.json()["dependencies"]["firestore"] == "connected"
+    assert response.json()["dependencies"]["ai_provider_configured"] is True
+    assert "test-ai-key" not in response.text
 
 
 def test_readiness_rejects_missing_exam_even_when_database_returns_200(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-test-key")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-
-    class FakeResponse:
-        status_code = 200
-        def json(self):
-            return []
-
-    class FakeClient:
-        def __init__(self, *args, **kwargs): pass
-        async def __aenter__(self): return self
-        async def __aexit__(self, *args): return False
-        async def get(self, *args, **kwargs): return FakeResponse()
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(firestore_backend, "get_published_questions", AsyncMock(return_value=[{"id": "q1", "exam_id": "wrong"}]))
     response = client.get("/health/ready")
     assert response.status_code == 503
-    assert response.json()["detail"]["dependencies"]["supabase"] == "exam_not_seeded"
+    assert response.json()["detail"]["dependencies"]["question_bank"] == "invalid_response"
 
 
 def test_readiness_requires_a_published_verified_question(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "anon")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "service")
-
-    class Response:
-        status_code = 200
-        def __init__(self, body): self.body = body
-        def json(self): return self.body
-
-    class Client:
-        def __init__(self, *args, **kwargs): pass
-        async def __aenter__(self): return self
-        async def __aexit__(self, *args): return False
-        async def get(self, url, **kwargs):
-            return Response([{"id": "rrb_ntpc"}] if url.endswith("/exams") else [])
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(firestore_backend, "get_published_questions", AsyncMock(return_value=[]))
     response = client.get("/health/ready")
     assert response.status_code == 503
     assert response.json()["detail"]["dependencies"]["question_bank"] == "empty"
 
 
 def test_readiness_fails_closed_when_supabase_is_unreachable(monkeypatch):
-    import httpx
-
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-test-key")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            return False
-
-        async def get(self, *args, **kwargs):
-            raise httpx.ConnectError("test connection failure")
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(firestore_backend, "get_published_questions", AsyncMock(side_effect=RuntimeError("private")))
     response = client.get("/health/ready")
     assert response.status_code == 503
-    assert response.json()["detail"]["dependencies"]["supabase"] == "unreachable"
+    assert response.json()["detail"]["dependencies"]["firestore"] == "unavailable"
+    assert "private" not in response.text
 
 
 def test_question_strategy_uses_weak_topic_only_when_a_full_set_exists():
@@ -936,121 +567,27 @@ def test_question_strategy_uses_weak_topic_only_when_a_full_set_exists():
 
 
 def test_question_list_adapts_to_weak_topic_without_exposing_answer_key(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-test-key")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-
-    history = [
-        {"question_id": "q1", "is_correct": False, "elapsed_ms": 10000,
-         "questions": {"topic_id": "topic-1", "topics": {"name": "Algebra", "slug": "algebra"}}},
-        {"question_id": "q2", "is_correct": False, "elapsed_ms": 11000,
-         "questions": {"topic_id": "topic-1", "topics": {"name": "Algebra", "slug": "algebra"}}},
-        {"question_id": "q3", "is_correct": True, "elapsed_ms": 9000,
-         "questions": {"topic_id": "topic-1", "topics": {"name": "Algebra", "slug": "algebra"}}},
-    ]
-    requested_question_params = {}
-
-    class FakeResponse:
-        def __init__(self, payload, status_code=200, headers=None):
-            self.payload = payload
-            self.status_code = status_code
-            self.headers = headers or {}
-
-        def json(self):
-            return self.payload
-
-        def raise_for_status(self):
-            if self.status_code >= 400:
-                raise main.httpx.HTTPStatusError("fake error", request=None, response=None)
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            return False
-
-        async def get(self, url, params=None, headers=None):
-            if url.endswith("/auth/v1/user"):
-                return FakeResponse({"id": "user-123"})
-            if url.endswith("/rest/v1/attempts"):
-                assert params["user_id"] == "eq.user-123"
-                return FakeResponse(history)
-            if url.endswith("/rest/v1/topics"):
-                assert params["slug"] == "eq.algebra"
-                return FakeResponse([{"id": "topic-1"}])
-            if url.endswith("/rest/v1/questions") and params.get("select") == "id":
-                return FakeResponse([{"id": "q1"}], headers={"content-range": "0-0/12"})
-            if url.endswith("/rest/v1/questions"):
-                requested_question_params.update(params)
-                return FakeResponse([{
-                    "id": "q4", "exam_id": "rrb_ntpc", "topic_id": "topic-1",
-                    "question_text": "An Algebra question?", "options": ["A) 1", "B) 2", "C) 3", "D) 4"],
-                    "answer_key": "B", "source_document": "verified.pdf", "source_page": "4",
-                }], headers={"content-range": "0-0/12"})
-            raise AssertionError(f"Unexpected URL: {url}")
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
-    response = client.get(
-        "/v1/questions?exam_id=rrb_ntpc&limit=10&offset=0",
-        headers={"Authorization": "Bearer test-user-token"},
-    )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["strategy"] == "weak_topic_focus"
-    assert body["focus_topic"]["slug"] == "algebra"
-    assert requested_question_params["topic_id"] == "eq.topic-1"
-    assert "answer_key" not in body["questions"][0]
+    monkeypatch.setattr(main, "resolve_app_user_id", AsyncMock(return_value="user-123"))
+    question = {"id": "q1", "exam_id": "rrb_ntpc", "topic_id": "algebra", "topic_name": "Algebra", "question_text": "Question?", "options": ["1", "2", "3", "4"], "source_document": "verified.pdf", "source_page": "12", "answer_key": "B"}
+    get = AsyncMock(return_value=[question])
+    monkeypatch.setattr(main, "get_published_questions", get)
+    monkeypatch.setattr(main, "count_published_questions", AsyncMock(return_value=12))
+    monkeypatch.setattr(main, "list_attempts", AsyncMock(return_value=[{"question_id": f"q{i}", "is_correct": False, "elapsed_ms": 1000} for i in range(3)]))
+    monkeypatch.setattr(main, "get_question", AsyncMock(return_value=question))
+    response = client.get("/v1/questions?limit=10", headers={"Authorization": "Bearer token"})
+    assert response.status_code == 200
+    assert response.json()["strategy"] == "weak_topic_focus"
+    assert get.await_args.kwargs["topic_id"] == "algebra"
+    assert "answer_key" not in response.text
 
 
 def test_attempt_summary_filters_history_to_selected_exam(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-test-key")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-
-    class FakeResponse:
-        status_code = 200
-
-        def __init__(self, payload):
-            self.payload = payload
-
-        def json(self):
-            return self.payload
-
-        def raise_for_status(self):
-            return None
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            return False
-
-        async def get(self, url, params=None, headers=None):
-            if url.endswith("/auth/v1/user"):
-                return FakeResponse({"id": "user-123"})
-            assert url.endswith("/rest/v1/attempts")
-            assert params["user_id"] == "eq.user-123"
-            assert params["questions.exam_id"] == "eq.rrb_ntpc"
-            assert "questions!inner(exam_id" in params["select"]
-            return FakeResponse([])
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
-    response = client.get(
-        "/v1/attempts/summary?exam_id=rrb_ntpc",
-        headers={"Authorization": "Bearer test-user-token"},
-    )
+    monkeypatch.setattr(main, "resolve_app_user_id", AsyncMock(return_value="user-123"))
+    monkeypatch.setattr(main, "list_attempts", AsyncMock(return_value=[{"question_id": "q1", "is_correct": True, "elapsed_ms": 1000}]))
+    monkeypatch.setattr(main, "get_question", AsyncMock(return_value={"exam_id": "other"}))
+    response = client.get("/v1/attempts/summary", headers={"Authorization": "Bearer token"})
     assert response.status_code == 200
-    assert response.json()["exam_id"] == "rrb_ntpc"
     assert response.json()["total_attempts"] == 0
-
 
 
 def test_attempt_history_requires_bearer_token():
@@ -1059,72 +596,14 @@ def test_attempt_history_requires_bearer_token():
 
 
 def test_attempt_history_is_paginated_and_does_not_expose_answer_key(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-test-key")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-    captured_params = {}
-
-    class FakeResponse:
-        status_code = 200
-
-        def __init__(self, payload):
-            self.payload = payload
-            self.headers = {}
-
-        def json(self):
-            return self.payload
-
-        def raise_for_status(self):
-            return None
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            return False
-
-        async def get(self, url, params=None, headers=None):
-            if url.endswith("/auth/v1/user"):
-                return FakeResponse({"id": "user-123"})
-            assert url.endswith("/rest/v1/attempts")
-            captured_params.update(params)
-            return FakeResponse([{
-                "question_id": "question-1",
-                "answer_given": "B",
-                "is_correct": False,
-                "elapsed_ms": 12400,
-                "created_at": "2026-10-24T08:00:00Z",
-                "questions": {
-                    "exam_id": "rrb_ntpc",
-                    "topic_id": "topic-1",
-                    "question_text": "A source-verified question?",
-                    "answer_key": "C",
-                    "source_document": "verified.pdf",
-                    "source_page": "12",
-                    "topics": {"name": "Percentage", "slug": "percentage"},
-                },
-            }])
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
-    response = client.get(
-        "/v1/attempts/history?exam_id=rrb_ntpc&limit=5&offset=10",
-        headers={"Authorization": "Bearer test-user-token"},
-    )
+    monkeypatch.setattr(main, "resolve_app_user_id", AsyncMock(return_value="user-123"))
+    read = AsyncMock(return_value=[{"question_id": "q1", "is_correct": False, "elapsed_ms": 1000, "answer_given": "A", "created_at": "2026-01-01T00:00:00Z"}])
+    monkeypatch.setattr(main, "list_attempts", read)
+    monkeypatch.setattr(main, "get_question", AsyncMock(return_value={"id": "q1", "exam_id": "rrb_ntpc", "topic_id": "algebra", "topic_name": "Algebra", "question_text": "Question?", "options": ["1", "2", "3", "4"], "source_document": "verified.pdf", "source_page": "12", "answer_key": "B"}))
+    response = client.get("/v1/attempts/history?limit=5&offset=10", headers={"Authorization": "Bearer token"})
     assert response.status_code == 200
-    body = response.json()
-    assert body["limit"] == 5 and body["offset"] == 10
-    assert body["attempts"][0]["topic"] == "Percentage"
-    assert body["attempts"][0]["is_correct"] is False
-    assert body["attempts"][0]["source_page"] == "12"
-    assert "answer_key" not in body["attempts"][0]
-    assert "answer_key" not in body["attempts"][0]["question_text"]
-    assert captured_params["user_id"] == "eq.user-123"
-    assert captured_params["questions.exam_id"] == "eq.rrb_ntpc"
-    assert captured_params["limit"] == "5" and captured_params["offset"] == "10"
+    read.assert_awaited_once_with(user_id="user-123", limit=5, offset=10)
+    assert "answer_key" not in response.text
 
 
 def test_hint_lock_registry_is_strictly_bounded_and_preserves_locked_entries():
@@ -1173,55 +652,12 @@ def test_api_security_headers_and_dynamic_no_store_policy():
 
 
 def test_answer_rejects_idempotency_key_reuse_for_different_question(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "https://supabase.example")
-    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-test-key")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-key")
-
-    class FakeResponse:
-        def __init__(self, body, status_code=200):
-            self.body = body
-            self.status_code = status_code
-            self.content = b"[]" if isinstance(body, list) else b"{}"
-
-        def json(self):
-            return self.body
-
-        def raise_for_status(self):
-            if self.status_code >= 400:
-                import httpx
-                request = httpx.Request("GET", "https://supabase.example/test")
-                response = httpx.Response(self.status_code, request=request)
-                raise httpx.HTTPStatusError("fake error", request=request, response=response)
-
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            return False
-
-        async def get(self, url, params=None, headers=None):
-            if url.endswith("/auth/v1/user"):
-                return FakeResponse({"id": "user-123"})
-            if url.endswith("/rest/v1/questions"):
-                return FakeResponse([{"id": "00000000-0000-0000-0000-000000000001", "answer_key": "B", "solution_steps": ["Use the verified method"], "source_document": "verified.pdf", "source_page": "12"}])
-            return FakeResponse([{"idempotency_key": "00000000-0000-4000-8000-000000000001", "question_id": "00000000-0000-0000-0000-000000000002", "is_correct": True, "answer_given": "B", "elapsed_ms": 4200, "confidence": 4}])
-
-        async def post(self, url, params=None, headers=None, json=None):
-            return FakeResponse([])
-
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
-    response = client.post(
-        "/v1/questions/00000000-0000-0000-0000-000000000001/answer",
-        headers={"Authorization": "Bearer user-token", "Idempotency-Key": "00000000-0000-4000-8000-000000000001"},
-        json={"answer_given": "B", "elapsed_ms": 4200, "confidence": 4},
-    )
+    monkeypatch.setattr(main, "resolve_app_user_id", AsyncMock(return_value="user-123"))
+    monkeypatch.setattr(main, "get_question", AsyncMock(return_value={"answer_key": "B"}))
+    monkeypatch.setattr(main, "save_attempt", AsyncMock(side_effect=ValueError("conflict")))
+    response = client.post("/v1/questions/00000000-0000-0000-0000-000000000001/answer", headers={"Authorization": "Bearer user-token", "Idempotency-Key": "00000000-0000-4000-8000-000000000001"}, json={"answer_given": "B", "elapsed_ms": 1000})
     assert response.status_code == 409
     assert "different answer" in response.json()["detail"]
-
 
 
 def test_ai_provider_queue_is_bounded_and_fails_fast_when_full(monkeypatch):

@@ -112,7 +112,8 @@ export function isQuestionPage(value: unknown): value is QuestionPage {
   if (!isRecord(value) || value.exam_id !== "rrb_ntpc" || !Array.isArray(value.questions)
     || !value.questions.every(isQuestion)
     || !Number.isInteger(value.total_count) || Number(value.total_count) < value.questions.length
-    || !["baseline", "mixed_baseline", "weak_topic_focus"].includes(String(value.strategy))) return false;
+    || typeof value.strategy !== "string"
+    || !["baseline", "mixed_baseline", "weak_topic_focus"].includes(value.strategy)) return false;
   return value.focus_topic === null || isRecord(value.focus_topic)
     && typeof value.focus_topic.slug === "string" && value.focus_topic.slug.length > 0
     && typeof value.focus_topic.topic === "string" && value.focus_topic.topic.length > 0
@@ -198,4 +199,11 @@ export function isAnswerFeedback(value: unknown): value is AnswerFeedback {
     && value.solution_steps.every((step) => typeof step === "string")
     && typeof value.source_document === "string" && value.source_document.trim().length > 0
     && (value.source_page === undefined || value.source_page === null || typeof value.source_page === "string" || typeof value.source_page === "number" && Number.isSafeInteger(value.source_page) && value.source_page > 0);
+}
+
+/** Firestore is the active backend; a legacy database must never satisfy readiness. */
+export function isFirestoreReadiness(value: unknown): boolean {
+  return isRecord(value) && value.status === "ready" && isRecord(value.dependencies)
+    && value.dependencies.firestore === "connected"
+    && value.dependencies.question_bank === "available";
 }

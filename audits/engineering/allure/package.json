@@ -1,0 +1,8 @@
+{
+  "name": "tayar-allure-audit",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "allure-commandline": "2.34.1"
+  }
+}

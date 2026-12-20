@@ -1,0 +1,53 @@
+name: Authenticated emulator performance
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "audits/engineering/k6-authenticated.js"
+      - ".github/workflows/authenticated-k6.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  authenticated-emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Install hash-locked Python dependencies
+        run: |
+          pip install --require-hashes --only-binary=:all: -r backend/requirements-dev-linux-x86_64-py312.lock
+      - name: Verify local harness isolation guards
+        working-directory: backend
+        run: PYTHONPATH=. pytest tests/test_authenticated_k6_server.py -q
+      - name: Pull immutable k6 image
+        run: docker pull grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7
+      - name: Execute actual authenticated learner workload with local Auth plus Firestore
+        working-directory: backend
+        env:
+          APP_ENVIRONMENT: ci-emulator
+          FIREBASE_PROJECT_ID: demo-tayar-perf
+          GCLOUD_PROJECT: demo-tayar-perf
+          FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
+          FIRESTORE_EMULATOR_HOST: 127.0.0.1:8080
+          DATA_BACKEND: firestore
+          FIREBASE_AUTH_ENABLED: "true"
+          LEARNER_SERVICES_ENABLED: "true"
+          PYTHONPATH: .
+        run: npx --yes firebase-tools@14.12.0 emulators:exec --only auth,firestore --project demo-tayar-perf --config firebase.emulator.json "bash scripts/authenticated_k6.sh"
+      - name: Upload authenticated k6 metrics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: authenticated-k6-emulator-metrics
+          path: backend/authenticated-k6-evidence/k6-authenticated-summary.json
+          if-no-files-found: error
+          retention-days: 14

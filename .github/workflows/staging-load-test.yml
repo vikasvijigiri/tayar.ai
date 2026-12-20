@@ -19,22 +19,27 @@ concurrency:
   cancel-in-progress: false
 jobs:
   staging-load:
-    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'I_CONFIRM_STAGING_ONLY'
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/qa/staging-candidate') && inputs.confirmation == 'I_CONFIRM_STAGING_ONLY'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/requirements-linux-x86_64-py312.lock
       - name: Install runtime-only dependencies
-        run: pip install -r backend/requirements.txt
+        run: |
+          pip install --require-hashes --only-binary=:all: -r backend/requirements-linux-x86_64-py312.lock
       - name: Run bounded staging-only read workload
         working-directory: backend
         env:
           STAGING_API_BASE_URL: ${{ secrets.STAGING_API_BASE_URL }}
+          QA_APPROVED_API_BASE_URL: ${{ vars.QA_API_BASE_URL }}
+          STAGING_EXPECTED_SHA: ${{ github.sha }}
           LOAD_PROFILE: ${{ inputs.profile }}
           STAGING_LOAD_P95_LIMIT_MS: "2000"
           STAGING_LOAD_MAX_ERROR_RATE: "0.01"
@@ -43,7 +48,7 @@ jobs:
           python scripts/staging_load_test.py
       - name: Upload staging load report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: tayar-staging-load-report
           path: backend/qa-artifacts/staging-load-report.json

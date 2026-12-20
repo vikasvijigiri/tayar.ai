@@ -5,9 +5,20 @@ tags:
 - launchApp:
     clearState: true
 - takeScreenshot: 00-auth-phone-empty
-- tapOn: "Indian phone number"
+- scrollUntilVisible:
+    element:
+      id: "auth-phone"
+    direction: DOWN
+- tapOn:
+    id: "auth-phone"
 - inputText: "12345"
-- tapOn: "^Continue$"
 - hideKeyboard
+- scrollUntilVisible:
+    element: "^Continue$"
+    direction: DOWN
+- tapOn: "^Continue$"
+- scrollUntilVisible:
+    element: "Enter your 10-digit Indian mobile number."
+    direction: DOWN
 - assertVisible: "Enter your 10-digit Indian mobile number."
 - takeScreenshot: 01-auth-phone-invalid

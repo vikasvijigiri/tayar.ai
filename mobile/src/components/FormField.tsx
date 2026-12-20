@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useId } from "react";
 import {
+  Platform,
   StyleSheet,
+  Text,
   TextInput,
   TextInputProps,
   View,
@@ -41,8 +43,13 @@ export function FormField({
   accessibilityHint,
   testID,
 }: FormFieldProps) {
+  const generatedId = useId();
+  const label = accessibilityLabel || placeholder;
+  const labelId = `${testID || generatedId}-label`;
+  // Android EditText must expose its editable value, not a competing contentDescription.
   return (
     <View style={styles.container}>
+      {!!label && <Text nativeID={labelId} style={styles.label}>{label}</Text>}
       <TextInput
         value={value}
         onChangeText={onChangeText}
@@ -56,8 +63,9 @@ export function FormField({
         onSubmitEditing={onSubmitEditing}
         returnKeyType={returnKeyType}
         maxLength={maxLength}
-        accessibilityLabel={accessibilityLabel}
-        accessibilityHint={accessibilityHint}
+        accessibilityLabel={Platform.OS === "android" ? undefined : label}
+        accessibilityLabelledBy={Platform.OS === "android" && label ? labelId : undefined}
+        accessibilityHint={Platform.OS === "android" ? undefined : accessibilityHint}
         testID={testID}
         selectionColor={colors.accentPrimary}
         cursorColor={colors.accentPrimary}
@@ -72,6 +80,12 @@ const styles = StyleSheet.create({
     minHeight: 56,
     justifyContent: "center",
     marginBottom: spacing.sm,
+  },
+  label: {
+    color: colors.textPrimary,
+    fontSize: typography.small,
+    fontWeight: "700",
+    marginBottom: spacing.xs,
   },
   input: {
     minHeight: 56,
