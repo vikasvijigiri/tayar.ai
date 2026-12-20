@@ -135,3 +135,23 @@ export default function(data) {
   journeyDuration.add(Date.now() - started);
   sleep(0.15);
 }
+
+// k6's legacy summary export includes setup_data (synthetic bearer tokens).
+// Publish only fixed numerical metrics; never setup data, groups or credentials.
+export function handleSummary(data) {
+  const names = [
+    "http_reqs", "http_req_failed", "http_req_duration",
+    "http_req_duration{phase:workload}", "checks",
+    "learner_journeys_completed", "learner_journey_ms", "iterations", "vus", "vus_max",
+  ];
+  const metrics = {};
+  for (const name of names) {
+    const metric = data.metrics[name];
+    if (metric) {
+      metrics[name] = { values: metric.values, thresholds: metric.thresholds || {} };
+    }
+  }
+  return { "/out/k6-authenticated-summary.json": JSON.stringify({
+    scope: "local_firebase_emulators_only", production_acceptance: false, metrics,
+  }, null, 2) + "\n" };
+}

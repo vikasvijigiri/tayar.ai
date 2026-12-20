@@ -31,4 +31,4 @@ docker run --rm --network host --user "$(id -u):$(id -g)" \
   --mount "type=bind,source=$(realpath ../audits/engineering),destination=/audit,readonly" \
   --mount "type=bind,source=$output,destination=/out" \
   grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7 \
-  run --summary-export /out/k6-authenticated-summary.json /audit/k6-authenticated.js
+  run /audit/k6-authenticated.js
