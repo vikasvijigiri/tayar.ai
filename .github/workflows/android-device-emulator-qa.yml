@@ -65,6 +65,9 @@ jobs:
           python -m pip install --require-hashes --only-binary=:all: -r backend/requirements-linux-x86_64-py312.lock
       - name: Validate isolation harness
         run: python3 -m unittest discover -s .github/scripts -p 'test_prepare_device_emulator_qa.py' -v
+      - name: Verify isolated backend startup before expensive Android build
+        run: |
+          npx --yes firebase-tools@14.12.0 emulators:exec --only auth,firestore --project demo-tayar-device --config backend/firebase.emulator.json "bash .github/scripts/diagnose-device-backend.sh"
       - name: Generate disposable package and native project
         run: |
           python3 .github/scripts/prepare-device-emulator-qa.py variant mobile "$RUNNER_TEMP/tayar-device-qa/mobile"
