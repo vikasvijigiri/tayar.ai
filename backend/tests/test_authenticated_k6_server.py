@@ -2,6 +2,7 @@
 from unittest.mock import Mock
 
 import pytest
+
 from scripts.authenticated_k6_server import (
     EXPECTED,
     FORBIDDEN,
