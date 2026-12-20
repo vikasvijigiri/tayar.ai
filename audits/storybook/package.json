@@ -8,7 +8,7 @@
     "build": "storybook build --disable-telemetry -o ../../audit-reports/engineering/storybook"
   },
   "devDependencies": {
-    "@storybook/react-vite": "10.6.11",
+    "@storybook/react-vite": "11.0.7",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native-web": "0.21.2",
