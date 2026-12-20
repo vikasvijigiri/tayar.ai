@@ -112,7 +112,8 @@ export function isQuestionPage(value: unknown): value is QuestionPage {
   if (!isRecord(value) || value.exam_id !== "rrb_ntpc" || !Array.isArray(value.questions)
     || !value.questions.every(isQuestion)
     || !Number.isInteger(value.total_count) || Number(value.total_count) < value.questions.length
-    || !["baseline", "mixed_baseline", "weak_topic_focus"].includes(String(value.strategy))) return false;
+    || typeof value.strategy !== "string"
+    || !["baseline", "mixed_baseline", "weak_topic_focus"].includes(value.strategy)) return false;
   return value.focus_topic === null || isRecord(value.focus_topic)
     && typeof value.focus_topic.slug === "string" && value.focus_topic.slug.length > 0
     && typeof value.focus_topic.topic === "string" && value.focus_topic.topic.length > 0

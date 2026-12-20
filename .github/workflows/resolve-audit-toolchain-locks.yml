@@ -1,0 +1,55 @@
+name: Resolve audit toolchain locks
+on:
+  push:
+    branches: ["quality/scorecard-supply-chain-20261220"]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Resolve immutable npm toolchain manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp mobile/package-lock.json audits/mobile-component-toolchain/package-lock.json
+          for dir in audits/engineering audits/engineering/allure audits/native/appium audits/mobile-component-toolchain; do
+            npm install --prefix "$dir" --package-lock-only --ignore-scripts --no-audit --no-fund
+          done
+      - name: Resolve Perfetto wheels and hash real artifacts
+        run: |
+          python -m pip download --only-binary=:all: -r audits/native/perfetto-requirements.txt -d /tmp/perfetto-wheels
+          python backend/scripts/dependency_locks.py generate /tmp/perfetto-wheels audits/native/perfetto-requirements.txt audits/native/perfetto-linux-x86_64-py312.lock
+      - name: Verify registry package integrity metadata
+        run: |
+          node - <<'JS'
+          const fs = require('node:fs');
+          const dirs = ['audits/engineering', 'audits/engineering/allure', 'audits/native/appium', 'audits/mobile-component-toolchain'];
+          for (const dir of dirs) {
+            const lock = JSON.parse(fs.readFileSync(dir + '/package-lock.json', 'utf8'));
+            if (lock.lockfileVersion !== 3) throw Error('unexpected lock schema');
+            const packages = Object.entries(lock.packages).filter(([key]) => key);
+            if (!packages.length || packages.some(([, p]) => !p.integrity || !p.resolved || !p.resolved.startsWith('https://registry.npmjs.org/'))) throw Error('unverified package lock entry: ' + dir);
+            console.log(dir, packages.length, 'integrity verified entries');
+          }
+          JS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: resolved-audit-toolchain-locks
+          path: |
+            audits/engineering/package-lock.json
+            audits/engineering/allure/package-lock.json
+            audits/native/appium/package-lock.json
+            audits/mobile-component-toolchain/package-lock.json
+            audits/native/perfetto-linux-x86_64-py312.lock
+          if-no-files-found: error

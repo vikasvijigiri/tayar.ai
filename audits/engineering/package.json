@@ -1,0 +1,14 @@
+{
+  "name": "tayar-engineering-audit",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "eslint": "9.39.1",
+    "typescript-eslint": "8.48.1",
+    "eslint-plugin-react-hooks": "7.0.1",
+    "dependency-cruiser": "17.3.1",
+    "jscpd": "4.0.5",
+    "pixelmatch": "7.1.0",
+    "pngjs": "7.0.0"
+  }
+}

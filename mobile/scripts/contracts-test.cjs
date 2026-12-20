@@ -64,6 +64,9 @@ try {
     assert.equal(contracts.isQuestionPage({ ...page, questions: [], total_count: undefined }), false);
     assert.equal(contracts.isQuestionPage({ ...page, total_count: 0 }), false);
     assert.equal(contracts.isQuestionPage({ ...page, strategy: "invented" }), false);
+    for (const strategy of [["baseline"], { toString: null }, { toString: "baseline" }, null, 0, true]) {
+      assert.equal(contracts.isQuestionPage({ ...page, strategy }), false);
+    }
     assert.equal(contracts.isQuestionPage({ ...page, focus_topic: { slug: "x", topic: "X", attempts: 1, accuracy_pct: 101 } }), false);
   });
 
