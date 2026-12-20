@@ -85,6 +85,9 @@ jobs:
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
           QA_GOOGLE_SERVICES_JSON_B64: ${{ secrets.QA_GOOGLE_SERVICES_JSON_B64 }}
           QA_API_BASE_URL: ${{ vars.QA_API_BASE_URL }}
+          QA_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.QA_PUBLIC_FIREBASE_PROJECT_ID }}
+          QA_PUBLIC_FIREBASE_PROJECT_NUMBER: ${{ vars.QA_PUBLIC_FIREBASE_PROJECT_NUMBER }}
+          QA_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.QA_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
         run: python3 .github/scripts/prepare-auth-qa.py
 
       - name: Set up Node.js

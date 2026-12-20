@@ -62,6 +62,20 @@ def validated_qa_config(production, qa, api_url):
         raise ValueError("QA API must be a distinct non-production endpoint")
     return qa, api_url.rstrip("/"), web_id
 
+def public_build_config(qa, web_client_id, settings):
+    # Project identifiers and OAuth client IDs are public registration data,
+    # not credentials. Obtain them from separately configured repository
+    # variables and match the decoded native config before exporting them.
+    project_id = settings["QA_PUBLIC_FIREBASE_PROJECT_ID"]
+    project_number = settings["QA_PUBLIC_FIREBASE_PROJECT_NUMBER"]
+    client_id = settings["QA_PUBLIC_GOOGLE_WEB_CLIENT_ID"]
+    if (project_id != qa["project_info"]["project_id"]
+        or project_number != str(qa["project_info"]["project_number"])
+        or client_id != web_client_id):
+        raise ValueError("Public QA registration must match native client config")
+    return project_id, project_number, client_id
+
+
 def main():
     try:
         qa, api, web_client_id = validated_qa_config(
@@ -69,18 +83,21 @@ def main():
             decode_config(os.environ["QA_GOOGLE_SERVICES_JSON_B64"]),
             os.environ["QA_API_BASE_URL"],
         )
+        project_id, project_number, public_client_id = public_build_config(qa, web_client_id, os.environ)
     except (KeyError, ValueError, TypeError, AttributeError):
         raise SystemExit("Dedicated QA Firebase configuration or QA API origin is missing or invalid") from None
     path = Path("mobile/google-services.json")
-    path.write_text(json.dumps(qa), encoding="utf-8")
-    path.chmod(0o600)
+    # Create directly with owner-only permissions; never overwrite a checked-in
+    # file or follow a symlink. Android client config is needed for Gradle.
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "w", encoding="utf-8") as config_file:
+        json.dump(qa, config_file)
     with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as out:
         out.write(
             f"EXPO_PUBLIC_API_BASE_URL={api}\n"
             "EXPO_PUBLIC_AUTH_ENVIRONMENT=qa\n"
-            f"EXPO_PUBLIC_FIREBASE_PROJECT_ID={qa['project_info']['project_id']}\n"
-            f"EXPO_PUBLIC_FIREBASE_PROJECT_NUMBER={qa['project_info']['project_number']}\n"
-            f"EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID={web_client_id}\n"
+            f"EXPO_PUBLIC_FIREBASE_PROJECT_ID={project_id}\n"
+            f"EXPO_PUBLIC_FIREBASE_PROJECT_NUMBER={project_number}\n"
+            f"EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID={public_client_id}\n"
             "AUTH_QA_CONFIG_VERIFIED=true\n"
         )
     print("Distinct QA Firebase project, web OAuth registration and API origin validated. No credentials printed.")

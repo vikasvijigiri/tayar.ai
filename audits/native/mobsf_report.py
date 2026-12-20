@@ -26,7 +26,11 @@ def verified_evidence(report, expected_sha256):
         raise ValueError("Missing MobSF appsec")
     if not isinstance(manifest, dict) or not isinstance(manifest.get("manifest_findings"), list):
         raise ValueError("Missing Android manifest analysis")
+    # These analysis sections stay on the private runner filesystem;
+    # mobsf_summary emits only known rule IDs and aggregate origin counts.
+    analysis = {key: report[key] for key in ("code_analysis", "js_analysis") if key in report}
     return {
+        **analysis,
         "appsec": appsec,
         "manifest_findings": manifest["manifest_findings"],
         "verified_scan_apk_sha256": actual.lower(),

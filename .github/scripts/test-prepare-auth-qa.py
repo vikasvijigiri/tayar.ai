@@ -96,6 +96,19 @@ class NativeQaTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             qa.validated_qa_config(candidate, config("qa", "2", web_client_id="4-shared.apps.googleusercontent.com"), "https://qa.example.org")
 
+    def test_public_build_config_must_match_native(self):
+        candidate = config("qa", "2")
+        settings = {
+            "QA_PUBLIC_FIREBASE_PROJECT_ID": "qa",
+            "QA_PUBLIC_FIREBASE_PROJECT_NUMBER": "2",
+            "QA_PUBLIC_GOOGLE_WEB_CLIENT_ID": "2-synthetic.apps.googleusercontent.com",
+        }
+        expected = ("qa", "2", "2-synthetic.apps.googleusercontent.com")
+        self.assertEqual(qa.public_build_config(candidate, expected[2], settings), expected)
+        for key in settings:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                qa.public_build_config(candidate, expected[2], dict(settings, **{key: "unrelated"}))
+
     def test_main_binds_verified_build_environment_and_permissions(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -108,6 +121,9 @@ class NativeQaTests(unittest.TestCase):
                        GOOGLE_SERVICES_JSON_B64=encode(config("prod", "1")),
                        QA_GOOGLE_SERVICES_JSON_B64=encode(qa_config),
                        QA_API_BASE_URL="https://qa.example.org/",
+                       QA_PUBLIC_FIREBASE_PROJECT_ID="qa",
+                       QA_PUBLIC_FIREBASE_PROJECT_NUMBER="2",
+                       QA_PUBLIC_GOOGLE_WEB_CLIENT_ID="2-synthetic.apps.googleusercontent.com",
                        GITHUB_ENV=str(env_file))
             completed = subprocess.run([sys.executable, str(SCRIPT)], cwd=root, env=env, text=True, capture_output=True, check=True)
             saved_config = root / "mobile/google-services.json"

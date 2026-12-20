@@ -24,6 +24,27 @@ class MobSFSummaryTests(unittest.TestCase):
             "manifest_findings": manifest if manifest is not None else [],
         }
 
+    def test_rule_triage_never_emits_source_paths_or_unknown_ids(self):
+        report = self.report()
+        report["code_analysis"] = {"findings": {
+            "android_insecure_random": {"metadata": {"severity": "warning", "description": "PRIVATE_DESCRIPTION"},
+                "files": {"com/google/firebase/auth/PRIVATE_CLASS.java": "PRIVATE_LINE",
+                          "ai/tayar/adaptive/PRIVATE_APP.java": "PRIVATE_LINE"}},
+            "PRIVATE_UNKNOWN_RULE": {"metadata": {"severity": "warning"}, "files": {"PRIVATE_FILE": 1}},
+        }}
+        report["js_analysis"] = {"findings": {
+            "js_weak_crypto": {"metadata": {"severity": "warning"}, "files": {"assets/index.android.bundle": 1}},
+        }}
+        result = summarize(report, "image", "a" * 64)
+        self.assertEqual(result["code_rule_triage"]["code_analysis"]["findings"], [
+            {"rule_id": "android_insecure_random", "severity": "warning",
+             "file_origin_counts": {"firebase": 1, "tayar_native": 1}}
+        ])
+        self.assertEqual(result["code_rule_triage"]["code_analysis"]["unrecognized_findings"], 1)
+        self.assertEqual(result["code_rule_triage"]["js_analysis"]["findings"][0]["file_origin_counts"],
+                         {"bundled_js_unattributed": 1})
+        self.assertNotIn("PRIVATE_", json.dumps(result))
+
     def test_clean_report_is_not_mislabelled_as_432_trackers(self):
         summary = summarize(self.report(), "scanner@digest", "a" * 64)
         self.assertTrue(summary["passed"])

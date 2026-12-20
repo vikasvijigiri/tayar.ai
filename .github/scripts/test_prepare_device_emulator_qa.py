@@ -78,6 +78,12 @@ export async function getToken(): Promise<string> {
         self.assertNotIn("GoogleSignin.signOut", firebase)
         self.assertNotIn("1019590571254", (self.target / "src/auth/googleClient.ts").read_text())
 
+    def test_refuses_any_additional_network_destination(self):
+        app = self.source / "App.tsx"
+        app.write_text(app.read_text() + 'const extra = "https://tayar-ai-api.onrender.com.evil.example";\n')
+        with self.assertRaises(ValueError):
+            qa.make_variant(self.source, self.target)
+
     def test_refuses_production_tree_or_weakened_security(self):
         with self.assertRaises(ValueError):
             qa.make_variant(self.source, self.source.parent / "qa")
@@ -105,6 +111,19 @@ export async function getToken(): Promise<string> {
         self.assertEqual(root[1][0].text, qa.HOST)
         with self.assertRaises(ValueError):
             qa.configure_generated_manifest(self.target)
+
+    def test_packaged_manifest_binds_numeric_or_qualified_reference(self):
+        template = ('<manifest package="ai.tayar.adaptive.qa" xmlns:android="http://schemas.android.com/apk/res/android">'
+                    '<application android:allowBackup="false" android:usesCleartextTraffic="false" '
+                    'android:networkSecurityConfig="REFERENCE"/></manifest>')
+        resources = "    resource 0x7f140123 ai.tayar.adaptive.qa:xml/qa_device_network_security\n"
+        for ref in ("@0x7f140123", "@ref/0x7f140123", "@ai.tayar.adaptive.qa:xml/qa_device_network_security", "@xml/qa_device_network_security"):
+            qa.validate_packaged_manifest(template.replace("REFERENCE", ref), resources)
+        for ref in ("@0x7f140124", "@xml/unsafe", ""):
+            with self.subTest(ref=ref), self.assertRaises(ValueError):
+                qa.validate_packaged_manifest(template.replace("REFERENCE", ref), resources)
+        with self.assertRaises(ValueError):
+            qa.validate_packaged_manifest(template.replace("REFERENCE", "@0x7f140123"), "")
 
     def test_split_keeps_continuation_and_signout_without_launch_reset(self):
         flow = self.base / "journey.yaml"

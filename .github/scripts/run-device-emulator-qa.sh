@@ -32,23 +32,10 @@ test "$(apkanalyzer manifest application-id "$apk")" = ai.tayar.adaptive.qa
 # Check the actual packaged manifest; the production validator remains strict
 # and must never be invoked on, or weakened for, this disposable QA variant.
 apkanalyzer manifest print "$apk" > "$private/manifest.xml"
-python3 - "$private/manifest.xml" <<'PY'
-import sys
-import xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-a = "{http://schemas.android.com/apk/res/android}"
-app = root.find("application")
-assert root.get("package") == "ai.tayar.adaptive.qa"
-assert app is not None and app.get(a+"allowBackup") == "false"
-assert app.get(a+"debuggable", "false") == "false"
-assert app.get(a+"usesCleartextTraffic", "false") == "false"
-assert app.get(a+"networkSecurityConfig") == "@xml/qa_device_network_security" or (
-    # apkanalyzer versions may render the resource as an integer ID.
-    app.get(a+"networkSecurityConfig", "").startswith("@0x")
-)
-for denied in ("SYSTEM_ALERT_WINDOW", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"):
-    assert all(p.get(a+"name") != "android.permission."+denied for p in root.findall("uses-permission"))
-PY
+aapt2="$(find -L "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
+test -x "$aapt2"
+"$aapt2" dump resources "$apk" > "$private/resources.txt"
+python3 .github/scripts/prepare-device-emulator-qa.py verify-packaged-manifest "$private/manifest.xml" "$private/resources.txt"
 # Independent inspection of the packaged XML resource catches any accidental
 # enlargement of the narrowly scoped emulator HTTP policy by manifest merging.
 apkanalyzer resources xml --file /res/xml/qa_device_network_security.xml "$apk" > "$private/network.xml"

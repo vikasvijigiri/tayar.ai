@@ -71,7 +71,11 @@ def make_variant(source: Path, target: Path) -> None:
     # Eliminate production fallbacks entirely in this variant, rather than
     # depending on environment-variable substitution in a minified bundle.
     updated, count = re.subn(r"^const API_BASE_URL = .*;$", f'const API_BASE_URL = "{API_URL}";', original, flags=re.MULTILINE)
-    if count != 1 or "tayar-ai-api.onrender.com" in updated:
+    # Require every HTTP(S) literal in the generated application entry point
+    # to be the exact fixed emulator API URL. A substring deny-list is not an
+    # origin validator and cannot guarantee isolation if another URL is added.
+    urls = re.findall(r"""https?://[^\s"'`]+""", updated, flags=re.IGNORECASE)
+    if count != 1 or urls != [API_URL]:
         raise ValueError("Unexpected API endpoint layout; QA variant not safe")
     app_path.write_text(updated, encoding="utf-8")
 
@@ -156,9 +160,51 @@ def configure_generated_manifest(target: Path) -> None:
     if result is None or result.get(ANDROID + "networkSecurityConfig") != f"@xml/{RESOURCE}":
         raise ValueError("Network policy was not installed")
     manifest.write_text(text, encoding="utf-8")
+    # Release source-set overlay makes the QA-only manifest policy explicit
+    # even if a dependency or Expo's generated main manifest changes.
+    release_manifest = target / "android/app/src/release/AndroidManifest.xml"
+    release_manifest.parent.mkdir(parents=True, exist_ok=True)
+    if release_manifest.exists():
+        raise ValueError("Unexpected existing release manifest overlay; review before changing it")
+    release_manifest.write_text(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+        'xmlns:tools="http://schemas.android.com/tools"><application '
+        'android:networkSecurityConfig="@xml/qa_device_network_security" '
+        'tools:replace="android:networkSecurityConfig"/></manifest>\n',
+        encoding="utf-8",
+    )
     resources = target / "android/app/src/main/res/xml"
     resources.mkdir(parents=True, exist_ok=True)
     (resources / f"{RESOURCE}.xml").write_text(NETWORK_XML, encoding="utf-8")
+
+
+def validate_packaged_manifest(manifest_xml: str, resource_dump: str) -> None:
+    root = ET.fromstring(manifest_xml)
+    app = root.find("application")
+    if root.get("package") != PACKAGE or app is None:
+        raise ValueError("Packaged QA application identity is invalid")
+    if app.get(ANDROID + "allowBackup") != "false" or app.get(ANDROID + "debuggable", "false") != "false":
+        raise ValueError("Packaged QA backup or debug policy is invalid")
+    if app.get(ANDROID + "usesCleartextTraffic", "false") != "false":
+        raise ValueError("Packaged QA cleartext policy is invalid")
+    # Resolve numeric, qualified, or named references against the actual APK
+    # resource table; do not accept arbitrary resource IDs.
+    ids = re.findall(
+        r"(?m)^\s*resource\s+(0x[0-9a-fA-F]+)\s+(?:" + re.escape(PACKAGE) + r":)?xml/" + RESOURCE + r"(?:\s|$)",
+        resource_dump,
+    )
+    if len(set(ids)) != 1:
+        raise ValueError("Packaged QA network policy resource is missing or ambiguous")
+    reference = app.get(ANDROID + "networkSecurityConfig", "")
+    allowed = {"@xml/" + RESOURCE, "@" + PACKAGE + ":xml/" + RESOURCE,
+               "@" + ids[0], "@ref/" + ids[0], "@" + str(int(ids[0], 16))}
+    if reference not in allowed:
+        raise ValueError("Packaged QA manifest does not reference its exact isolated network policy")
+    denied = {"android.permission." + name for name in
+              ("SYSTEM_ALERT_WINDOW", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "MANAGE_EXTERNAL_STORAGE")}
+    if any(node.get(ANDROID + "name") in denied for node in root
+           if node.tag in {"uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m"}):
+        raise ValueError("Packaged QA manifest declares forbidden permission")
 
 
 def split_flow(source: Path, output: Path) -> None:
@@ -204,6 +250,9 @@ def main() -> None:
     build.add_argument("target", type=Path)
     manifest = sub.add_parser("manifest")
     manifest.add_argument("target", type=Path)
+    packaged = sub.add_parser("verify-packaged-manifest")
+    packaged.add_argument("manifest", type=Path)
+    packaged.add_argument("resource_dump", type=Path)
     flow = sub.add_parser("split-flow")
     flow.add_argument("source", type=Path)
     flow.add_argument("output", type=Path)
@@ -212,6 +261,7 @@ def main() -> None:
     match args.command:
         case "variant": make_variant(args.source, args.target)
         case "manifest": configure_generated_manifest(args.target)
+        case "verify-packaged-manifest": validate_packaged_manifest(args.manifest.read_text(), args.resource_dump.read_text())
         case "split-flow": split_flow(args.source, args.output)
         case "otp": print(retrieve_otp())
 

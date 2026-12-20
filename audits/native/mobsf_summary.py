@@ -6,6 +6,8 @@ import json
 import math
 from pathlib import Path
 
+from mobsf_rule_triage import code_rule_triage
+
 SECTIONS = {
     "certificate", "network", "manifest", "code", "binary", "permissions",
     "secrets", "trackers", "files", "firebase", "domains",
@@ -140,6 +142,7 @@ def summarize(report, image, apk_sha256):
     # The pinned scanner's score reflects warning as well as high-risk findings.
     # Report counts and locally fixed labels only, never scanner text.
     summary["appsec_finding_counts"] = {severity: len(appsec[severity]) for severity in SEVERITIES}
+    summary["code_rule_triage"] = code_rule_triage(report)
     summary["warning_findings"] = summarize_findings(appsec["warning"])
     summary["hotspot_findings"] = summarize_findings(appsec["hotspot"])
     # MobSF total_trackers counts the scanner's catalog, not the APK's
