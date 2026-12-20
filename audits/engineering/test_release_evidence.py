@@ -1,6 +1,7 @@
 """Regression tests for the read-only collector; no remote API or secrets."""
 import copy
 import importlib.util
+import json
 import subprocess
 import sys
 import tempfile
@@ -69,6 +70,27 @@ class ReleaseEvidenceTests(unittest.TestCase):
             self.assertEqual(gates[gate]["status"], "passed", gate)
             self.assertTrue(gates[gate]["checks"])
         self.assertEqual(gates["rollback"]["status"], "not_run")
+
+    def test_opa_requirements_match_collector_contract(self):
+        policy = Path(__file__).with_name("policy.rego").read_text(encoding="utf-8")
+        policy_checks = json.JSONDecoder().raw_decode(policy.split("required_checks := ", 1)[1])[0]
+        expected = {
+            gate: sorted([collector.WORKFLOWS[kind][0], job, step] for kind, job, step in checks)
+            for gate, checks in collector.REQUIRED.items() if checks
+        }
+        actual = {gate: sorted(checks) for gate, checks in policy_checks.items() if gate != "rollback"}
+        self.assertEqual(actual, expected)
+        # A future trusted rollback producer must explicitly replace this reservation.
+        self.assertEqual(collector.REQUIRED["rollback"], [])
+        self.assertEqual(policy_checks["rollback"], [[
+            ".github/workflows/release-rollback.yml", "Staging rollback rehearsal",
+            "Verify previous candidate restored and healthy",
+        ]])
+        policy_events = json.JSONDecoder().raw_decode(policy.split("allowed_events := ", 1)[1])[0]
+        self.assertEqual(
+            {path: set(events) for path, events in policy_events.items() if path != ".github/workflows/release-rollback.yml"},
+            {path: events for path, events in collector.WORKFLOWS.values()},
+        )
 
     def test_scorecard_scope_is_informational(self):
         report = collector.collect(self.api, self.api.run_ids, SHA, REPO, REF)
@@ -195,3 +217,4 @@ class CoverageGateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -48,6 +48,11 @@ required_checks := {
     [
       ".github/workflows/mobile-e2e.yml",
       "Android emulator UI regression",
+      "Verify final APK least-privilege manifest"
+    ],
+    [
+      ".github/workflows/mobile-e2e.yml",
+      "Android emulator UI regression",
       "Run Maestro flows on hosted Android emulator"
     ],
     [
@@ -89,7 +94,17 @@ required_checks := {
     [
       ".github/workflows/security.yml",
       "python-audit",
-      "Run pip-audit -r backend/requirements-dev.txt"
+      "Audit resolved Python development dependencies"
+    ],
+    [
+      ".github/workflows/security.yml",
+      "python-audit",
+      "Audit resolved Python engineering dependencies"
+    ],
+    [
+      ".github/workflows/security.yml",
+      "python-audit",
+      "Audit resolved Python vulnerability scanner dependencies"
     ],
     [
       ".github/workflows/security.yml",
@@ -222,3 +237,4 @@ deny contains message if {
   not valid_workflow_attempt(workflow)
   message := sprintf("Missing or conflicting workflow attempt provenance: %s", [workflow])
 }
+
