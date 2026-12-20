@@ -34,6 +34,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+      - name: Test production certificate verification
+        run: python3 -m unittest discover -s audits/native -p test_production_certificate.py
       - id: filter
         shell: bash
         env:
@@ -75,10 +77,6 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Test production certificate verification
-        working-directory: .
-        run: python3 -m unittest discover -s audits/native -p test_production_certificate.py
 
       - name: Restore Firebase Android client configuration
         env:
