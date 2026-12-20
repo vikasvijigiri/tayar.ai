@@ -76,6 +76,10 @@ jobs:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Test production certificate verification
+        working-directory: .
+        run: python3 -m unittest discover -s audits/native -p test_production_certificate.py
+
       - name: Restore Firebase Android client configuration
         env:
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
@@ -168,8 +172,7 @@ jobs:
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
             "$apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
               --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" --key-pass "env:ANDROID_KEY_PASSWORD" "$apk"
-            actual_cert=$("$apksigner" verify --print-certs "$apk" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')
-            [[ "${actual_cert,,}" == "${ANDROID_RELEASE_CERT_SHA256,,}" ]] || { echo "Release certificate fingerprint mismatch."; exit 1; }
+            "$apksigner" verify --verbose --print-certs "$apk" | python3 ../audits/native/verify_production_certificate.py "$ANDROID_RELEASE_CERT_SHA256"
             echo "persistent_signing=true" >> "$GITHUB_OUTPUT"
             echo "Signed APK with the configured persistent release key."
           else
