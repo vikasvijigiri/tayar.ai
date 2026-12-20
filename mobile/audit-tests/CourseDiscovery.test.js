@@ -1,7 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { CourseDiscovery } from "../src/components/CourseDiscovery";
-import { MentorBanner } from "../src/components/PremiumVisuals";
+import { BrandMark, MentorBanner, WelcomeArtwork } from "../src/components/PremiumVisuals";
 
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: require("react-native").View }));
 const courses=[
@@ -34,4 +34,53 @@ test("illustrated mentor call to action works",()=>{
   render(<MentorBanner title="Learn" description="Verified practice" action="Explore" onPress={action}/>);
   fireEvent.press(screen.getByRole("button",{name:"Explore"}));
   expect(action).toHaveBeenCalledTimes(1);
+});
+
+test("published course detail starts only the selected verified course",()=>{
+  const practice=jest.fn();
+  render(<CourseDiscovery courses={courses} onPractice={practice}/>);
+  fireEvent.press(screen.getByRole("button",{name:"View RRB NTPC course details"}));
+  expect(screen.getByText("12 source-verified questions")).toBeTruthy();
+  fireEvent.press(screen.getByRole("button",{name:"Start verified practice →"}));
+  expect(practice).toHaveBeenCalledTimes(1);
+  expect(practice).toHaveBeenCalledWith(courses[0]);
+  expect(screen.queryByText("Course overview")).toBeNull();
+});
+
+test("unpublished catalogue course cannot initiate practice and back closes detail",()=>{
+  const practice=jest.fn();
+  render(<CourseDiscovery courses={courses} onPractice={practice}/>);
+  fireEvent.press(screen.getByRole("button",{name:"View SSC CGL course details"}));
+  expect(screen.getByText("Not yet available for enrolment")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Start verified practice →"})).toBeNull();
+  fireEvent.press(screen.getByRole("button",{name:"← Back to courses"}));
+  expect(screen.queryByText("Course overview")).toBeNull();
+  expect(practice).not.toHaveBeenCalled();
+});
+
+test("compact catalogue omits search and handles an empty selection",()=>{
+  render(<CourseDiscovery courses={[]} compact onPractice={jest.fn()}/>);
+  expect(screen.queryByLabelText("Search courses and exams")).toBeNull();
+  expect(screen.getByText("No courses in this selection yet.")).toBeTruthy();
+});
+
+test("failed catalogue without retry handler does not display a broken action",()=>{
+  render(<CourseDiscovery courses={[]} status="error" onPractice={jest.fn()}/>);
+  expect(screen.getByText("Course catalogue unavailable")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Retry courses"})).toBeNull();
+});
+
+test("full welcome artwork includes learner features; compact artwork avoids redundant content",()=>{
+  const {rerender}=render(<WelcomeArtwork/>);
+  expect(screen.getByRole("header",{name:"Your exam journey starts here"})).toBeTruthy();
+  expect(screen.getByText("Verified practice")).toBeTruthy();
+  expect(screen.getByText("Smart revision")).toBeTruthy();
+  rerender(<WelcomeArtwork compact/>);
+  expect(screen.getByRole("header",{name:"Your exam journey starts here"})).toBeTruthy();
+  expect(screen.queryByText("Verified practice")).toBeNull();
+});
+
+test("brand mark exposes a heading without needing an image",()=>{
+  render(<BrandMark/>);
+  expect(screen.getByRole("header")).toBeTruthy();
 });

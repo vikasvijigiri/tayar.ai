@@ -45,3 +45,7 @@ Sources: [Engineering Audit](https://github.com/vikasvijigiri/tayar.ai/actions/r
 ## Governance
 
 GitHub rulesets 29217512 and 29935070 are active. The additional ruleset targets only main with 13 strict status checks. Do not bypass them. Main is the default and only production branch; QA branches are non-production. The existing conditional merge of PR #88 must not be replaced or raced by this follow-up. After PR #88 is merged and production deployment verified, retarget this work to main and require separate checks. No external infrastructure provisioning, secret changes, review approvals, or manual deployments are implied by this record.
+
+## Follow-up mobile coverage remediation (local verification)
+
+Six added learner-visible behavior tests cover published course launch, unavailable course blocking and close, compact empty state, absent retry handler, and welcome/brand presentation. All 51 tests in seven suites pass locally. The six instrumented source files match the candidate Git blob hashes. Local component coverage is 97.43% lines, 97.67% statements, 94.73% functions, and 91.91% branches. This is not full mobile-app coverage and must rerun in GitHub Actions. A 90% global threshold for each of these four categories prevents regressions within the explicitly configured component scope.

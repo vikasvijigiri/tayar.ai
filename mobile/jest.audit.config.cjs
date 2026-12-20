@@ -15,5 +15,7 @@ module.exports = {
   ],
   coverageDirectory: "../audit-reports/engineering/component-coverage",
   coverageReporters: ["text", "json-summary"],
+  // These thresholds apply only to the explicit component instrumentation scope above.
+  coverageThreshold: { global: { branches: 90, functions: 90, lines: 90, statements: 90 } },
   clearMocks: true,
 };
