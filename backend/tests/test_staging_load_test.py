@@ -27,6 +27,9 @@ from scripts.staging_load_test import (
         "https://tayar-ai-api.onrender.com",
         "https://staging.example.com/path",
         "https://staging.example.com:8443",
+        "https://latest-api.tayar.ai",
+        "https://staging.example.internal",
+        "https://qaexample.com",
     ],
 )
 def test_staging_target_guard_rejects_unsafe_urls(url):
@@ -36,6 +39,8 @@ def test_staging_target_guard_rejects_unsafe_urls(url):
 
 def test_staging_target_guard_accepts_https_staging_host():
     assert validate_staging_url("https://tayar-staging.onrender.com/") == "https://tayar-staging.onrender.com"
+    assert validate_staging_url("https://api-qa.example.com") == "https://api-qa.example.com"
+    assert validate_staging_url("https://tayar-qa-api.example.com") == "https://tayar-qa-api.example.com"
 
 
 def test_load_profiles_are_bounded_and_percentile_is_stable():

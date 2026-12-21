@@ -946,9 +946,9 @@ async def get_hint(payload: HintIn, request: Request):
                     raise HTTPException(status_code=404, detail="Verified question not found.")
                 question = matches[0]
                 steps = question.get("solution_steps")
+                topic = str(question.get("topic_id") or "RRB NTPC")
             if steps is None:
                 steps = []
-                topic = str(question.get("topic_id") or "RRB NTPC")
         if not isinstance(steps, list) or any(not isinstance(step, str) or not step.strip() for step in steps):
             raise HTTPException(status_code=502, detail="Verified solution service returned invalid solution steps.")
         if not steps:
