@@ -76,7 +76,7 @@ if (!app.includes("healthy = isFirestoreReadiness(body)") || !contracts.includes
 if (!app.includes("Clear account-scoped state before returning to the sign-in screen")) throw new Error("Sign-out must clear account-scoped state");
 console.log("Phone OTP, native Firebase Google sign-in and minimal login source checks passed");
 
-if (!app.includes("const authenticatedFetch") || !app.includes("refreshSession()")) throw new Error("Authenticated requests must refresh and retry expired sessions");
+if (!app.includes("const authenticatedFetch") || !app.includes("sessionAuthenticatedFetch") || !apiClient.includes("session.refreshSession()")) throw new Error("Authenticated requests must refresh and retry expired sessions");
 const submitAnswerSource = app.slice(app.indexOf("const submitAnswer = async () => {"), app.indexOf("const requestHint = async () => {"));
 if (/response\.status === 401[\s\S]*await signOut\(\)/.test(submitAnswerSource)) throw new Error("Answer submission must not force logout after a transient refresh failure; authenticatedFetch owns session cleanup");
 if (!submitAnswerSource.includes("requestEpoch !== sessionEpoch.current") || !submitAnswerSource.includes("activeQuestionIdRef.current !== question.id")) throw new Error("Late answer responses must not update state after account or question changes");
