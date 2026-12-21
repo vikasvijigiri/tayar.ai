@@ -105,7 +105,7 @@ def test_create_race_reuses_reserved_identity():
     app = Mock()
     with patch.object(canary.auth, "get_user",
                       side_effect=[canary.auth.UserNotFoundError("missing"), user()]), \
-            patch.object(canary.auth, "create_user", side_effect=canary.auth.UidAlreadyExistsError("race")):
+            patch.object(canary.auth, "create_user", side_effect=canary.auth.UidAlreadyExistsError("race", None, None)):
         assert canary.synthetic_user(app).uid == canary.UID
 
 
@@ -166,3 +166,13 @@ def test_background_canary_disabled_or_invalid(caplog):
     with patch.dict(canary.os.environ, {"HOSTED_AUTH_CANARY_ENABLED": "true"}, clear=True):
         asyncio.run(canary.run_configured_canary())
     assert "HOSTED_AUTH_CANARY_FAILED" in caplog.text
+
+
+def test_missing_token_cannot_trigger_hosted_check():
+    app = SimpleNamespace(project_id=canary.PROJECT)
+    check = Mock()
+    with patch.object(canary, "synthetic_user"), \
+            patch.object(canary.auth, "create_custom_token", return_value=b"custom"):
+        with pytest.raises(RuntimeError, match="credentials missing"):
+            canary.run_canary("key", app_factory=lambda: app, post=Mock(return_value={}), check=check)
+    check.assert_not_called()
