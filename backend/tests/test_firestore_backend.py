@@ -436,8 +436,13 @@ def test_historical_session_can_be_viewed_but_cannot_accept_attempts(db):
     with pytest.raises(ValueError, match="session has ended"):
         exercise(repo.save_attempt(**args))
     session_ref.set({"question_ids": ["q-a"], "expires_at": datetime.now(timezone.utc) + timedelta(minutes=1)})
-    with pytest.raises(ValueError, match="not in this session"):
+    with pytest.raises(LookupError, match="Session or question not found"):
         exercise(repo.save_attempt(**{**args, "question_id": "q-other"}))
+    with pytest.raises(LookupError, match="Session or question not found"):
+        exercise(repo.save_attempt(**{**args, "session_id": "missing"}))
+    seed_user(db, "learner-b")
+    with pytest.raises(LookupError, match="Session or question not found"):
+        exercise(repo.save_attempt(**{**args, "user_id": "learner-b"}))
     assert exercise(repo.list_attempts(user_id="learner-a")) == []
 
 
