@@ -79,7 +79,7 @@ jobs:
       - name: MkDocs build
         if: always()
         run: mkdocs build --strict -f audits/engineering/mkdocs.yml
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: python-engineering-evidence
@@ -145,7 +145,7 @@ jobs:
       - name: Existing mobile tests
         if: always()
         run: npm run typecheck --prefix mobile && npm test --prefix mobile
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: frontend-engineering-evidence
@@ -194,7 +194,7 @@ jobs:
           mkdir -p ../audit-reports/engineering
           npm ls jest @react-native/jest-preset @testing-library/react-native react-test-renderer fast-check
           npx --no-install jest --config jest.audit.config.cjs --runInBand --coverage --json --outputFile=../audit-reports/engineering/component-tests.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: native-component-test-evidence
@@ -250,7 +250,7 @@ jobs:
           docker run --rm -e GITHUB_AUTH_TOKEN ghcr.io/ossf/scorecard:v5.3.0@sha256:291396d3e1891c89b892fc1bf3ce7b879bc5ed32f81175296010af951cda1f58 --repo="https://github.com/$GITHUB_REPOSITORY" --commit="$CANDIDATE_SHA" --checks=Dangerous-Workflow,Pinned-Dependencies,Security-Policy,Vulnerabilities --format=json --show-details > audit-reports/engineering/scorecard-candidate.json
           python3 audits/engineering/scorecard_evidence.py --input audit-reports/engineering/scorecard-candidate.json --output audit-reports/engineering/scorecard-candidate-summary.json --scope candidate --repository "$GITHUB_REPOSITORY" --candidate-sha "$CANDIDATE_SHA"
           cat audit-reports/engineering/scorecard-candidate-summary.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.tool == 'scorecard' && always()
         with:
           name: scorecard-repository-evidence
@@ -258,7 +258,7 @@ jobs:
             audit-reports/engineering/scorecard.json
             audit-reports/engineering/scorecard-repository-summary.json
           if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.tool == 'scorecard' && always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           name: scorecard-candidate-evidence
@@ -275,7 +275,7 @@ jobs:
       - name: OPA release policy tests
         if: matrix.tool == 'opa'
         run: docker run --rm -v "$PWD/audits/engineering:/policy:ro" openpolicyagent/opa:1.10.1@sha256:4715d0574ca2f8c5ecd65b4e5b0833a53aea0f79c31e52a93972b104bbd614fd test /policy/policy.rego /policy/policy_test.rego -v
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.tool == 'syft' && always()
         with:
           name: engineering-sbom
@@ -310,7 +310,7 @@ jobs:
           status=$?
           set -e
           python3 audits/engineering/check-zap.py audit-reports/engineering/zap/report.json "$status"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: zap-local-baseline
