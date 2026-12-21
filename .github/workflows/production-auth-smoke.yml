@@ -1,0 +1,35 @@
+name: Production synthetic authentication smoke
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type I_CONFIRM_SYNTHETIC_PROD_ACCOUNT (empty dedicated user only)
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main-only synthetic account authorization
+        env:
+          AUTH_SMOKE_CONFIRM: ${{ inputs.confirmation }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$AUTH_SMOKE_CONFIRM" = I_CONFIRM_SYNTHETIC_PROD_ACCOUNT
+  smoke:
+    needs: preflight
+    runs-on: ubuntu-latest
+    environment: production-auth-smoke
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Verify hosted production Firebase bearer authentication
+        env:
+          AUTH_SMOKE_CONFIRM: ${{ inputs.confirmation }}
+          PROD_AUTH_TEST_ID_TOKEN: ${{ secrets.PROD_AUTH_TEST_ID_TOKEN }}
+          PROD_AUTH_TEST_UID: ${{ vars.PROD_AUTH_TEST_UID }}
+        run: python3 backend/scripts/production_auth_smoke.py
