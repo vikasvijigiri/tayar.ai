@@ -196,6 +196,20 @@ export async function getToken(): Promise<string> {
         self.assertTrue(request.startswith(f"appId: {qa.PACKAGE}"))
         self.assertTrue(journey.startswith(f"appId: {qa.PACKAGE}"))
 
+    def test_split_allows_only_data_preserving_process_restart(self):
+        flow = self.base / "journey.yaml"
+        prefix = ('appId: ai.tayar.adaptive\n---\n- launchApp:\n    clearState: true\n'
+                  '- inputText: "${TEST_PHONE}"\n- tapOn:\n    id: "auth-otp"\n- inputText: "${TEST_OTP}"\n')
+        restart = "- launchApp:\n    clearState: false\n    stopApp: true\n"
+        flow.write_text(prefix + restart)
+        out = self.base / "restart"
+        qa.split_flow(flow, out)
+        self.assertIn(restart, (out / "verify-and-navigate.yaml").read_text())
+        for bad in ("- launchApp:\n    clearState: true\n", "- launchApp: other.app\n", "- clearState\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                flow.write_text(prefix + bad)
+                qa.split_flow(flow, self.base / "invalid")
+
     def test_otp_rejects_ambiguous_or_foreign_phone(self):
         known = {"phoneNumber": "+916000000000", "sessionInfo": "test-session", "code": "012345"}
         self.assertEqual(qa.get_otp({"verificationCodes": [known]}), "012345")
