@@ -21,7 +21,7 @@ on:
       - ".github/workflows/mobile-cd.yml"
       - ".github/scripts/run-mobile-e2e.sh"
   push:
-    branches: ["audit/engineering-frameworks"]
+    branches: [main]
     paths:
       - ".github/workflows/mobile-e2e.yml"
       - ".github/scripts/run-native-audits.sh"
