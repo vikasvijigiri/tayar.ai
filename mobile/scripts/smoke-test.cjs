@@ -84,7 +84,7 @@ if (!app.includes("hintRequestId.current") || !app.includes("requestId !== hintR
 if (!app.includes("refreshInFlight.current")) throw new Error("Session refresh must be single-flight");
 if (!app.includes("sessionEpoch.current")) throw new Error("Logout must invalidate an in-flight refresh");
 if (!app.includes("const verifyOtp = async () => {\n    sessionEpoch.current += 1;") || !app.includes("const signInWithGoogle = async () => {\n    sessionEpoch.current += 1;")) throw new Error("New sign-in must invalidate stale in-flight refreshes");
-if (!app.includes("tokenRef.current = token") || !app.includes("const currentToken = tokenRef.current")) throw new Error("Authenticated requests must use the latest access token");
+if (!app.includes("tokenRef.current = token") || !app.includes("currentToken: () => tokenRef.current") || !apiClient.includes("const currentToken = session.currentToken()")) throw new Error("Authenticated requests must use the latest access token");
 if (!app.includes("lastSent?.phone === normalizedPhone") || !app.includes("at: Date.now()")) throw new Error("OTP resend cooldown must be scoped to the destination phone");
 console.log("Auth resilience checks passed: Firebase refresh, single-flight, logout race, token freshness and per-phone OTP cooldown");
 
