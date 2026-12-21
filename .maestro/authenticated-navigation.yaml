@@ -31,6 +31,14 @@ tags:
 - extendedWaitUntil:
     visible: "Your learning dashboard"
     timeout: 30000
+- launchApp:
+    clearState: false
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Your learning dashboard"
+    timeout: 30000
+- assertNotVisible:
+    id: "auth-phone"
 - takeScreenshot: today
 - tapOn: "^Learn$"
 - assertVisible: "Choose your exam"
@@ -106,6 +114,18 @@ tags:
     element: "Sign out securely"
     direction: DOWN
 - tapOn: "Sign out securely"
+- extendedWaitUntil:
+    visible:
+      id: "auth-phone"
+    timeout: 30000
+- launchApp:
+    clearState: false
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "auth-phone"
+    timeout: 30000
+- assertNotVisible: "Your learning dashboard"
 - scrollUntilVisible:
     element: "Continue with Google"
     direction: DOWN
