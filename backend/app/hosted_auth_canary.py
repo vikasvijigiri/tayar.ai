@@ -33,6 +33,8 @@ def configured_key(env):
         return None
     key = env.get("HOSTED_AUTH_CANARY_CLIENT_KEY", "")
     if (env.get("RENDER_SERVICE_ID") != SERVICE or not REVISION.fullmatch(env.get("RENDER_GIT_COMMIT", ""))
+            or env.get("RENDER_GIT_BRANCH") != "main" or env.get("RENDER_GIT_REPO_SLUG") != "vikasvijigiri/tayar.ai"
+            or env.get("IS_PULL_REQUEST") == "true"
             or env.get("FIREBASE_PROJECT_ID") != PROJECT or env.get("DATA_BACKEND") != "firestore"
             or env.get("APP_ENVIRONMENT") in ("staging", "test")
             or env.get("FIREBASE_AUTH_EMULATOR_HOST") or env.get("FIRESTORE_EMULATOR_HOST")
