@@ -790,3 +790,35 @@ def test_razorpay_inbox_idempotency_and_test_live_isolation(db):
         if path[0] == "razorpay_event_inbox":
             assert record["status"] == "pending"
             assert set(record) == {"mode", "account_id", "subscription_id", "event_type", "status", "received_at"}
+
+
+@pytest.mark.skipif(not os.getenv("FIRESTORE_EMULATOR_HOST"), reason="Firestore loopback emulator not running")
+def test_real_razorpay_inbox_duplicate_delivery_race():
+    assert os.environ.get("FIRESTORE_EMULATOR_HOST") == "127.0.0.1:8080"
+    assert os.environ.get("FIREBASE_AUTH_EMULATOR_HOST") == "127.0.0.1:9099"
+    assert os.environ.get("FIREBASE_PROJECT_ID") == "demo-tayar-auth"
+    assert not os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON")
+    assert not os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+    run_id = uuid4().hex
+    app = firebase_admin.initialize_app(EmulatorCredentials(), {"projectId": "demo-tayar-auth"}, name=run_id)
+    db = firestore.client(app=app)
+    body, kwargs = razorpay_notification(event_id=run_id, subscription="sub_" + run_id)
+    event = verify_event(body, **kwargs)
+    scope = f"test:{event.account_id}:"
+    marker = db.collection("razorpay_event_ids").document(
+        hashlib.sha256((scope + event.event_id).encode("ascii")).hexdigest())
+    inbox = db.collection("razorpay_event_inbox").document(
+        hashlib.sha256((scope + event.body_digest).encode("ascii")).hexdigest())
+
+    async def duplicate_delivery():
+        return await asyncio.gather(enqueue_event(db, event=event, mode="test"),
+                                    enqueue_event(db, event=event, mode="test"))
+
+    try:
+        assert sorted(exercise(duplicate_delivery())) == ["duplicate", "queued"]
+        assert inbox.get().to_dict()["status"] == "pending"
+        assert marker.get().to_dict()["body_key"] == inbox.id
+    finally:
+        marker.delete()
+        inbox.delete()
+        firebase_admin.delete_app(app)
