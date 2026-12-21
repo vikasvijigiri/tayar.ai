@@ -33,6 +33,7 @@ from app.firestore_backend import (
 from app.firestore_backend import (
     is_enabled as firestore_enabled,
 )
+from app.hosted_auth_canary import run_configured_canary
 from app.identity import resolve_app_user_id
 from app.learner import router as learner_router
 from app.learning_analytics import choose_question_strategy, summarize_attempt_rows
@@ -48,9 +49,15 @@ from app.upstream_contracts import _upstream_object as _upstream_object
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Own shared outbound HTTP pools for the full ASGI application lifetime."""
+    canary = None
+    if os.getenv("HOSTED_AUTH_CANARY_ENABLED") == "true":
+        canary = asyncio.create_task(run_configured_canary())
     try:
         yield
     finally:
+        if canary is not None:
+            canary.cancel()
+            await asyncio.gather(canary, return_exceptions=True)
         await close_outbound_http_pools()
 
 
