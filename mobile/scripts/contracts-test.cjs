@@ -124,6 +124,30 @@ try {
     assert.equal(contracts.isAnswerFeedback({ ...feedback, source_document: "" }), false);
     assert.equal(contracts.isAnswerFeedback({ ...feedback, source_page: 12 }), true);
   });
+
+  test("validates saved session question provenance and answer records", () => {
+    const session = { id: "session-a", expires_at: "2026-12-21T12:00:00Z",
+      completed_at: null, questions: [question], answers: [], unavailable_question_count: 0 };
+    assert.equal(contracts.isSavedSession(session), true);
+    assert.equal(contracts.isSavedSession({ ...session, questions: [null] }), false);
+    assert.equal(contracts.isSavedSession({ ...session, questions: [{ ...question, source_document: "" }] }), false);
+    assert.equal(contracts.isSavedSession({ ...session, questions: [{ ...question, answer_key: "A" }] }), false);
+    assert.equal(contracts.isSavedSession({ ...session, answers: [null] }), false);
+    assert.equal(contracts.isSavedSession({ ...session, answers: [{ question_id: "q", is_correct: "true" }] }), false);
+    assert.equal(contracts.isSavedSession({ ...session, unavailable_question_count: -1 }), false);
+  });
+
+  test("pending answers remain bound to their originating session", () => {
+    const pending = { key: "retry", session_id: "session-a", question_id: question.id, answer_given: "A", elapsed_ms: 1 };
+    const session = { id: "session-a", expires_at: "2026-12-21T12:00:00Z",
+      completed_at: null, questions: [question], answers: [{ question_id: question.id, is_correct: true }], unavailable_question_count: 0 };
+    assert.equal(contracts.pendingAnswerBelongsTo(pending, "session-a", question.id, "A"), true);
+    assert.equal(contracts.pendingAnswerBelongsTo(pending, "session-b", question.id, "A"), false);
+    assert.equal(contracts.pendingAnswerBelongsTo(pending, "session-a", question.id, "B"), false);
+    assert.equal(contracts.savedAnswerConfirmed(pending, { ...session, id: "session-b" }), false);
+    assert.equal(contracts.savedAnswerConfirmed(pending, { ...session, answers: [] }), false);
+    assert.equal(contracts.savedAnswerConfirmed(pending, session), true);
+  });
 } finally {
   fs.rmSync(output, { recursive: true, force: true });
 }
