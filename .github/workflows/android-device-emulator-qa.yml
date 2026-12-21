@@ -11,10 +11,20 @@ on:
       - "backend/scripts/qa_device_emulator_backend.py"
       - ".maestro/authenticated-navigation.yaml"
       - ".github/scripts/*device-emulator-qa*"
+      - ".github/scripts/test_device_emulator_qa_profile.py"
       - ".github/scripts/install-maestro.sh"
       - ".github/workflows/android-device-emulator-qa.yml"
       - "audits/native/**"
   workflow_dispatch:
+    inputs:
+      device_profile:
+        description: Verify the normal or responsive viewport on an isolated local emulator
+        type: choice
+        options:
+          - api35_default
+          - api29_compact
+          - api35_large_font
+        default: api35_default
 
 permissions:
   contents: read
@@ -65,6 +75,8 @@ jobs:
           python -m pip install --require-hashes --only-binary=:all: -r backend/requirements-linux-x86_64-py312.lock
       - name: Validate isolation harness
         run: python3 -m unittest discover -s .github/scripts -p 'test_prepare_device_emulator_qa.py' -v
+      - name: Validate responsive device profile contract
+        run: python3 -m unittest discover -s .github/scripts -p 'test_device_emulator_qa_profile.py' -v
       - name: Verify isolated backend startup before expensive Android build
         run: |
           npx --yes firebase-tools@14.12.0 emulators:exec --only auth,firestore --project demo-tayar-device --config backend/firebase.emulator.json "bash .github/scripts/diagnose-device-backend.sh"
@@ -106,8 +118,10 @@ jobs:
       - name: Run actual authenticated device journey against local emulators
         id: device
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          DEVICE_PROFILE: ${{ inputs.device_profile || 'api35_default' }}
         with:
-          api-level: 35
+          api-level: ${{ inputs.device_profile == 'api29_compact' && '29' || '35' }}
           target: default
           arch: x86_64
           profile: pixel_2
@@ -116,12 +130,15 @@ jobs:
           disable-spellchecker: false
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -accel on -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 2 -partition-size 2048
-          script: npx --yes firebase-tools@14.12.0 emulators:exec --only auth,firestore --project demo-tayar-device --config backend/firebase.emulator.json "bash .github/scripts/run-device-emulator-qa.sh"
+          script: >-
+            python3 .github/scripts/device-emulator-qa-profile.py "$DEVICE_PROFILE" qa-device-evidence/device-profile.json &&
+            npx --yes firebase-tools@14.12.0 emulators:exec --only auth,firestore --project demo-tayar-device --config backend/firebase.emulator.json "bash .github/scripts/run-device-emulator-qa.sh"
       - name: Record exact candidate and explicitly non-production scope
         if: always()
         env:
           DEVICE_OUTCOME: ${{ steps.device.outcome }}
           CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          REQUESTED_DEVICE_PROFILE: ${{ inputs.device_profile || 'api35_default' }}
         run: |
           mkdir -p qa-device-evidence
           python3 - <<'PY'
@@ -146,6 +163,8 @@ jobs:
               "real_sms_acceptance": False,
               "play_billing_acceptance": False,
               "device_step_outcome": os.environ["DEVICE_OUTCOME"] or "not_run",
+              "requested_device_profile": os.environ["REQUESTED_DEVICE_PROFILE"],
+              "device_profile": None,
               "apk_sha256": None,
               "ephemeral_qa_signature_verified": False,
               "credential_material_uploaded": False,
@@ -160,9 +179,16 @@ jobs:
                   and signing.get("signature_verified") is True
                   and signing.get("apks") == [{"name": apk.name, "sha256": record["apk_sha256"]}]
               )
+          profile_file = root / "device-profile.json"
+          if profile_file.is_file():
+              record["device_profile"] = json.loads(profile_file.read_text())
+          profile = record["device_profile"] or {}
           record["authenticated_emulator_acceptance"] = (
               record["device_step_outcome"] == "success"
               and checked_out == record["candidate_sha"]
+              and profile.get("profile") == record["requested_device_profile"]
+              and profile.get("scope") == "local_firebase_emulators_only"
+              and profile.get("production_release_acceptance") is False
               and record["ephemeral_qa_signature_verified"]
               and all((root / p).is_file() for p in ("maestro-request.xml", "maestro-journey.xml", "persisted-journey.json"))
           )
