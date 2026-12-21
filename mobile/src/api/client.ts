@@ -51,3 +51,41 @@ export async function apiFetch(
   throw new Error("Network request could not be completed.");
 }
 
+
+/** Bind authenticated requests and one refresh retry to their originating session. */
+export async function sessionAuthenticatedFetch(
+  url: string,
+  init: Parameters<typeof fetch>[1],
+  timeoutMs: number,
+  session: {
+    currentEpoch: () => number;
+    currentToken: () => string | null;
+    refreshSession: () => Promise<{ accessToken: string | null; permanent: boolean }>;
+    signOut: () => Promise<void>;
+  },
+): Promise<Response> {
+  const requestEpoch = session.currentEpoch();
+  const ensureCurrent = () => {
+    if (requestEpoch !== session.currentEpoch()) throw new Error("Your session changed. Please retry.");
+  };
+  const currentToken = session.currentToken();
+  if (!currentToken) throw new Error("Sign in to continue.");
+  const withToken = (accessToken: string) => {
+    const headers = new Headers(init?.headers);
+    headers.set("Authorization", "Bearer " + accessToken);
+    return { ...init, headers };
+  };
+  const response = await apiFetch(url, withToken(currentToken), timeoutMs);
+  ensureCurrent();
+  if (response.status !== 401) return response;
+  const refreshed = await session.refreshSession();
+  ensureCurrent();
+  if (!refreshed.accessToken) {
+    if (refreshed.permanent) await session.signOut();
+    return response;
+  }
+  const retried = await apiFetch(url, withToken(refreshed.accessToken), timeoutMs);
+  ensureCurrent();
+  if (retried.status === 401) await session.signOut();
+  return retried;
+}
