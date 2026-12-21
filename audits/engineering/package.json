@@ -4,7 +4,7 @@
   "private": true,
   "dependencies": {
     "dependency-cruiser": "18.9.1",
-    "eslint": "9.39.1",
+    "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.0.1",
     "jscpd": "4.0.5",
     "pixelmatch": "7.1.0",
