@@ -210,3 +210,38 @@ export function isFirestoreReadiness(value: unknown): boolean {
     && value.dependencies.firestore === "connected"
     && value.dependencies.question_bank === "available";
 }
+
+export type SavedSession = {
+  id: string;
+  expires_at: string;
+  completed_at?: string | null;
+  questions: Question[];
+  answers: { question_id: string; is_correct: boolean }[];
+  unavailable_question_count: number;
+};
+
+export function isSavedSession(value: unknown): value is SavedSession {
+  return isRecord(value)
+    && typeof value.id === "string" && value.id.length > 0
+    && typeof value.expires_at === "string" && Number.isFinite(Date.parse(value.expires_at))
+    && (value.completed_at === undefined || value.completed_at === null
+      || (typeof value.completed_at === "string" && Number.isFinite(Date.parse(value.completed_at))))
+    && Array.isArray(value.questions) && value.questions.every(isQuestion)
+    && Array.isArray(value.answers) && value.answers.every(a => isRecord(a)
+      && typeof a.question_id === "string" && a.question_id.length > 0 && typeof a.is_correct === "boolean")
+    && Number.isSafeInteger(value.unavailable_question_count) && Number(value.unavailable_question_count) >= 0;
+}
+
+export type PendingSavedAnswer = {
+  key: string; session_id: string; question_id: string; answer_given: string; elapsed_ms: number;
+};
+
+export function pendingAnswerBelongsTo(
+  pending: PendingSavedAnswer, sessionId: string, questionId: string, answer: string,
+): boolean {
+  return pending.session_id === sessionId && pending.question_id === questionId && pending.answer_given === answer;
+}
+
+export function savedAnswerConfirmed(pending: PendingSavedAnswer, session: SavedSession): boolean {
+  return pending.session_id === session.id && session.answers.some(a => a.question_id === pending.question_id);
+}
