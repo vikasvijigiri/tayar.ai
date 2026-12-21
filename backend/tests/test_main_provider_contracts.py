@@ -332,3 +332,21 @@ def test_migration_hint_does_not_infer_without_valid_stored_solution(transport, 
     assert calls[-1].url.params["source_verified"] == "eq.true"
     if expected == 200:
         assert response.json()["provider"] is None
+
+def test_migration_hint_uses_stored_topic_for_nonempty_solution(transport, monkeypatch):
+    client, routes, _ = transport
+    steps = ["Add the operands."]
+    install(routes, "GET", "/rest/v1/questions",
+            payload=[{"solution_steps": steps, "topic_id": "math"}])
+    expected_key = main._build_hint_cache_key(QUESTION, "nudge", steps, "math")
+    cached = {"hint": "Add the operands.", "provider": "fixture"}
+
+    def lookup(key):
+        assert key == expected_key
+        return cached
+
+    monkeypatch.setattr(main, "_get_cached_hint", lookup)
+    response = client.post("/v1/ai/hint", headers=TOKEN,
+                           json={"question_id": QUESTION, "hint_level": "nudge"})
+    assert response.status_code == 200
+    assert response.json() == cached

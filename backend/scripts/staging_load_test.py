@@ -38,8 +38,11 @@ def validate_staging_url(value: str) -> str:
         raise ValueError("STAGING_API_BASE_URL must be an HTTPS origin on the default port.")
     if host in PRODUCTION_HOSTS:
         raise ValueError("Production hosts are explicitly blocked.")
-    if not any(token in label for label in labels for token in ("staging", "preview", "test", "qa")):
-        raise ValueError("Target hostname must contain a staging, preview, test or qa label.")
+    if host.endswith((".localhost", ".local", ".internal")):
+        raise ValueError("Local and internal hostnames are not valid staging targets.")
+    staging_tokens = {"staging", "preview", "test", "qa"}
+    if not any(staging_tokens.intersection(label.split("-")) for label in labels):
+        raise ValueError("Target hostname must contain a distinct staging, preview, test or qa label.")
     return value.strip().rstrip("/")
 
 

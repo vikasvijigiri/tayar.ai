@@ -72,3 +72,7 @@ Verify Google sign-in, Indian phone sign-in with `+91`, invalid/expired OTP,
 resend cooldown, refresh, sign-out, relaunch, account switching, authenticated
 navigation, practice, history, and restriction denial on the exact release SHA.
 Never commit OTPs, bearer tokens, or Firebase service-account JSON.
+
+### Staging branch ownership
+
+The permanent integration branch is `develop`; production remains `main`. The staging-only load workflow permits either permanent branch only when the isolated QA origin and its exact deployed revision match. Keep the QA service suspended until its branch reference is migrated to `develop` and approved QA configuration is verified. Do not resume it or delete a branch still referenced by Render merely to complete repository cleanup.

@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   staging-load:
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/qa/staging-candidate') && inputs.confirmation == 'I_CONFIRM_STAGING_ONLY'
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && inputs.confirmation == 'I_CONFIRM_STAGING_ONLY'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
