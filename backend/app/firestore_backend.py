@@ -212,11 +212,11 @@ async def save_attempt(*, user_id: str, question_id: str, idempotency_key: str,
                 session_ref = user_ref.collection("practice_sessions").document(session_id)
                 session_snapshot = session_ref.get(transaction=tx)
                 session = session_snapshot.to_dict() or {}
+                if not session_snapshot.exists or question_id not in session.get("question_ids", []):
+                    raise LookupError("Session or question not found")
                 expires = session.get("expires_at")
                 if not isinstance(expires, datetime) or expires.tzinfo is None or expires <= datetime.now(timezone.utc) or session.get("completed_at"):
                     raise ValueError("This practice session has ended.")
-                if question_id not in session.get("question_ids", []):
-                    raise ValueError("Question is not in this session.")
                 answered = list(session.get("answered_question_ids", []))
                 if question_id in answered:
                     raise ValueError("Question was already answered.")
