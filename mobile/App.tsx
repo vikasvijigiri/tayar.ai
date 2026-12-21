@@ -15,7 +15,7 @@ import {
 import * as SecureStore from "expo-secure-store";
 import * as Crypto from "expo-crypto";
 import type { FirebaseAuthTypes } from "@react-native-firebase/auth";
-import { SessionVault } from "./src/auth/session";
+import { SessionVault, isPermanentFirebaseSessionError } from "./src/auth/session";
 import { firebaseAuthErrorMessage, getFirebaseSessionToken, getFirebaseUser, sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase, subscribeToFirebaseUser } from "./src/auth/firebase";
 import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS } from "./src/api/client";
 import { C, layout, visual } from "./src/theme/tokens";
@@ -94,6 +94,8 @@ function AppContent() {
   const sessionEpoch = useRef(0);
   const sessionVault = useRef(new SessionVault(SecureStore));
   const [sessionLoading, setSessionLoading] = useState(true);
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const [restoreRetry, setRestoreRetry] = useState(0);
   const [phone, setPhone] = useState("+91 ");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -225,14 +227,15 @@ function AppContent() {
           tokenRef.current = null;
           observedUid.current = null;
           clearLearnerState();
+          setRestoreFailed(false);
           setSessionLoading(false);
         }
         return;
       }
       const uid = user.uid;
       if (observedUid.current !== uid) {
+        if (observedUid.current !== null || tokenRef.current !== null) sessionEpoch.current += 1;
         observedUid.current = uid;
-        if (tokenRef.current !== null) sessionEpoch.current += 1;
         refreshInFlight.current = null;
         firebaseOnboardedUid.current = null;
         tokenRef.current = null;
@@ -242,22 +245,30 @@ function AppContent() {
       const epoch = sessionEpoch.current;
       try {
         const idToken = await user.getIdToken(false);
-        if (!idToken || !active || getFirebaseUser()?.uid !== uid || epoch !== sessionEpoch.current) return;
+        if (!active || getFirebaseUser()?.uid !== uid || epoch !== sessionEpoch.current) return;
+        if (!idToken) throw new Error("Firebase token unavailable.");
         if (firebaseOnboardedUid.current !== uid) await onboardFirebase(idToken, uid, epoch);
         // Do not let a slow onboarding request for an old account install its
         // token after the user has switched accounts.
         if (active && getFirebaseUser()?.uid === uid && epoch === sessionEpoch.current) {
-          tokenRef.current = idToken; setToken(idToken); setSessionLoading(false);
+          tokenRef.current = idToken; setToken(idToken); setRestoreFailed(false); setAuthError(false); setAuthMessage(""); setSessionLoading(false);
         }
-      } catch {
-        if (active && getFirebaseUser()?.uid === uid && epoch === sessionEpoch.current) { setToken(null); setSessionLoading(false); setAuthError(true); setAuthMessage("Sign-in could not be connected to your learner profile."); }
+      } catch (error) {
+        if (active && getFirebaseUser()?.uid === uid && epoch === sessionEpoch.current) {
+          tokenRef.current = null;
+          clearLearnerState();
+          setSessionLoading(false);
+          setRestoreFailed(true);
+          setAuthError(true);
+          setAuthMessage(isPermanentFirebaseSessionError(error)
+            ? "Your saved session is no longer valid. Sign out and sign in again."
+            : "Could not reconnect your saved session. Retry when your connection is available.");
+        }
       }
     };
     const unsubscribe = subscribeToFirebaseUser(user => { void sync(user); });
-    const existing = getFirebaseUser();
-    if (existing) void sync(existing);
     return () => { active = false; unsubscribe(); };
-  }, [clearLearnerState, onboardFirebase]);
+  }, [clearLearnerState, onboardFirebase, restoreRetry]);
 
   // Service status and learner service flags are only shown after sign-in.
   useEffect(() => {
@@ -338,17 +349,20 @@ function AppContent() {
     tokenRef.current = null;
     // Queue cleanup immediately, before any provider I/O or a new sign-in.
     const cleanupPending = Promise.allSettled([
-      signOutFirebase().catch(() => undefined),
+      signOutFirebase(),
       sessionVault.current.clear(),
       // Remove an obsolete verifier from upgrades of legacy browser-OAuth builds.
       SecureStore.deleteItemAsync("tayar_oauth_verifier"),
     ]);
     clearLearnerState();
+    setSessionLoading(true);
     const cleanup = await cleanupPending;
     if (epoch !== sessionEpoch.current) return;
+    setSessionLoading(false);
+    setRestoreFailed(cleanup[0].status === "rejected" && getFirebaseUser() !== null);
     setAuthError(cleanup.some((result) => result.status === "rejected"));
     setAuthMessage(cleanup.some((result) => result.status === "rejected")
-      ? "Signed out in this session, but secure storage cleanup failed. Restart the app before switching accounts."
+      ? "Secure sign-out did not finish. Retry sign-out before switching accounts."
       : "");
   }, [clearLearnerState]);
 
@@ -358,7 +372,13 @@ function AppContent() {
     const uid = getFirebaseUser()?.uid;
     const pending = (async () => {
       if (!uid) return { accessToken: null, permanent: true };
-      const firebaseToken = await getFirebaseSessionToken(true).catch(() => null);
+      let firebaseToken: string | null;
+      try {
+        firebaseToken = await getFirebaseSessionToken(true);
+      } catch (error) {
+        if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== uid) return { accessToken: null, permanent: false };
+        return { accessToken: null, permanent: isPermanentFirebaseSessionError(error) };
+      }
       if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== uid) return { accessToken: null, permanent: false };
       if (firebaseToken) {
         // Keep the in-memory bearer synchronized with Firebase's rotated token;
@@ -366,7 +386,7 @@ function AppContent() {
         if (epoch === sessionEpoch.current) { tokenRef.current = firebaseToken; setToken(firebaseToken); }
         return { accessToken: firebaseToken, permanent: false };
       }
-      return { accessToken: null, permanent: true };
+      return { accessToken: null, permanent: false };
     })();
     refreshInFlight.current = pending;
     try {
@@ -556,6 +576,11 @@ function AppContent() {
               <BrandMark />
               <WelcomeArtwork compact={compactAuth}/>
               <SurfaceCard>
+                {restoreFailed ? <>
+                  <Text accessibilityRole="header" style={s.cardTitle}>Reconnect your saved session</Text>
+                  <ActionButton label="Retry connection" onPress={() => { setSessionLoading(true); setRestoreFailed(false); setRestoreRetry(value => value + 1); }}/>
+                  <ActionButton label="Sign out securely" variant="secondary" onPress={signOut}/>
+                </> : <>
                 {!otpSent ? <>
                   <FormField value={phone} onChangeText={(value) => { const digits = value.replace(/\D/g, "").replace(/^91/, "").slice(0, 10); setPhone(`+91 ${digits}`); }} placeholder="Phone number" keyboardType="phone-pad" textContentType="telephoneNumber" accessibilityLabel="Indian phone number" testID="auth-phone" editable={!authLoading} onSubmitEditing={sendOtp} returnKeyType="next"/>
                   <TouchableOpacity onPress={sendOtp} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.primaryButton,authLoading&&s.dimmed]}><GradientFill/>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Continue</Text>}</TouchableOpacity>
@@ -567,6 +592,7 @@ function AppContent() {
                 </>}
                 <View style={s.authDivider}><View style={s.authDividerLine}/><Text style={s.authDividerText}>OR</Text><View style={s.authDividerLine}/></View>
                 <TouchableOpacity onPress={signInWithGoogle} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.googleButton,authLoading&&s.dimmed]}><Text style={s.googleButtonText}>Continue with Google</Text></TouchableOpacity>
+                </>}
                 {authMessage !== "" && <Text accessibilityRole="alert" style={[s.authMessage,{color:authError?C.red:C.teal}]}>{authMessage}</Text>}
               </SurfaceCard>
             </View>
