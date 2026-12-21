@@ -13,6 +13,9 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 backup=$1
 [[ ! -e "$backup" && ! -L "$backup" ]] || die 'Backup path already exists. Refusing to replace any key.'
 for cmd in gh jq openssl keytool base64 tr git awk grep; do command -v "$cmd" >/dev/null || die "Missing $cmd"; done
+# Older distro GitHub CLI builds do not support formatting flags on list commands.
+# REST reads still fail closed and never retrieve secret values.
+gh secret set --help | grep -F -- '--env' >/dev/null || die 'GitHub CLI does not support environment secret writes. Upgrade it before continuing.'
 parent=$(dirname -- "$backup")
 [[ -d "$parent" ]] || die 'The parent directory must already exist.'
 if git -C "$parent" rev-parse --is-inside-work-tree >/dev/null 2>&1; then die 'Backup must be outside all Git working trees.'; fi
@@ -21,7 +24,7 @@ gh auth status --hostname github.com >/dev/null 2>&1 || die 'Authenticate GitHub
 gh api "repos/$repo" | jq -e '.default_branch == "main" and .permissions.admin == true' >/dev/null || die 'Expected main and repository admin access.'
 workflow=$(gh api "repos/$repo/contents/.github/workflows/android-apk.yml?ref=main" --jq .content | tr -d '\r\n')
 printf '%s' "$workflow" | base64 --decode | grep -F 'ANDROID_RELEASE_CERT_SHA256' >/dev/null || die 'Protected signing workflow is not on main yet. Stop.'
-repo_secrets=$(gh secret list --repo "$repo" --json name --jq '.[].name')
+repo_secrets=$(gh api --paginate "repos/$repo/actions/secrets?per_page=100" --jq '.secrets[].name')
 if printf '%s\n' "$repo_secrets" | grep -Eq "$names"; then die 'Existing repository signing secrets detected. Do not overwrite or rotate an existing key.'; fi
 
 printf 'Use an encrypted local disk, outside any Git repository or synced folder. Back up the key/passwords securely and separately.\n'
@@ -35,9 +38,9 @@ if ! printf '%s\n' "$envs" | grep -Fxq "$environment"; then
 fi
 gh api "$endpoint" | jq -e '.deployment_branch_policy.custom_branch_policies == true and .deployment_branch_policy.protected_branches == false' >/dev/null || die 'Environment does not have the expected custom branch restriction.'
 gh api "$endpoint/deployment-branch-policies?per_page=100" | jq -e '.total_count == 1 and .branch_policies[0].name == "main" and .branch_policies[0].type == "branch"' >/dev/null || die 'Environment must allow exactly main (branch), not tags or wildcards.'
-env_secrets=$(gh secret list --repo "$repo" --env "$environment" --json name --jq '.[].name')
+env_secrets=$(gh api --paginate "$endpoint/secrets?per_page=100" --jq '.secrets[].name')
 if printf '%s\n' "$env_secrets" | grep -Eq "$names"; then die 'Existing environment signing secrets detected. Do not overwrite or rotate.'; fi
-env_vars=$(gh variable list --repo "$repo" --env "$environment" --json name --jq '.[].name')
+env_vars=$(gh api --paginate "$endpoint/variables?per_page=100" --jq '.variables[].name')
 if printf '%s\n' "$env_vars" | grep -Fxq ANDROID_RELEASE_CERT_SHA256; then die 'Existing certificate fingerprint detected. Do not overwrite.'; fi
 
 mkdir -m 700 -- "$backup"
@@ -59,9 +62,9 @@ base64 < "$backup/tayar-production.jks" | tr -d '\r\n' | gh secret set ANDROID_K
 tr -d '\r\n' < "$backup/store-password" | gh secret set ANDROID_KEYSTORE_PASSWORD --repo "$repo" --env "$environment"
 printf '%s' "$alias_name" | gh secret set ANDROID_KEY_ALIAS --repo "$repo" --env "$environment"
 tr -d '\r\n' < "$backup/key-password" | gh secret set ANDROID_KEY_PASSWORD --repo "$repo" --env "$environment"
-printf '%s' "$fingerprint" | gh variable set ANDROID_RELEASE_CERT_SHA256 --repo "$repo" --env "$environment"
-actual=$(gh secret list --repo "$repo" --env "$environment" --json name --jq '.[].name' | grep -Ec "$names")
+gh api --method POST "$endpoint/variables" -f name=ANDROID_RELEASE_CERT_SHA256 -f value="$fingerprint" >/dev/null
+actual=$(gh api --paginate "$endpoint/secrets?per_page=100" --jq '.secrets[].name' | grep -Ec "$names")
 [[ $actual == 4 ]] || die 'Not all four secrets are present.'
-[[ $(gh variable list --repo "$repo" --env "$environment" --json name,value --jq '.[] | select(.name == "ANDROID_RELEASE_CERT_SHA256") | .value') == "$fingerprint" ]] || die 'Fingerprint variable did not match.'
+[[ $(gh api "$endpoint/variables/ANDROID_RELEASE_CERT_SHA256" --jq .value) == "$fingerprint" ]] || die 'Fingerprint variable did not match.'
 printf 'Provisioned the production signing environment. Public certificate SHA256: %s\n' "$fingerprint"
 printf 'Keep your private backup available for every future app update. No release was dispatched.\n'
