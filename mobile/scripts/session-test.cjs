@@ -8,7 +8,7 @@ const output = path.join(root, ".session-test-build");
 execFileSync("npx", ["--no-install", "tsc", "--ignoreConfig", "--strict", "--target", "ES2020",
   "--module", "commonjs", "--lib", "ES2020,DOM", "--outDir", output, "src/auth/session.ts"],
 { cwd: root, stdio: "inherit" });
-const { SessionVault, oauthCode } = require(path.join(output, "session.js"));
+const { SessionVault, oauthCode, isPermanentFirebaseSessionError } = require(path.join(output, "session.js"));
 fs.rmSync(output, { recursive: true, force: true });
 
 function deferred() {
@@ -98,5 +98,17 @@ test("OAuth accepts only the exact redirect and one nonempty authorization code"
     expected + "?code=x#error", expected + "?error=access_denied&code=x",
     "tayarai://user@auth/callback?code=x"]) {
     assert.throws(() => oauthCode(url, expected), url);
+  }
+});
+
+test("transient Firebase errors retain the native session; definitive revocation logs out", () => {
+  for (const code of ["auth/network-request-failed", "auth/too-many-requests", "auth/internal-error", "auth/unknown"]) {
+    assert.equal(isPermanentFirebaseSessionError({code}), false, code);
+  }
+  for (const error of [undefined, null, new Error("network"), {code: 503}]) {
+    assert.equal(isPermanentFirebaseSessionError(error), false);
+  }
+  for (const code of ["auth/user-disabled", "auth/user-not-found", "auth/user-token-expired", "auth/invalid-user-token", "auth/id-token-revoked", "auth/invalid-refresh-token"]) {
+    assert.equal(isPermanentFirebaseSessionError({code}), true, code);
   }
 });

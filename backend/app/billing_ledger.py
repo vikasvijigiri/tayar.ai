@@ -7,9 +7,12 @@ from __future__ import annotations
 
 import asyncio
 import re
+import secrets
+import time
 from datetime import datetime
 
 from firebase_admin import firestore
+from google.api_core.exceptions import Aborted
 
 from app.firestore_backend import enforce_active_access
 from app.play_billing import PRODUCT_PATTERN, VerifiedSubscription
@@ -19,6 +22,24 @@ FINGERPRINT = re.compile(r"[a-f0-9]{64}")
 
 class ReceiptConflict(ValueError):
     """An existing receipt cannot be transferred or overwritten."""
+
+
+def _commit_with_contention_retry(db, transactional):
+    """Retry only confirmed-aborted transactions with a fresh transaction.
+
+    The SDK already retries internally; exhausted SDK retries wrap Aborted in
+    ValueError. Never retry ambiguous commits, validation errors or conflicts.
+    """
+    for attempt in range(3):
+        try:
+            return transactional(db.transaction())
+        except (Aborted, ValueError) as exc:
+            if not isinstance(exc, Aborted) and not isinstance(exc.__cause__, Aborted):
+                raise
+            if attempt == 2:
+                raise
+            time.sleep((2 ** attempt) * 0.1 + secrets.randbelow(100) / 1000)
+    raise AssertionError("Unreachable transaction retry state")
 
 
 async def record_verified_receipt(db, *, uid: str, receipt: VerifiedSubscription,
@@ -39,7 +60,6 @@ async def record_verified_receipt(db, *, uid: str, receipt: VerifiedSubscription
     def operation():
         user_ref = db.collection("users").document(uid)
         receipt_ref = db.collection("billing_receipts").document(receipt.token_fingerprint)
-        transaction = db.transaction()
 
         @firestore.transactional
         def record(tx):
@@ -70,7 +90,7 @@ async def record_verified_receipt(db, *, uid: str, receipt: VerifiedSubscription
             tx.set(receipt_ref, {**proposed, "revoked": False})
             return {"status": "recorded"}
 
-        return record(transaction)
+        return _commit_with_contention_retry(db, record)
     return await asyncio.to_thread(operation)
 
 
@@ -96,5 +116,5 @@ async def revoke_recorded_receipt(db, *, fingerprint: str) -> bool:
             elif (snapshot.to_dict() or {}).get("revoked") is not True:
                 tx.update(ref, {"revoked": True, "revoked_at": firestore.SERVER_TIMESTAMP})
             return True
-        return revoke(db.transaction())
+        return _commit_with_contention_retry(db, revoke)
     return await asyncio.to_thread(operation)

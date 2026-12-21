@@ -90,3 +90,24 @@ def test_publisher_client_uses_scoped_credentials_and_fixed_host(monkeypatch):
     with pytest.raises(PublisherUnavailable) as exc:
         fetch_subscription("private-receipt")
     assert "private-receipt" not in str(exc.value)
+
+
+@pytest.mark.parametrize("token", [None, 123, "", "bad token"])
+def test_malformed_token_rejected_before_provider_call(token):
+    with pytest.raises(ReceiptRejected):
+        verify(receipt(), token)
+    with pytest.raises(ReceiptRejected):
+        fetch_subscription(token)
+
+
+@pytest.mark.parametrize("override", [
+    {"expected_account": None}, {"expected_account": "é"},
+    {"expected_account": "a" * 63}, {"allowed_products": ["pro.monthly"]},
+    {"allowed_products": frozenset({None})}, {"now": None},
+    {"now": NOW.replace(tzinfo=None)},
+])
+def test_malformed_verification_context_fails_closed(override):
+    params = {"token": "test-receipt", "expected_account": ACCOUNT,
+              "allowed_products": frozenset({"pro.monthly"}), "now": NOW}
+    with pytest.raises(ReceiptRejected):
+        validate_subscription(receipt(), **{**params, **override})

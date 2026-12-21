@@ -8,5 +8,8 @@ test("membership preview selects plans but cannot collect payment",()=>{
   fireEvent.press(monthly);
   expect(screen.getByRole("button",{name:"Monthly plan preview"}).props.accessibilityState.selected).toBe(true);
   expect(screen.getByText("Selected plan: Monthly")).toBeTruthy();
+  expect(screen.getByText("Planned ₹99/month")).toBeTruthy();
+  expect(screen.getByText("Planned ₹799/year")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Quarterly plan preview"})).toBeNull();
   expect(screen.getByRole("button",{name:"Purchases unavailable"}).props.accessibilityState.disabled).toBe(true);
 });

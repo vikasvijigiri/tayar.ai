@@ -39,7 +39,7 @@ class VerifiedSubscription:
 
 
 def obfuscated_account_id(uid: str, key: bytes) -> str:
-    if not uid or len(key) < 32:
+    if not isinstance(uid, str) or not uid or not isinstance(key, bytes) or len(key) < 32:
         raise ValueError("Billing account binding requires a strong server key")
     return hmac.new(key, uid.encode("utf-8"), hashlib.sha256).hexdigest()
 
@@ -47,7 +47,11 @@ def obfuscated_account_id(uid: str, key: bytes) -> str:
 def validate_subscription(payload: object, *, token: str, expected_account: str,
                           allowed_products: frozenset[str], now: datetime) -> VerifiedSubscription:
     """Accept only eligible, non-test, single-product subscriptions owned by the caller."""
-    if not TOKEN_PATTERN.fullmatch(token) or not allowed_products or now.tzinfo is None:
+    if (not isinstance(token, str) or not TOKEN_PATTERN.fullmatch(token)
+            or not isinstance(expected_account, str) or not re.fullmatch(r"[a-f0-9]{64}", expected_account)
+            or not isinstance(allowed_products, frozenset) or not allowed_products
+            or any(not isinstance(p, str) or not PRODUCT_PATTERN.fullmatch(p) for p in allowed_products)
+            or not isinstance(now, datetime) or now.utcoffset() is None):
         raise ReceiptRejected("Invalid verification inputs")
     if not isinstance(payload, dict) or "testPurchase" in payload:
         raise ReceiptRejected("Purchase unavailable for production access")
@@ -85,7 +89,7 @@ def fetch_subscription(token: str) -> object:
     Caller must use a dedicated, least-privilege Play service identity. Never
     expose the token in responses, logs, metrics or persistent storage.
     """
-    if not TOKEN_PATTERN.fullmatch(token):
+    if not isinstance(token, str) or not TOKEN_PATTERN.fullmatch(token):
         raise ReceiptRejected("Invalid purchase token")
     import google.auth
     from google.auth.transport.requests import AuthorizedSession

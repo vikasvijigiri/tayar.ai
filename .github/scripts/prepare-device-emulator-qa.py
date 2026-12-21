@@ -309,7 +309,12 @@ def split_flow(source: Path, output: Path) -> None:
     if text.count(marker) != 1 or "${TEST_PHONE}" not in text or "${TEST_OTP}" not in text:
         raise ValueError("Expected one OTP boundary in the authenticated journey")
     request, continuation = text.split(marker, 1)
-    if "${TEST_OTP}" in request or "launchApp:" in continuation or "${TEST_PHONE}" in continuation:
+    # Only the exact process restart preserving native app data is allowed.
+    # The source flow asserts the restored session and the post-logout state.
+    restarts = "- launchApp:\n    clearState: false\n    stopApp: true\n"
+    remaining = continuation.replace(restarts, "")
+    if ("${TEST_OTP}" in request or "launchApp" in remaining
+            or "clearState" in remaining or "${TEST_PHONE}" in continuation):
         raise ValueError("Unexpected credential or app state reset in split journey")
     output.mkdir(parents=True, exist_ok=False)
     (output / "request-otp.yaml").write_text(request, encoding="utf-8")

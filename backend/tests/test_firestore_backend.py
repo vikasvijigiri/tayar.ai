@@ -5,6 +5,9 @@ reads after writes. It is not a concurrency emulator; the final test exercises
 real Firestore SDK transactions against a dedicated loopback demo project.
 """
 import asyncio
+import hashlib
+import hmac
+import json
 import os
 from copy import deepcopy
 from dataclasses import replace
@@ -22,6 +25,7 @@ from app import firestore_backend as repo
 from app.billing_ledger import ReceiptConflict, record_verified_receipt, revoke_recorded_receipt
 from app.content_cache import clear_content_caches
 from app.play_billing import VerifiedSubscription
+from app.razorpay_inbox import WebhookRejected, enqueue_event, verify_event
 
 
 class Snapshot:
@@ -734,4 +738,87 @@ def test_real_billing_receipt_ownership_and_terminal_revocation_races():
         for owner in owners:
             db.collection("users").document(owner).delete()
         db.close()
+        firebase_admin.delete_app(app)
+
+
+def razorpay_notification(*, event_id="event_1", subscription="sub_123", event_type="subscription.charged",
+                          account="acc_123", secret=b"s" * 32):
+    body = json.dumps({"entity": "event", "account_id": account, "event": event_type,
+                       "payload": {"subscription": {"entity": {"entity": "subscription", "id": subscription,
+                                                               "customer_email": "synthetic@example.invalid"}}}}).encode()
+    signature = hmac.new(secret, body, hashlib.sha256).hexdigest()
+    return body, {"signature": signature, "event_id": event_id, "secret": secret,
+                  "expected_account": "acc_123"}
+
+
+def test_razorpay_raw_signature_and_scope():
+    body, kwargs = razorpay_notification()
+    verified = verify_event(body, **kwargs)
+    assert verified.subscription_id == "sub_123"
+    assert verified.body_digest == hashlib.sha256(body).hexdigest()
+    with pytest.raises(WebhookRejected):
+        verify_event(body + b" ", **kwargs)
+    for changes in ({"signature": "x" * 64}, {"event_id": "../bad"}, {"secret": b"short"},
+                    {"expected_account": "acc_other"}, {"signature": "0" * 64}):
+        with pytest.raises(WebhookRejected):
+            verify_event(body, **{**kwargs, **changes})
+    for changes in ({"event_type": "payment.captured"}, {"subscription": "bad"}, {"account": "acc_other"}):
+        invalid, args = razorpay_notification(**changes)
+        with pytest.raises(WebhookRejected):
+            verify_event(invalid, **args)
+    malformed = b"{"
+    with pytest.raises(WebhookRejected):
+        verify_event(malformed, **{**kwargs, "signature": hmac.new(kwargs["secret"], malformed,
+                                                                   hashlib.sha256).hexdigest()})
+
+
+def test_razorpay_inbox_idempotency_and_test_live_isolation(db):
+    body, kwargs = razorpay_notification()
+    event = verify_event(body, **kwargs)
+    assert exercise(enqueue_event(db, event=event, mode="test")) == "queued"
+    assert exercise(enqueue_event(db, event=event, mode="test")) == "duplicate"
+    assert exercise(enqueue_event(db, event=replace(event, event_id="other"), mode="test")) == "duplicate"
+    body, kwargs = razorpay_notification(subscription="sub_other")
+    with pytest.raises(WebhookRejected, match="conflicts"):
+        exercise(enqueue_event(db, event=verify_event(body, **kwargs), mode="test"))
+    assert len(db.records) == 2
+    assert exercise(enqueue_event(db, event=event, mode="live")) == "queued"
+    assert len(db.records) == 4
+    with pytest.raises(WebhookRejected):
+        exercise(enqueue_event(db, event=event, mode="unknown"))
+    for path, record in db.records.items():
+        if path[0] == "razorpay_event_inbox":
+            assert record["status"] == "pending"
+            assert set(record) == {"mode", "account_id", "subscription_id", "event_type", "status", "received_at"}
+
+
+@pytest.mark.skipif(not os.getenv("FIRESTORE_EMULATOR_HOST"), reason="Firestore loopback emulator not running")
+def test_real_razorpay_inbox_duplicate_delivery_race():
+    assert os.environ.get("FIRESTORE_EMULATOR_HOST") == "127.0.0.1:8080"
+    assert os.environ.get("FIREBASE_AUTH_EMULATOR_HOST") == "127.0.0.1:9099"
+    assert os.environ.get("FIREBASE_PROJECT_ID") == "demo-tayar-auth"
+    assert not os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON")
+    assert not os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+    run_id = uuid4().hex
+    app = firebase_admin.initialize_app(EmulatorCredentials(), {"projectId": "demo-tayar-auth"}, name=run_id)
+    db = firestore.client(app=app)
+    body, kwargs = razorpay_notification(event_id=run_id, subscription="sub_" + run_id)
+    event = verify_event(body, **kwargs)
+    scope = f"test:{event.account_id}:"
+    marker = db.collection("razorpay_event_ids").document(
+        hashlib.sha256((scope + event.event_id).encode("ascii")).hexdigest())
+    inbox = db.collection("razorpay_event_inbox").document(
+        hashlib.sha256((scope + event.body_digest).encode("ascii")).hexdigest())
+
+    async def duplicate_delivery():
+        return await asyncio.gather(enqueue_event(db, event=event, mode="test"),
+                                    enqueue_event(db, event=event, mode="test"))
+
+    try:
+        assert sorted(exercise(duplicate_delivery())) == ["duplicate", "queued"]
+        assert inbox.get().to_dict()["status"] == "pending"
+        assert marker.get().to_dict()["body_key"] == inbox.id
+    finally:
+        marker.delete()
+        inbox.delete()
         firebase_admin.delete_app(app)

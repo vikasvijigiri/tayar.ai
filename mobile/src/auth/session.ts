@@ -74,3 +74,14 @@ export function oauthCode(callback: string, expectedRedirect: string): string {
   }
   return codes[0];
 }
+
+/** Only definitive Firebase revocation/invalid-user errors end a session.
+ * Transport failures, rate limits and unknown SDK errors are retryable. */
+export function isPermanentFirebaseSessionError(error: unknown): boolean {
+  const code = typeof error === "object" && error !== null && "code" in error
+    ? (error as { code?: unknown }).code : null;
+  return typeof code === "string" && [
+    "auth/user-disabled", "auth/user-not-found", "auth/user-token-expired",
+    "auth/invalid-user-token", "auth/id-token-revoked", "auth/invalid-refresh-token",
+  ].includes(code);
+}
