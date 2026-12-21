@@ -17,7 +17,7 @@ import * as Crypto from "expo-crypto";
 import type { FirebaseAuthTypes } from "@react-native-firebase/auth";
 import { SessionVault, isPermanentFirebaseSessionError } from "./src/auth/session";
 import { firebaseAuthErrorMessage, getFirebaseSessionToken, getFirebaseUser, sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase, subscribeToFirebaseUser } from "./src/auth/firebase";
-import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS } from "./src/api/client";
+import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS, sessionAuthenticatedFetch } from "./src/api/client";
 import { C, layout, visual } from "./src/theme/tokens";
 import { BrandMark, MentorBanner, VisualTile, WelcomeArtwork, GradientFill } from "./src/components/PremiumVisuals";
 import { s } from "./src/theme/appStyles";
@@ -401,26 +401,12 @@ function AppContent() {
     init: Parameters<typeof fetch>[1] = {},
     timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
   ): Promise<Response> => {
-    const requestEpoch = sessionEpoch.current;
-    const currentToken = tokenRef.current;
-    if (!currentToken) return apiFetch(url, init, timeoutMs);
-    const withToken = (accessToken: string) => {
-      const headers = new Headers(init.headers);
-      headers.set("Authorization", "Bearer " + accessToken);
-      return { ...init, headers };
-    };
-    const response = await apiFetch(url, withToken(currentToken), timeoutMs);
-    if (response.status !== 401) return response;
-    if (requestEpoch !== sessionEpoch.current) return response;
-    const refreshed = await refreshSession();
-    if (!refreshed.accessToken) {
-      if (refreshed.permanent && requestEpoch === sessionEpoch.current) await signOut();
-      return response;
-    }
-    if (requestEpoch !== sessionEpoch.current) return response;
-    const retried = await apiFetch(url, withToken(refreshed.accessToken), timeoutMs);
-    if (retried.status === 401 && requestEpoch === sessionEpoch.current) await signOut();
-    return retried;
+    return sessionAuthenticatedFetch(url, init, timeoutMs, {
+      currentEpoch: () => sessionEpoch.current,
+      currentToken: () => tokenRef.current,
+      refreshSession,
+      signOut,
+    });
   }, [refreshSession, signOut]);
 
   useEffect(() => {
