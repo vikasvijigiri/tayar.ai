@@ -84,6 +84,21 @@ tags:
     visible: "Step-by-step explanation"
     timeout: 30000
 - takeScreenshot: answer-result
+# Verify replacing the current set clears local feedback without answering
+# a second question. The isolated backend acceptance checks the persisted
+# original answer count remains exactly one after this journey.
+- scrollUntilVisible:
+    element: "^Restart set$"
+    direction: UP
+- tapOn: "^Restart set$"
+- extendedWaitUntil:
+    visible: "Start a new set.*"
+    timeout: 10000
+- tapOn: "(?i)^Start new set$"
+- scrollUntilVisible:
+    element: "^Submit answer$"
+    direction: DOWN
+- assertVisible: "^Submit answer$"
 - tapOn: "^Progress$"
 - assertVisible: "Your Progress"
 - takeScreenshot: progress
