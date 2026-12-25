@@ -1,4 +1,4 @@
 bandit==1.8.6
 radon==6.0.1
-import-linter==2.3
+import-linter==2.18
 mkdocs==1.6.1
