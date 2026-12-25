@@ -5,7 +5,7 @@
   "dependencies": {
     "dependency-cruiser": "18.9.1",
     "eslint": "9.39.1",
-    "eslint-plugin-react-hooks": "7.0.1",
+    "eslint-plugin-react-hooks": "7.1.1",
     "jscpd": "4.0.5",
     "pixelmatch": "7.1.0",
     "pngjs": "7.0.0",
