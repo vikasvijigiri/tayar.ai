@@ -34,8 +34,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - name: Test production certificate verification
-        run: python3 -m unittest discover -s audits/native -p test_production_certificate.py
+      - name: Test production provenance and certificate verification
+        run: python3 -m unittest discover -s audits/native -p 'test_production*.py'
       - id: filter
         shell: bash
         env:
@@ -236,3 +236,91 @@ jobs:
             mobile/android-apk-build-info.txt
           if-no-files-found: error
           retention-days: 30
+
+  production-acceptance:
+    name: Verify exact production APK and fresh emulator launch
+    needs: build
+    # A successful release build must pass this independent artifact/device gate.
+    # QA builds and PRs must never run it or read this environment.
+    if: github.event_name == 'workflow_dispatch' && inputs.production == true && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: android-production
+    steps:
+      - name: Check out exact trusted main build source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Require production signing and exact source revision
+        env:
+          PERSISTENT: ${{ needs.build.outputs.persistent_signing }}
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$PERSISTENT" = true
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+
+      - name: Download exact production build artifact from this workflow run
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tayar-ai-android-production-candidate
+          path: ${{ runner.temp }}/production-artifact
+
+      - name: Independently verify artifact provenance, certificate, checksum and manifest
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+          EXPECTED_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          test -x "$aapt"
+          python3 audits/native/verify_production_artifact.py \
+            --artifact "$RUNNER_TEMP/production-artifact" \
+            --app-config mobile/app.json \
+            --expected-commit "$EXPECTED_COMMIT" \
+            --expected-certificate "$EXPECTED_CERT" \
+            --apksigner "$apksigner" --aapt "$aapt" \
+            --stage-apk "$RUNNER_TEMP/production-candidate.apk" \
+            --evidence "$RUNNER_TEMP/production-acceptance.json"
+          bash audits/native/verify-apk-manifest.sh "$RUNNER_TEMP/production-candidate.apk"
+
+      - name: Enable KVM hardware acceleration
+        run: |
+          test -e /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 0666 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Install, launch and relaunch verified production APK
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          target: default
+          disable-linux-hw-accel: false
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: false
+          disable-spellchecker: false
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -accel on -no-snapshot -wipe-data -no-boot-anim -noaudio -camera-back none -memory 4096 -cores 2 -partition-size 2048
+          script: bash audits/native/verify-production-install.sh "$RUNNER_TEMP/production-candidate.apk" "$RUNNER_TEMP/production-acceptance.json"
+
+      - name: Publish exact production candidate smoke evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tayar-ai-production-candidate-acceptance
+          path: ${{ runner.temp }}/production-acceptance.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: State remaining release acceptance explicitly
+        run: |
+          echo 'Verified exact signed APK production provenance and fresh hosted-emulator install/launch/relaunch.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Physical-device compatibility, signed upgrade, live OAuth/OTP, learner functionality, payments and release approval are not established by this smoke gate.' >> "$GITHUB_STEP_SUMMARY"

@@ -7,6 +7,7 @@ Decision: Google Play Billing for the Play distribution, Razorpay for direct APK
 - Play: product catalog, authoritative Publisher receipt validation with account HMAC, receipt ownership journal, acknowledgment transport and reconciliation policy. No client checkout or paid entitlement writer is enabled.
 - Razorpay: raw-byte HMAC-SHA256 signature validation and durable inbox. The inbox atomically deduplicates event ID and signed-body digest in separate merchant/mode scopes. It does not grant entitlements. No public webhook route, checkout creation API, reconciliation worker or paid entitlement writer is enabled.
 - Both: retries are bounded and restricted to confirmed-aborted Firestore transactions. Unknown commit outcomes are not blindly retried.
+- Sandbox-only, disabled-by-default checkout reservation: active Firebase identity and stable idempotency key are bound atomically to the server-owned product and distribution channel (Play or Razorpay). No provider calls, checkout route, payment/entitlement writes, verified merchant plan binding or live-mode support. Ambiguous reservation commits are surfaced; repeating the same key reconciles the reservation.
 - Native persistence: follow the authenticated emulator restart and explicit sign-out acceptance tests. The production API smoke separately validates hosted bearer auth on an isolated synthetic user.
 
 ## Account-owner provisioning
