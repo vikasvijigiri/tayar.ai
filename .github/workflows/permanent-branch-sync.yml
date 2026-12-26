@@ -1,0 +1,33 @@
+name: Permanent branch synchronization
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  branch-synchronization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test branch synchronization policy
+        run: python3 audits/governance/test_permanent_branch_sync.py
+      - name: Check prospective main merge or live permanent branches
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            python3 audits/governance/check_permanent_branch_sync.py --main HEAD
+          else
+            python3 audits/governance/check_permanent_branch_sync.py
+          fi

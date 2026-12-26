@@ -75,4 +75,4 @@ Never commit OTPs, bearer tokens, or Firebase service-account JSON.
 
 ### Staging branch ownership
 
-The permanent integration branch is `develop`; production remains `main`. The staging-only load workflow permits either permanent branch only when the isolated QA origin and its exact deployed revision match. Keep the QA service suspended until its branch reference is migrated to `develop` and approved QA configuration is verified. Do not resume it or delete a branch still referenced by Render merely to complete repository cleanup.
+The permanent QA source is `develop`, synchronized by fast-forward from the authoritative production branch `main`. Develop must never be ahead or divergent and may lag by at most two first-parent release commits. The staging-only load workflow permits either permanent branch only when the isolated QA origin and its exact deployed revision match. Keep the QA service suspended until its branch reference is migrated to `develop` and approved QA configuration is verified. Do not resume it or delete a branch still referenced by Render merely to complete repository cleanup.
