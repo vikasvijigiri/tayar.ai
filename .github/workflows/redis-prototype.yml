@@ -48,7 +48,7 @@ jobs:
             https://download.redis.io/releases/redis-8.8.6.tar.gz -o "$archive"
           printf '%s  %s\n' 'ac29d4217892d61b8c49345df7ccea92f7f5dde065f94ad86e2d3a5e6f9d3395' "$archive" | sha256sum -c -
           tar -xzf "$archive" -C "$RUNNER_TEMP"
-          make -C "$RUNNER_TEMP/redis-8.8.6" -j2 MALLOC=libc BUILD_TLS=no OPTIMIZATION=-O2 redis-server redis-cli
+          make -C "$RUNNER_TEMP/redis-8.8.6/src" -j2 MALLOC=libc BUILD_TLS=no OPTIMIZATION=-O2 redis-server redis-cli
       - name: Real isolated Redis, concurrency and failure tests
         shell: bash
         env:
