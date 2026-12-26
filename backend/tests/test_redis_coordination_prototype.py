@@ -5,6 +5,7 @@ import json
 from unittest.mock import AsyncMock
 
 import pytest
+
 from experiments.redis_coordination.adapter import RedisCoordination
 
 
