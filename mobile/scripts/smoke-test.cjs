@@ -182,3 +182,20 @@ for (const [endpoint, dependencies] of [
   }
 }
 console.log('Login startup contracts passed: no learner catalogue or health/config requests before sign-in');
+
+
+// Celebration is presentation only, and must not play on an OTP request,
+// rejected login, session restoration or refresh. Both explicit successful
+// sign-in paths must complete user-bound learner onboarding first.
+const celebrationTriggers = [...root.matchAll(/setCelebrationEpoch\(epoch\)/g)];
+const verifyStart = root.indexOf("const verifyOtp =");
+const googleStart = root.indexOf("const signInWithGoogle =");
+const signOutStart = root.indexOf("const signOut =");
+if (celebrationTriggers.length !== 2 || !(verifyStart < celebrationTriggers[0].index && celebrationTriggers[0].index < googleStart && googleStart < celebrationTriggers[1].index && celebrationTriggers[1].index < signOutStart)) throw new Error("Sign-in confetti must trigger only on explicit successful authentication");
+for (const [start, end] of [[verifyStart, googleStart], [googleStart, signOutStart]]) {
+  const handler = root.slice(start, end);
+  const trigger = handler.indexOf("setCelebrationEpoch(epoch)");
+  if (!handler.includes("await onboardFirebase(") || handler.indexOf("await onboardFirebase(") > trigger || !handler.includes("epoch !== sessionEpoch.current") || handler.indexOf("epoch !== sessionEpoch.current") > trigger || handler.indexOf("setToken(") > trigger) throw new Error("Sign-in celebration must follow verified onboarding and session identity");
+}
+if (!root.includes("celebrationEpoch === sessionEpoch.current") || !root.includes("setCelebrationEpoch(null)")) throw new Error("Celebration must be scoped to the current session and cleared on logout");
+console.log("Sign-in celebration gated on explicit verified authentication; no session-restore or failed-login confetti");

@@ -1,5 +1,5 @@
 import React from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { FormField } from "../../components/FormField";
 import { GradientFill } from "../../components/PremiumVisuals";
 import { welcomeArtwork as art } from "./welcomeArtwork";
@@ -33,29 +33,38 @@ function Artwork({ uri, style }: { uri: string; style: React.ComponentProps<type
 }
 
 export function WelcomeSignIn({ phone, onPhoneChange, onContinue, onGoogle, busy, message, error }: Props) {
+  const { width, fontScale } = useWindowDimensions();
+  const showSparks = width >= 350 && fontScale <= 1.1;
   return (
     <View style={styles.page}>
       <View style={styles.brand}>
+        <Image source={{uri:art.header}} resizeMode="stretch" style={StyleSheet.absoluteFill} accessible={false} importantForAccessibility="no"/>
         <Artwork uri={art.brand} style={styles.brandIcon}/>
         <Text style={styles.brandName}>Tayar.ai</Text>
       </View>
       <Artwork uri={art.hero} style={styles.hero}/>
       <View style={styles.content}>
-        <Text accessibilityRole="header" style={styles.heading}>Your exam journey{"\n"}starts here</Text>
+        <View style={styles.headingWrap}>
+          <Text accessibilityRole="header" style={styles.heading}>Your exam journey{"\n"}starts here</Text>
+          {showSparks && <Artwork uri={art.titleSpark} style={styles.titleSpark}/>}
+        </View>
         <Text style={styles.subtitle}>Practice, learn, and track your progress with AI-powered tools to ace your exams.</Text>
         <View style={styles.tiles}>
           {features.map(feature => (
             <View key={feature.label} style={[styles.tile, { backgroundColor: feature.color }]}>
               <Artwork uri={feature.image} style={styles.tileImage}/>
-              <Text style={styles.tileText}>{feature.label}</Text>
+              <Text accessibilityLabel={feature.label} style={styles.tileText}>{feature.label.replace(" ", "\n")}</Text>
             </View>
           ))}
         </View>
         <FormField variant="welcome-phone" testID="auth-phone" accessibilityLabel="Indian phone number" value={phone} onChangeText={value => onPhoneChange(nationalPhone(value))} placeholder="Enter your phone number" keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel-national" editable={!busy} onSubmitEditing={onContinue} returnKeyType="go"/>
+        <View style={styles.continueWrap}>
         <Pressable accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{disabled: busy, busy}} disabled={busy} onPress={onContinue} android_ripple={{color:"#FFFFFF33", foreground:true}} style={({pressed}) => [styles.continue, busy && styles.disabled, pressed && styles.pressed]}>
           <GradientFill/>
           {busy ? <ActivityIndicator color="#FFFFFF"/> : <Text style={styles.continueText}>Continue  →</Text>}
         </Pressable>
+        {showSparks && <View pointerEvents="none" style={styles.buttonSparkWrap}><Artwork uri={art.buttonSpark} style={styles.buttonSpark}/></View>}
+        </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled: busy, busy}} disabled={busy} onPress={onGoogle} android_ripple={{color:"#6B27E71A", foreground:true}} style={({pressed}) => [styles.google, busy && styles.disabled, pressed && styles.pressed]}>
           <Artwork uri={art.google} style={styles.googleIcon}/>
           <Text style={styles.googleText}>Continue with Google</Text>
@@ -73,19 +82,24 @@ export function WelcomeSignIn({ phone, onPhoneChange, onContinue, onGoogle, busy
 }
 
 const styles = StyleSheet.create({
-  page: { width: "100%", maxWidth: 500, alignSelf: "center", backgroundColor: welcomeBackground, paddingTop: 14 },
-  brand: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 36 },
+  page: { width: "100%", maxWidth: 500, alignSelf: "center", backgroundColor: welcomeBackground },
+  brand: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 46, paddingTop: 7, overflow: "hidden" },
   brandIcon: { width: 35, height: 35 },
   brandName: { color: ink, fontSize: 28, fontWeight: "900", letterSpacing: -1 },
   hero: { width: "100%", aspectRatio: 941 / 452, maxHeight: 190 },
   content: { paddingHorizontal: 26, alignItems: "stretch" },
-  heading: { color: ink, fontSize: 30, lineHeight: 34, fontWeight: "900", textAlign: "center", letterSpacing: -1.1, marginTop: 3 },
-  subtitle: { color: "#485777", fontSize: 14, lineHeight: 18, textAlign: "center", marginTop: 6, marginBottom: 16 },
-  tiles: { flexDirection: "row", gap: 7, alignItems: "stretch", marginBottom: 18 },
-  tile: { flex: 1, minWidth: 0, paddingVertical: 8, paddingHorizontal: 4, borderRadius: 17, borderWidth: 1, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", elevation: 2, shadowColor: "#A28CC7", shadowOpacity: 0.17, shadowRadius: 4, shadowOffset: { width: 0, height: 3 } },
-  tileImage: { width: "95%", maxWidth: 90, aspectRatio: 1.25 },
-  tileText: { color: ink, fontSize: 13, lineHeight: 16, fontWeight: "800", textAlign: "center" },
-  continue: { minHeight: 49, marginTop: 12, borderRadius: 28, overflow: "hidden", justifyContent: "center", alignItems: "center", backgroundColor: "#6B27E7", borderWidth: 1, borderColor: "#FFFFFF" },
+  headingWrap: { position: "relative" },
+  titleSpark: { position: "absolute", width: 23, height: 25, right: "13%", bottom: 0 },
+  heading: { color: ink, fontSize: 30, lineHeight: 32, fontWeight: "900", textAlign: "center", letterSpacing: -1.1, marginTop: 2 },
+  subtitle: { color: "#485777", fontSize: 13, lineHeight: 16, textAlign: "center", marginTop: 5, marginBottom: 12 },
+  tiles: { flexDirection: "row", gap: 7, alignItems: "stretch", marginBottom: 15 },
+  tile: { flex: 1, minWidth: 0, paddingVertical: 6, paddingHorizontal: 4, borderRadius: 17, borderWidth: 1, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", elevation: 2, shadowColor: "#A28CC7", shadowOpacity: 0.17, shadowRadius: 4, shadowOffset: { width: 0, height: 3 } },
+  tileImage: { width: "95%", maxWidth: 84, aspectRatio: 1.35 },
+  tileText: { color: ink, fontSize: 13, lineHeight: 14, fontWeight: "800", textAlign: "center" },
+  continueWrap: { marginTop: 12 },
+  buttonSparkWrap: { position: "absolute", top: -12, right: -4 },
+  buttonSpark: { width: 27, height: 21 },
+  continue: { minHeight: 49, borderRadius: 28, overflow: "hidden", justifyContent: "center", alignItems: "center", backgroundColor: "#6B27E7", borderWidth: 1, borderColor: "#FFFFFF" },
   continueText: { color: "#FFFFFF", fontSize: 17, fontWeight: "800", textAlign: "center", padding: 9 },
   google: { overflow: "hidden", minHeight: 48, flexDirection: "row", borderRadius: 26, marginTop: 8, gap: 9, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: "#FCF9FF", borderWidth: 1, borderColor: "#E6DBF9", justifyContent: "center", alignItems: "center", elevation: 1 },
   googleIcon: { width: 22, height: 22 },

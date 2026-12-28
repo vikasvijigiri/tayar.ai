@@ -9,7 +9,7 @@ describe("approved welcome sign-in design", () => {
     const callbacks = props();
     render(<WelcomeSignIn {...callbacks}/>);
     expect(screen.getByRole("header")).toBeTruthy();
-    ["Verified practice", "Smart revision", "Track progress"].forEach(label => expect(screen.getByText(label)).toBeTruthy());
+    ["Verified practice", "Smart revision", "Track progress"].forEach(label => expect(screen.getByText(label.replace(" ", "\n"))).toBeTruthy());
     const phone = screen.getByTestId("auth-phone");
     fireEvent.changeText(phone, "+91 9876543210");
     expect(callbacks.onPhoneChange).toHaveBeenCalledWith("9876543210");
