@@ -85,9 +85,19 @@ stage=retrieve_otp
 otp="$(python3 .github/scripts/prepare-device-emulator-qa.py otp)"
 printf '::add-mask::%s\n' "$otp"
 stage=authenticated_navigation
-maestro test -e TEST_OTP="$otp" --format junit --output "$private/journey.xml" --debug-output "$private/journey-debug" --test-output-dir "$private/journey-output" "$private/flows/verify-and-navigate.yaml" > "$private/journey.log" 2>&1
-unset otp
-python3 audits/native/sanitize-auth-junit.py "$private/journey.xml" "$evidence/maestro-journey.xml"
+if maestro test -e TEST_OTP="$otp" --format junit --output "$private/journey.xml" --debug-output "$private/journey-debug" --test-output-dir "$private/journey-output" "$private/flows/verify-and-navigate.yaml" > "$private/journey.log" 2>&1; then
+  unset otp
+  python3 audits/native/sanitize-auth-junit.py "$private/journey.xml" "$evidence/maestro-journey.xml"
+else
+  unset otp
+  # Never emit private output. Preserve only fixed milestone labels and
+  # sanitized JUnit counts, including failures; still fail the actual gate.
+  python3 .github/scripts/prepare-device-emulator-qa.py diagnose-journey "$private/journey.log" "$evidence/journey-diagnostic.json"
+  if [[ -s "$private/journey.xml" ]]; then
+    python3 audits/native/sanitize-auth-junit.py "$private/journey.xml" "$evidence/maestro-journey.xml" || true
+  fi
+  exit 1
+fi
 stage=persisted_acceptance
 (
   cd backend

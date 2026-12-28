@@ -10,6 +10,7 @@ type ActionButtonProps = {
   disabled?: boolean;
   loading?: boolean;
   accessibilityLabel?: string;
+  testID?: string;
 };
 
 /** Consistent, screen-reader-labelled action control for learner workflows. */
@@ -20,6 +21,7 @@ export function ActionButton({
   disabled = false,
   loading = false,
   accessibilityLabel,
+  testID,
 }: ActionButtonProps) {
   const primary = variant === "primary";
   const danger = variant === "danger";
@@ -27,6 +29,7 @@ export function ActionButton({
   return (
     <TouchableOpacity
       accessibilityRole="button"
+      testID={testID}
       accessibilityLabel={accessibilityLabel || label}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
