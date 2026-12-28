@@ -553,8 +553,8 @@ function AppContent() {
   }
 
   const compactAuth = otpSent || shouldUseCompactAuthLayout(viewportWidth, viewportHeight, insets.top, insets.bottom, fontScale);
+  const welcome = !otpSent && !restoreFailed;
   if (!token) {
-    const welcome = !otpSent && !restoreFailed;
     return (
       <InsetsSafeAreaView style={[s.safe, welcome && {backgroundColor: welcomeBackground}]} edges={["top","bottom","left","right"]}>
         <StatusBar barStyle="dark-content" backgroundColor={welcome ? welcomeBackground : C.bg}/>
