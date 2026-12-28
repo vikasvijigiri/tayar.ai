@@ -1,12 +1,12 @@
-import React, { type ReactNode } from "react";
-import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from "react-native";
+import React, { useState, type ReactNode } from "react";
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { PageHeader } from "../../components/PageHeader";
 import { SurfaceCard } from "../../components/SurfaceCard";
 import { ActionButton } from "../../components/ActionButton";
 import { optionAnswerKey } from "../../domain/learnerInteractions";
 import type { Question, AnswerFeedback } from "../../domain/contracts";
 import { s } from "../../theme/appStyles";
-import { C, colors, visual } from "../../theme/tokens";
+import { C, colors, radii, spacing, visual } from "../../theme/tokens";
 import { MentorBanner, VisualTile } from "../../components/PremiumVisuals";
 
 export function PracticeScreen({savedPractice,compactWidth,questions,questionIndex,questionStrategy,focusTopic,remainingSeconds,timerLabel,questionLoading,questionError,selectedAnswer,answerLoading,feedback,hint,hintLoading,pendingAnswer,onRestart,onHint,onSelect,onSubmit,onNext,onLoadMore,onProgress,onRevision}: {
@@ -16,6 +16,16 @@ export function PracticeScreen({savedPractice,compactWidth,questions,questionInd
   feedback:AnswerFeedback|null; hint:string; hintLoading:boolean; pendingAnswer:boolean;
   onRestart:()=>void; onHint:()=>void; onSelect:(key:string)=>void; onSubmit:()=>void; onNext:()=>void; onLoadMore:()=>void; onProgress:()=>void; onRevision:()=>void;
 }) {
+  const [restartOpen, setRestartOpen] = useState(false);
+  const restartDisabled = answerLoading || questionLoading;
+  const openRestart = () => { if (!restartDisabled) setRestartOpen(true); };
+  const dismissRestart = () => setRestartOpen(false);
+  const confirmRestart = () => {
+    if (restartDisabled || !restartOpen) return;
+    setRestartOpen(false);
+    onRestart();
+  };
+
   return (<>
           {savedPractice}
         <PageHeader eyebrow="RRB NTPC · QUANTITATIVE APTITUDE" title="Practice / Quiz" description="Timed sets · verified questions · worked solutions" compact={compactWidth} />
@@ -26,7 +36,7 @@ export function PracticeScreen({savedPractice,compactWidth,questions,questionInd
           {questions.length > 0 && <>
             <View style={s.timerRow}>
               <View><Text style={s.timerCaption}>8-MINUTE PRACTICE SET</Text><Text style={[s.timerValue,remainingSeconds<=60&&{color:C.red}]}>{timerLabel}</Text></View>
-              <TouchableOpacity accessibilityRole="button" disabled={answerLoading||questionLoading} onPress={() => Alert.alert("Start a new set?", "Your saved answers will remain in your history. The current set will be replaced.", [{text:"Cancel",style:"cancel"},{text:"Start new set",onPress:()=>{void onRestart();}}])} style={s.timerReset}><Text style={s.hintButtonText}>Restart set</Text></TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" testID="practice-restart" accessibilityLabel="Restart set" disabled={restartDisabled} accessibilityState={{disabled:restartDisabled}} onPress={openRestart} style={s.timerReset}><Text style={s.hintButtonText}>Restart set</Text></TouchableOpacity>
             </View>
             {remainingSeconds===0&&<Text style={[s.authMessage,{color:C.red}]}>Time is up. Restart the set to continue practicing.</Text>}
           </>}
@@ -58,8 +68,26 @@ export function PracticeScreen({savedPractice,compactWidth,questions,questionInd
             </>
           }
           {questionError!==""&&questions.length===0&&<Text style={[s.authMessage,{color:C.red}]}>{questionError}</Text>}
-          <ActionButton label="Start a new test / restart set ↻" disabled={answerLoading||questionLoading} onPress={() => Alert.alert("Start a new set?", "Your saved answers will remain in your history.", [{text:"Cancel",style:"cancel"},{text:"Start new set",onPress:()=>{void onRestart();}}])} variant="secondary" />
+          <ActionButton label="Start a new test / restart set ↻" disabled={restartDisabled} onPress={openRestart} variant="secondary" />
           <View style={s.crossLinks}><TouchableOpacity accessibilityRole="button" onPress={() => onProgress()} style={s.crossLink}><Text style={s.crossLinkText}>View analytics →</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" onPress={() => onRevision()} style={s.crossLink}><Text style={s.crossLinkText}>Revision plan →</Text></TouchableOpacity></View>
         </SurfaceCard>
+        {restartOpen && <Modal transparent animationType="none" visible onRequestClose={dismissRestart}>
+          <View style={restartStyles.backdrop}>
+            <ScrollView contentContainerStyle={restartStyles.dialogContainer} keyboardShouldPersistTaps="handled">
+              <View accessibilityViewIsModal style={restartStyles.dialog}>
+                <Text testID="practice-restart-title" accessibilityRole="header" style={s.cardTitle}>Start a new set?</Text>
+                <Text style={s.body}>Your saved answers will remain in your history. The current set will be replaced.</Text>
+                <ActionButton testID="practice-restart-confirm" label="Start new set" disabled={restartDisabled} onPress={confirmRestart}/>
+                <ActionButton testID="practice-restart-cancel" label="Cancel" variant="secondary" onPress={dismissRestart}/>
+              </View>
+            </ScrollView>
+          </View>
+        </Modal>}
         </>);
 }
+
+const restartStyles = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: colors.overlay },
+  dialogContainer: { flexGrow: 1, justifyContent: "center", alignItems: "center", padding: spacing.lg },
+  dialog: { width: "100%", maxWidth: 440, padding: spacing.xl, borderRadius: radii.lg, backgroundColor: colors.surface },
+});

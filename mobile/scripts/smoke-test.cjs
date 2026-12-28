@@ -156,7 +156,7 @@ console.log("Shared screen layout checks passed: auth and learner views use the 
 
 if (!app.includes("{__DEV__ && <><PageHeader eyebrow=\"SERVICE CENTRE\"")) throw new Error("Diagnostics must be development-only");
 if (!app.includes("setTodayRetry(v => v + 1)")) throw new Error("Today requires a retry action");
-if (!app.includes("Alert.alert(\"Start a new set?\"")) throw new Error("Restart must require confirmation");
+if (!app.includes("restartOpen && <Modal") || !app.includes('testID="practice-restart-confirm"') || !app.includes("onPress={confirmRestart}") || !app.includes("onPress={dismissRestart}") || !app.includes("if (restartDisabled || !restartOpen) return;")) throw new Error("Restart must require an accessible explicit confirmation and cancellation");
 
 if (!app.includes("clearLearnerState()") || !app.includes("observedUid.current !== uid")) throw new Error("Provider changes must clear learner state");
 if (!app.includes("key={screen} style={s.contentScroll}")) throw new Error("Screen changes must reset scroll position");

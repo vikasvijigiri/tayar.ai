@@ -88,13 +88,21 @@ tags:
 # a second question. The isolated backend acceptance checks the persisted
 # original answer count remains exactly one after this journey.
 - scrollUntilVisible:
-    element: "^Restart set$"
+    element:
+      id: "practice-restart"
     direction: UP
-- tapOn: "^Restart set$"
+- tapOn:
+    id: "practice-restart"
 - extendedWaitUntil:
-    visible: "Start a new set.*"
-    timeout: 10000
-- tapOn: "(?i)^Start new set$"
+    visible:
+      id: "practice-restart-title"
+    timeout: 15000
+- tapOn:
+    id: "practice-restart-confirm"
+- extendedWaitUntil:
+    notVisible:
+      id: "practice-restart-title"
+    timeout: 15000
 - scrollUntilVisible:
     element: "^Submit answer$"
     direction: DOWN

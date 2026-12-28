@@ -343,6 +343,8 @@ JOURNEY_LABELS = (
     ("Restart set", "restart_set"),
     ("Start a new set", "restart_confirmation"),
     ("Start new set", "restart_confirmation"),
+    ("practice-restart-title", "restart_confirmation"),
+    ("practice-restart-confirm", "restart_confirmation"),
     ("^Progress$", "progress_navigation"),
     ("Your Progress", "progress_screen"),
     ("Your revision plan", "revision_navigation"),
