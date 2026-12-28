@@ -171,6 +171,7 @@ jobs:
             "$apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
               --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" --key-pass "env:ANDROID_KEY_PASSWORD" "$apk"
             "$apksigner" verify --verbose --print-certs "$apk" | python3 ../audits/native/verify_production_certificate.py "$ANDROID_RELEASE_CERT_SHA256"
+            "$apksigner" verify --verbose --print-certs "$apk" | python3 ../audits/native/verify_production_oauth_registration.py google-services.json
             echo "persistent_signing=true" >> "$GITHUB_OUTPUT"
             echo "Signed APK with the configured persistent release key."
           else

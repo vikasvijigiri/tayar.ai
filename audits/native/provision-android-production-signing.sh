@@ -56,6 +56,9 @@ keytool -exportcert -keystore "$backup/tayar-production.jks" -storepass:file "$b
 fingerprint=$(openssl dgst -sha256 -r "$backup/tayar-production.cer" | awk '{print $1}')
 [[ $fingerprint =~ ^[a-f0-9]{64}$ ]] || die 'Certificate fingerprint validation failed.'
 printf '%s\n' "$fingerprint" > "$backup/certificate-sha256.txt"
+sha1=$(openssl dgst -sha1 -r "$backup/tayar-production.cer" | awk '{print $1}')
+[[ $sha1 =~ ^[a-f0-9]{40}$ ]] || die 'Certificate SHA-1 fingerprint validation failed.'
+printf '%s\n' "$sha1" > "$backup/certificate-sha1.txt"
 printf '%s\n' "$alias_name" > "$backup/alias.txt"
 
 base64 < "$backup/tayar-production.jks" | tr -d '\r\n' | gh secret set ANDROID_KEYSTORE_BASE64 --repo "$repo" --env "$environment"
@@ -67,4 +70,6 @@ actual=$(gh api --paginate "$endpoint/secrets?per_page=100" --jq '.secrets[].nam
 [[ $actual == 4 ]] || die 'Not all four secrets are present.'
 [[ $(gh api "$endpoint/variables/ANDROID_RELEASE_CERT_SHA256" --jq .value) == "$fingerprint" ]] || die 'Fingerprint variable did not match.'
 printf 'Provisioned the production signing environment. Public certificate SHA256: %s\n' "$fingerprint"
+printf 'Public certificate SHA1: %s\n' "$sha1"
+printf 'Register both public fingerprints in Firebase for ai.tayar.adaptive, then refresh the production google-services.json secret before dispatch.\n'
 printf 'Keep your private backup available for every future app update. No release was dispatched.\n'
