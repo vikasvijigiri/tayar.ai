@@ -321,6 +321,62 @@ def split_flow(source: Path, output: Path) -> None:
     (output / "verify-and-navigate.yaml").write_text(f"appId: {PACKAGE}\n---\n" + marker + continuation, encoding="utf-8")
 
 
+# Only fixed labels from the checked-in journey can leave this isolated runner.
+# Never copy a Maestro command, unknown error, input, or raw log into evidence.
+JOURNEY_LABELS = (
+    ("auth-otp", "otp_entry"),
+    ("^Verify$", "otp_verification"),
+    ("Your learning dashboard", "dashboard"),
+    ("^Learn$", "learn_navigation"),
+    ("Choose your exam", "exam_catalog"),
+    ("^SSC$", "ssc_filter"),
+    ("View SSC CGL course details", "ssc_course"),
+    ("^RRB$", "rrb_filter"),
+    ("View RRB NTPC course details", "rrb_course"),
+    ("Course overview", "course_overview"),
+    ("Start verified practice", "practice_start"),
+    ("Practice / Quiz", "practice_screen"),
+    ("SOURCE-VERIFIED CONTENT", "verified_question"),
+    ("Answer option A", "answer_selection"),
+    ("Submit answer", "answer_submission"),
+    ("Step-by-step explanation", "answer_feedback"),
+    ("Restart set", "restart_set"),
+    ("Start a new set", "restart_confirmation"),
+    ("Start new set", "restart_confirmation"),
+    ("^Progress$", "progress_navigation"),
+    ("Your Progress", "progress_screen"),
+    ("Your revision plan", "revision_navigation"),
+    ("Revision & saved practice", "revision_screen"),
+    ("^Profile$", "profile_navigation"),
+    ("My Profile", "profile_screen"),
+    ("View membership", "membership_navigation"),
+    ("Upgrade to Tayar Pro", "membership_screen"),
+    ("Purchases unavailable", "payments_disabled"),
+    ("Back to profile", "profile_return"),
+    ("Sign out securely", "sign_out"),
+    ("auth-phone", "signed_out"),
+    ("Continue with Google", "sign_in_screen"),
+)
+
+
+def diagnose_journey(log: str) -> dict:
+    """Produce allow-listed observations; not a diagnosis of app correctness."""
+    results = {"last_reported_completed": "unknown", "reported_failure": "unknown"}
+    for raw in log.splitlines():
+        line = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", raw)
+        # Match a fixed selector only, not arbitrary private text or values.
+        candidates = {stage for label, stage in JOURNEY_LABELS
+                      if label.casefold() in line.casefold()}
+        if len(candidates) != 1:
+            continue
+        stage = next(iter(candidates))
+        if re.search(r"\bFAILED\b", line, re.I):
+            results["reported_failure"] = stage
+        elif re.search(r"\bCOMPLETED\b", line, re.I):
+            results["last_reported_completed"] = stage
+    return results
+
+
 def get_otp(data: dict) -> str:
     entries = data.get("verificationCodes")
     if not isinstance(entries, list):
@@ -360,6 +416,9 @@ def main() -> None:
     flow = sub.add_parser("split-flow")
     flow.add_argument("source", type=Path)
     flow.add_argument("output", type=Path)
+    diagnosis = sub.add_parser("diagnose-journey")
+    diagnosis.add_argument("log", type=Path)
+    diagnosis.add_argument("output", type=Path)
     sub.add_parser("otp")
     args = parser.parse_args()
     match args.command:
@@ -369,6 +428,9 @@ def main() -> None:
         case "network-resource-path": print(packaged_network_resource_path(args.resource_dump.read_text(), args.apk))
         case "verify-network-xml": validate_packaged_network_xml(args.decoded_xml.read_text(), args.xmltree.read_text())
         case "split-flow": split_flow(args.source, args.output)
+        case "diagnose-journey":
+            raw = args.log.read_text(encoding="utf-8", errors="replace")
+            args.output.write_text(json.dumps(diagnose_journey(raw), indent=2) + "\n", encoding="utf-8")
         case "otp": print(retrieve_otp())
 
 

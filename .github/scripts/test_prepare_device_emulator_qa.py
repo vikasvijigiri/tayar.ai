@@ -218,6 +218,27 @@ export async function getToken(): Promise<string> {
                 qa.get_otp({"verificationCodes": entries})
 
 
+class JourneyDiagnosticTests(unittest.TestCase):
+    def test_only_known_milestones_leave_the_runner(self):
+        result = qa.diagnose_journey(
+            'Input 123456 COMPLETED\nAssert Your learning dashboard COMPLETED\n'
+            'Tap on ^Learn$ COMPLETED\nAssert Choose your exam FAILED private token 987654'
+        )
+        self.assertEqual(result, {
+            "last_reported_completed": "learn_navigation",
+            "reported_failure": "exam_catalog",
+        })
+        self.assertNotIn("987654", json.dumps(result))
+
+    def test_unknown_and_ambiguous_lines_do_not_leak(self):
+        result = qa.diagnose_journey(
+            'FAILED user@example.com 123456\nYour Progress My Profile FAILED'
+        )
+        self.assertEqual(result, {
+            "last_reported_completed": "unknown", "reported_failure": "unknown",
+        })
+
+
 class BackendIsolationTests(unittest.TestCase):
     def test_backend_fails_closed_on_external_config_and_credentials(self):
         script = REPO / "backend/scripts/qa_device_emulator_backend.py"
