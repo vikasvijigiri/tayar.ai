@@ -19,6 +19,7 @@ WORKFLOWS = {
     "opengrep": (".github/workflows/opengrep.yml", {"push", "workflow_dispatch"}),
     "mobile": (".github/workflows/mobile-e2e.yml", {"workflow_dispatch"}),
     "rollback": (".github/workflows/release-rollback.yml", {"workflow_dispatch"}),
+    "apk": (".github/workflows/android-apk.yml", {"workflow_dispatch"}),
 }
 
 # Keep in lockstep with policy.rego. Step names intentionally do not match
@@ -57,6 +58,13 @@ REQUIRED = {
         ("security", "CodeQL static analysis (javascript-typescript)", "Analyze source"),
         ("opengrep", "audit", "Scan application and generate JSON"),
         ("mobile", "MobSF local APK static analysis", "Scan APK using ephemeral local MobSF"),
+    ],
+    "production_apk": [
+        ("apk", "Verify exact production APK and fresh emulator launch", "Require production signing and exact source revision"),
+        ("apk", "Verify exact production APK and fresh emulator launch", "Download exact production build artifact from this workflow run"),
+        ("apk", "Verify exact production APK and fresh emulator launch", "Independently verify artifact provenance, certificate, checksum and manifest"),
+        ("apk", "Verify exact production APK and fresh emulator launch", "Install, launch and relaunch verified production APK"),
+        ("apk", "Verify exact production APK and fresh emulator launch", "Publish exact production candidate smoke evidence"),
     ],
     "rollback": [
         ("rollback", "Staging rollback rehearsal", "Verify previous candidate restored and healthy"),
@@ -210,7 +218,7 @@ def collect(api, run_ids, sha, repo, ref):
         scorecard["execution_status"] = scorecard.pop("status")
     scorecard["scope"] = "selected candidate checks; inspect scorecard-candidate-evidence artifact for actual findings"
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "candidate_sha": sha,
         "tested_sha": sha,
         "repository": repo,

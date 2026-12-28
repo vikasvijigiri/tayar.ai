@@ -10,6 +10,7 @@ fixture_runs := {
   ".github/workflows/opengrep.yml": 103,
   ".github/workflows/mobile-e2e.yml": 104,
   ".github/workflows/release-rollback.yml": 105,
+  ".github/workflows/android-apk.yml": 106,
 }
 fixture_check(requirement) := {
   "workflow": requirement[0], "job": requirement[1], "step": requirement[2],
@@ -21,11 +22,11 @@ fixture_check(requirement) := {
 }
 
 fixture_event(workflow) := "workflow_dispatch" if {
-  workflow in [".github/workflows/engineering-audit.yml", ".github/workflows/mobile-e2e.yml", ".github/workflows/release-rollback.yml"]
+  workflow in [".github/workflows/engineering-audit.yml", ".github/workflows/mobile-e2e.yml", ".github/workflows/release-rollback.yml", ".github/workflows/android-apk.yml"]
 } else := "push"
 
 fixture := {
-  "schema_version": 2,
+  "schema_version": 3,
   "candidate_sha": sha,
   "tested_sha": sha,
   "repository": repo,
@@ -109,4 +110,23 @@ test_missing_signing_or_upload_denied if {
     candidate := json.patch(fixture, [{"op":"replace","path":"/gates/native/checks","value":checks}])
     not allow with input as candidate
   }
+}
+
+test_legacy_v2_evidence_denied if {
+  not allow with input as object.union(fixture, {"schema_version": 2})
+}
+
+test_missing_production_apk_denied if {
+  candidate := json.patch(fixture, [{"op": "remove", "path": "/gates/production_apk"}])
+  not allow with input as candidate
+}
+
+test_push_qa_apk_denied if {
+  candidate := json.patch(fixture, [{"op": "replace", "path": "/gates/production_apk/checks/0/event", "value": "push"}])
+  not allow with input as candidate
+}
+
+test_skipped_production_apk_denied if {
+  candidate := json.patch(fixture, [{"op": "replace", "path": "/gates/production_apk/checks/0/status", "value": "not_run"}])
+  not allow with input as candidate
 }

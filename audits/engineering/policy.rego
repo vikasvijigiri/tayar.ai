@@ -143,6 +143,33 @@ required_checks := {
       "Staging rollback rehearsal",
       "Verify previous candidate restored and healthy"
     ]
+  ],
+  "production_apk": [
+    [
+      ".github/workflows/android-apk.yml",
+      "Verify exact production APK and fresh emulator launch",
+      "Require production signing and exact source revision"
+    ],
+    [
+      ".github/workflows/android-apk.yml",
+      "Verify exact production APK and fresh emulator launch",
+      "Download exact production build artifact from this workflow run"
+    ],
+    [
+      ".github/workflows/android-apk.yml",
+      "Verify exact production APK and fresh emulator launch",
+      "Independently verify artifact provenance, certificate, checksum and manifest"
+    ],
+    [
+      ".github/workflows/android-apk.yml",
+      "Verify exact production APK and fresh emulator launch",
+      "Install, launch and relaunch verified production APK"
+    ],
+    [
+      ".github/workflows/android-apk.yml",
+      "Verify exact production APK and fresh emulator launch",
+      "Publish exact production candidate smoke evidence"
+    ]
   ]
 }
 
@@ -162,6 +189,9 @@ allowed_events := {
   ],
   ".github/workflows/release-rollback.yml": [
     "workflow_dispatch"
+  ],
+  ".github/workflows/android-apk.yml": [
+    "workflow_dispatch"
   ]
 }
 
@@ -170,7 +200,7 @@ allow if {
 }
 
 valid_candidate if {
-  input.schema_version == 2
+  input.schema_version == 3
   regex.match("^[0-9a-f]{40}$", input.candidate_sha)
   input.tested_sha == input.candidate_sha
   regex.match("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", input.repository)
@@ -222,7 +252,7 @@ valid_workflow_attempt(workflow) if {
   count(attempts) == 1
 }
 
-deny contains "Candidate must be the exact tested main revision with evidence schema v2" if {
+deny contains "Candidate must be the exact tested main revision with evidence schema v3" if {
   not valid_candidate
 }
 
