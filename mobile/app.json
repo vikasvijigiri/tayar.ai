@@ -2,12 +2,12 @@
   "expo": {
     "name": "Tayar.ai",
     "slug": "tayar-ai",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "ai.tayar.adaptive",
-      "versionCode": 3,
+      "versionCode": 4,
       "googleServicesFile": "./google-services.json",
       "permissions": [],
       "allowBackup": false,

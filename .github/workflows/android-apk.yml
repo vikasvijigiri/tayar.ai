@@ -16,6 +16,11 @@ on:
         type: boolean
         required: false
         default: false
+      previous_run_id:
+        description: Successful earlier main production APK run for in-place upgrade verification
+        type: string
+        required: false
+        default: "52398611426"
 
 permissions:
   contents: read
@@ -239,19 +244,23 @@ jobs:
           retention-days: 30
 
   production-acceptance:
-    name: Verify exact production APK and fresh emulator launch
+    name: Verify exact production APK, fresh launch and in-place upgrade
     needs: build
     # A successful release build must pass this independent artifact/device gate.
     # QA builds and PRs must never run it or read this environment.
     if: github.event_name == 'workflow_dispatch' && inputs.production == true && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     environment: android-production
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Check out exact trusted main build source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Require production signing and exact source revision
@@ -290,6 +299,54 @@ jobs:
             --evidence "$RUNNER_TEMP/production-acceptance.json"
           bash audits/native/verify-apk-manifest.sh "$RUNNER_TEMP/production-candidate.apk"
 
+      - name: Resolve trusted previous production release
+        id: prior_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR_RUN: ${{ inputs.previous_run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PRIOR_RUN" =~ ^[0-9]+$ ]]
+          test "$PRIOR_RUN" != "$GITHUB_RUN_ID"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIOR_RUN" > "$RUNNER_TEMP/prior-run.json"
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .head_branch == "main" and .event == "workflow_dispatch" and
+            .conclusion == "success" and .path == ".github/workflows/android-apk.yml" and
+            .head_repository.full_name == $repo' "$RUNNER_TEMP/prior-run.json" >/dev/null
+          prior_sha="$(jq -r '.head_sha' "$RUNNER_TEMP/prior-run.json")"
+          [[ "$prior_sha" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$prior_sha" HEAD
+          test "$prior_sha" != "$(git rev-parse HEAD)"
+          git show "$prior_sha:mobile/app.json" > "$RUNNER_TEMP/prior-app.json"
+          echo "sha=$prior_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Download previous production APK from successful workflow
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tayar-ai-android-production-candidate
+          path: ${{ runner.temp }}/prior-artifact
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.previous_run_id }}
+
+      - name: Independently verify previous release identity and signing
+        env:
+          EXPECTED_COMMIT: ${{ steps.prior_release.outputs.sha }}
+          EXPECTED_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          python3 audits/native/verify_production_artifact.py \
+            --artifact "$RUNNER_TEMP/prior-artifact" \
+            --app-config "$RUNNER_TEMP/prior-app.json" \
+            --expected-commit "$EXPECTED_COMMIT" \
+            --expected-certificate "$EXPECTED_CERT" \
+            --apksigner "$apksigner" --aapt "$aapt" \
+            --stage-apk "$RUNNER_TEMP/prior-production.apk" \
+            --evidence "$RUNNER_TEMP/prior-production.json"
+
       - name: Enable KVM hardware acceleration
         run: |
           test -e /dev/kvm
@@ -299,7 +356,7 @@ jobs:
           sudo chmod 0666 /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
 
-      - name: Install, launch and relaunch verified production APK
+      - name: Test fresh install and signed in-place upgrade
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 35
@@ -311,7 +368,9 @@ jobs:
           disable-spellchecker: false
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -accel on -no-snapshot -wipe-data -no-boot-anim -noaudio -camera-back none -memory 4096 -cores 2 -partition-size 2048
-          script: bash audits/native/verify-production-install.sh "$RUNNER_TEMP/production-candidate.apk" "$RUNNER_TEMP/production-acceptance.json"
+          script: |
+            bash audits/native/verify-production-install.sh "$RUNNER_TEMP/production-candidate.apk" "$RUNNER_TEMP/production-acceptance.json"
+            python3 audits/native/verify_production_upgrade.py "$RUNNER_TEMP/production-candidate.apk" "$RUNNER_TEMP/production-acceptance.json" "$RUNNER_TEMP/prior-production.apk" "$RUNNER_TEMP/prior-production.json"
 
       - name: Publish exact production candidate smoke evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -323,5 +382,5 @@ jobs:
 
       - name: State remaining release acceptance explicitly
         run: |
-          echo 'Verified exact signed APK production provenance and fresh hosted-emulator install/launch/relaunch.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Physical-device compatibility, signed upgrade, live OAuth/OTP, learner functionality, payments and release approval are not established by this smoke gate.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Verified exact signed APK provenance, fresh hosted-emulator launch and in-place upgrade from the selected earlier production release.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Physical-device compatibility, live OAuth/OTP, learner functionality, payments and release approval are not established by this smoke gate.' >> "$GITHUB_STEP_SUMMARY"
