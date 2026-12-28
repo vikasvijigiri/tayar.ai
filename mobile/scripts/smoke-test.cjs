@@ -137,7 +137,8 @@ if (!actionButton.includes('accessibilityRole="button"') || !actionButton.includ
 console.log("Shared action checks passed: eight learner actions use accessible button variants");
 
 if (!app.includes('from "./src/components/FormField"')) throw new Error("Auth forms must use the shared FormField component");
-if ((app.match(/<FormField\b/g) || []).length !== 2) throw new Error("Phone and OTP forms must use the shared FormField component");
+const welcomeSignIn = readText("src/features/auth/WelcomeSignIn.tsx");
+if ((app.match(/<FormField\b/g) || []).length !== 1 || (welcomeSignIn.match(/<FormField\b/g) || []).length !== 1 || !app.includes("<WelcomeSignIn") || !welcomeSignIn.includes('variant="welcome-phone"') || /<TextInput\b/.test(welcomeSignIn)) throw new Error("Phone and OTP forms must use the shared FormField component");
 if (app.includes('<TextInput value={phone}') || app.includes('<TextInput value={otp}')) throw new Error("Auth screens must not bypass the shared field primitive");
 const formField = readText('src/components/FormField.tsx');
 for (const requirement of ['accessibilityLabel', 'accessibilityLabelledBy', 'nativeID', 'accessibilityHint', 'keyboardType', 'textContentType', 'selectionColor', 'cursorColor', 'minHeight: 56', 'colors.surfaceRaised']) {

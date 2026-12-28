@@ -552,27 +552,15 @@ function AppContent() {
     return <SafeAreaView style={s.safe}><StatusBar barStyle="dark-content" backgroundColor={C.bg}/><View style={s.loadingScreen}><ActivityIndicator color={C.teal} size="large"/><Text style={s.statusText}>Preparing your secure session…</Text></View></SafeAreaView>;
   }
 
-  if (!token && !otpSent && !restoreFailed) {
-    return (
-      <InsetsSafeAreaView style={[s.safe, {backgroundColor: welcomeBackground}]} edges={["top","bottom","left","right"]}>
-        <StatusBar barStyle="dark-content" backgroundColor={welcomeBackground}/>
-        <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScreenContainer contentContainerStyle={{flexGrow: 1, justifyContent: "center", backgroundColor: welcomeBackground}} keyboardShouldPersistTaps="handled">
-            <WelcomeSignIn phone={phone.replace(/^\+91\s*/, "")} onPhoneChange={digits => setPhone(`+91 ${digits}`)} onContinue={sendOtp} onGoogle={signInWithGoogle} busy={authLoading} message={authMessage} error={authError}/>
-          </ScreenContainer>
-        </KeyboardAvoidingView>
-      </InsetsSafeAreaView>
-    );
-  }
-
   const compactAuth = otpSent || shouldUseCompactAuthLayout(viewportWidth, viewportHeight, insets.top, insets.bottom, fontScale);
   if (!token) {
+    const welcome = !otpSent && !restoreFailed;
     return (
-      <InsetsSafeAreaView style={s.safe} edges={["top","bottom","left","right"]}>
-        <StatusBar barStyle="dark-content" backgroundColor={C.bg}/>
+      <InsetsSafeAreaView style={[s.safe, welcome && {backgroundColor: welcomeBackground}]} edges={["top","bottom","left","right"]}>
+        <StatusBar barStyle="dark-content" backgroundColor={welcome ? welcomeBackground : C.bg}/>
         <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScreenContainer contentContainerStyle={[s.authPage,{paddingHorizontal:pageGutter,paddingTop:18,paddingBottom:24,justifyContent:compactAuth?"flex-start":"center",width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
-            <View style={s.minimalAuth}>
+          <ScreenContainer contentContainerStyle={welcome ? {flexGrow: 1, justifyContent: "center", backgroundColor: welcomeBackground} : [s.authPage,{paddingHorizontal:pageGutter,paddingTop:18,paddingBottom:24,justifyContent:compactAuth?"flex-start":"center",width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
+            {welcome ? <WelcomeSignIn phone={phone.replace(/^\+91\s*/, "")} onPhoneChange={digits => setPhone(`+91 ${digits}`)} onContinue={sendOtp} onGoogle={signInWithGoogle} busy={authLoading} message={authMessage} error={authError}/> : <View style={s.minimalAuth}>
               <BrandMark />
               <WelcomeArtwork compact={compactAuth}/>
               <SurfaceCard>
@@ -590,7 +578,7 @@ function AppContent() {
                 </>}
                 {authMessage !== "" && <Text accessibilityRole="alert" style={[s.authMessage,{color:authError?C.red:C.teal}]}>{authMessage}</Text>}
               </SurfaceCard>
-            </View>
+            </View>}
           </ScreenContainer>
         </KeyboardAvoidingView>
       </InsetsSafeAreaView>

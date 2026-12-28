@@ -22,10 +22,11 @@ type FormFieldProps = Pick<
   | "onSubmitEditing"
   | "returnKeyType"
   | "maxLength"
+  | "autoComplete"
   | "accessibilityLabel"
   | "accessibilityHint"
   | "testID"
->;
+> & { variant?: "standard" | "welcome-phone" };
 
 export function FormField({
   value,
@@ -39,6 +40,8 @@ export function FormField({
   onSubmitEditing,
   returnKeyType = "done",
   maxLength,
+  autoComplete,
+  variant = "standard",
   accessibilityLabel,
   accessibilityHint,
   testID,
@@ -46,15 +49,20 @@ export function FormField({
   const generatedId = useId();
   const label = accessibilityLabel || placeholder;
   const labelId = `${testID || generatedId}-label`;
+  const welcome = variant === "welcome-phone";
   // Android EditText must expose its editable value, not a competing contentDescription.
   return (
-    <View style={styles.container}>
-      {!!label && <Text nativeID={labelId} style={styles.label}>{label}</Text>}
+    <View style={welcome ? styles.welcomeRow : styles.container}>
+      {welcome ? <>
+        <View style={styles.phoneIcon} accessible={false} importantForAccessibility="no"><View style={styles.phoneDot}/></View>
+        <Text nativeID={labelId} accessibilityLabel={label} style={styles.prefix}>+91</Text>
+        <View style={styles.verticalRule}/>
+      </> : !!label && <Text nativeID={labelId} style={styles.label}>{label}</Text>}
       <TextInput
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={colors.textSecondary}
+        placeholderTextColor={welcome ? "#555F83" : colors.textSecondary}
         keyboardType={keyboardType}
         textContentType={textContentType}
         autoCapitalize={autoCapitalize}
@@ -63,19 +71,26 @@ export function FormField({
         onSubmitEditing={onSubmitEditing}
         returnKeyType={returnKeyType}
         maxLength={maxLength}
+        autoComplete={autoComplete}
         accessibilityLabel={Platform.OS === "android" ? undefined : label}
         accessibilityLabelledBy={Platform.OS === "android" && label ? labelId : undefined}
         accessibilityHint={Platform.OS === "android" ? undefined : accessibilityHint}
         testID={testID}
         selectionColor={colors.accentPrimary}
         cursorColor={colors.accentPrimary}
-        style={styles.input}
+        style={welcome ? styles.welcomeInput : styles.input}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  welcomeRow: { minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: "#B6A1F3", backgroundColor: "#FAF7FE", flexDirection: "row", alignItems: "center", paddingHorizontal: 14, gap: 10 },
+  phoneIcon: { width: 12, height: 18, borderWidth: 1.6, borderColor: "#080A25", borderRadius: 3, justifyContent: "flex-end", alignItems: "center", paddingBottom: 2 },
+  phoneDot: { height: 2, width: 2, backgroundColor: "#080A25", borderRadius: 1 },
+  prefix: { color: "#080A25", fontSize: 14, fontWeight: "800" },
+  verticalRule: { width: 1, height: 22, backgroundColor: "#C9B5F2" },
+  welcomeInput: { flex: 1, minWidth: 0, minHeight: 48, paddingVertical: 8, fontSize: 14, color: "#080A25" },
   container: {
     minHeight: 56,
     justifyContent: "center",

@@ -1,5 +1,6 @@
 import React from "react";
-import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { FormField } from "../../components/FormField";
 import { GradientFill } from "../../components/PremiumVisuals";
 import { welcomeArtwork as art } from "./welcomeArtwork";
 
@@ -50,17 +51,12 @@ export function WelcomeSignIn({ phone, onPhoneChange, onContinue, onGoogle, busy
             </View>
           ))}
         </View>
-        <View style={styles.phoneRow}>
-          <View style={styles.phoneIcon} accessible={false} importantForAccessibility="no"><View style={styles.phoneDot}/></View>
-          <Text style={styles.prefix} nativeID="welcome-phone-label" accessibilityLabel="Indian phone number, country code +91">+91</Text>
-          <View style={styles.verticalRule}/>
-          <TextInput testID="auth-phone" accessibilityLabel={Platform.OS === "android" ? undefined : "Indian phone number"} accessibilityLabelledBy={Platform.OS === "android" ? "welcome-phone-label" : undefined} value={phone} onChangeText={value => onPhoneChange(nationalPhone(value))} placeholder="Enter your phone number" placeholderTextColor="#555F83" selectionColor="#8D54EE" cursorColor="#6B27E7" keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel-national" editable={!busy} onSubmitEditing={onContinue} returnKeyType="go" style={styles.input}/>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{disabled: busy, busy}} disabled={busy} onPress={onContinue} style={({pressed}) => [styles.continue, busy && styles.disabled, pressed && styles.pressed]}>
+        <FormField variant="welcome-phone" testID="auth-phone" accessibilityLabel="Indian phone number" value={phone} onChangeText={value => onPhoneChange(nationalPhone(value))} placeholder="Enter your phone number" keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel-national" editable={!busy} onSubmitEditing={onContinue} returnKeyType="go"/>
+        <Pressable accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{disabled: busy, busy}} disabled={busy} onPress={onContinue} android_ripple={{color:"#FFFFFF33", foreground:true}} style={({pressed}) => [styles.continue, busy && styles.disabled, pressed && styles.pressed]}>
           <GradientFill/>
           {busy ? <ActivityIndicator color="#FFFFFF"/> : <Text style={styles.continueText}>Continue  →</Text>}
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled: busy, busy}} disabled={busy} onPress={onGoogle} style={({pressed}) => [styles.google, busy && styles.disabled, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled: busy, busy}} disabled={busy} onPress={onGoogle} android_ripple={{color:"#6B27E71A", foreground:true}} style={({pressed}) => [styles.google, busy && styles.disabled, pressed && styles.pressed]}>
           <Artwork uri={art.google} style={styles.googleIcon}/>
           <Text style={styles.googleText}>Continue with Google</Text>
         </Pressable>
@@ -81,7 +77,7 @@ const styles = StyleSheet.create({
   brand: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 36 },
   brandIcon: { width: 35, height: 35 },
   brandName: { color: ink, fontSize: 28, fontWeight: "900", letterSpacing: -1 },
-  hero: { width: "100%", aspectRatio: 941 / 452 },
+  hero: { width: "100%", aspectRatio: 941 / 452, maxHeight: 190 },
   content: { paddingHorizontal: 26, alignItems: "stretch" },
   heading: { color: ink, fontSize: 30, lineHeight: 34, fontWeight: "900", textAlign: "center", letterSpacing: -1.1, marginTop: 3 },
   subtitle: { color: "#485777", fontSize: 14, lineHeight: 18, textAlign: "center", marginTop: 6, marginBottom: 16 },
@@ -89,19 +85,13 @@ const styles = StyleSheet.create({
   tile: { flex: 1, minWidth: 0, paddingVertical: 8, paddingHorizontal: 4, borderRadius: 17, borderWidth: 1, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", elevation: 2, shadowColor: "#A28CC7", shadowOpacity: 0.17, shadowRadius: 4, shadowOffset: { width: 0, height: 3 } },
   tileImage: { width: "95%", maxWidth: 90, aspectRatio: 1.25 },
   tileText: { color: ink, fontSize: 13, lineHeight: 16, fontWeight: "800", textAlign: "center" },
-  phoneRow: { minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: "#B6A1F3", backgroundColor: "#FAF7FE", flexDirection: "row", alignItems: "center", paddingHorizontal: 14, gap: 10 },
-  phoneIcon: { width: 12, height: 18, borderWidth: 1.6, borderColor: ink, borderRadius: 3, justifyContent: "flex-end", alignItems: "center", paddingBottom: 2 },
-  phoneDot: { height: 2, width: 2, backgroundColor: ink, borderRadius: 1 },
-  prefix: { color: ink, fontSize: 14, fontWeight: "800" },
-  verticalRule: { width: 1, height: 22, backgroundColor: "#C9B5F2" },
-  input: { flex: 1, minWidth: 0, minHeight: 48, paddingVertical: 8, fontSize: 14, color: ink },
   continue: { minHeight: 49, marginTop: 12, borderRadius: 28, overflow: "hidden", justifyContent: "center", alignItems: "center", backgroundColor: "#6B27E7", borderWidth: 1, borderColor: "#FFFFFF" },
   continueText: { color: "#FFFFFF", fontSize: 17, fontWeight: "800", textAlign: "center", padding: 9 },
-  google: { minHeight: 48, flexDirection: "row", borderRadius: 26, marginTop: 8, gap: 9, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: "#FCF9FF", borderWidth: 1, borderColor: "#E6DBF9", justifyContent: "center", alignItems: "center", elevation: 1 },
+  google: { overflow: "hidden", minHeight: 48, flexDirection: "row", borderRadius: 26, marginTop: 8, gap: 9, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: "#FCF9FF", borderWidth: 1, borderColor: "#E6DBF9", justifyContent: "center", alignItems: "center", elevation: 1 },
   googleIcon: { width: 22, height: 22 },
   googleText: { fontSize: 14, fontWeight: "800", color: ink, flexShrink: 1, textAlign: "center" },
   disabled: { opacity: 0.65 },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
+  pressed: { opacity: 0.86 },
   message: { fontSize: 13, lineHeight: 18, marginTop: 8, textAlign: "center" },
   wave: { width: "100%", aspectRatio: 941 / 59, marginTop: 8 },
   footer: { flexDirection: "row", alignItems: "center", backgroundColor: "#E9DDF9", paddingHorizontal: 24, paddingTop: 4, paddingBottom: 14, minHeight: 55 },
