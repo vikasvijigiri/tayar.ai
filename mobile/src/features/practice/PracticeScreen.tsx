@@ -8,7 +8,7 @@ import type { Question, AnswerFeedback } from "../../domain/contracts";
 import { s } from "../../theme/appStyles";
 import { C, colors, visual } from "../../theme/tokens";
 import { MentorBanner, VisualTile } from "../../components/PremiumVisuals";
-import { RestartSetDialog } from "./RestartSetDialog";
+import { RestartSetConfirmation } from "./RestartSetConfirmation";
 
 export function PracticeScreen({savedPractice,compactWidth,questions,questionIndex,questionStrategy,focusTopic,remainingSeconds,timerLabel,questionLoading,questionError,selectedAnswer,answerLoading,feedback,hint,hintLoading,pendingAnswer,onRestart,onHint,onSelect,onSubmit,onNext,onLoadMore,onProgress,onRevision}: {
   savedPractice?:ReactNode; compactWidth:boolean; questions:Question[]; questionIndex:number;
@@ -17,13 +17,13 @@ export function PracticeScreen({savedPractice,compactWidth,questions,questionInd
   feedback:AnswerFeedback|null; hint:string; hintLoading:boolean; pendingAnswer:boolean;
   onRestart:()=>void; onHint:()=>void; onSelect:(key:string)=>void; onSubmit:()=>void; onNext:()=>void; onLoadMore:()=>void; onProgress:()=>void; onRevision:()=>void;
 }) {
-  const [restartOpen, setRestartOpen] = useState(false);
+  const [restartOpen, setRestartOpen] = useState<"timer" | "footer" | null>(null);
   const restartDisabled = answerLoading || questionLoading;
-  const openRestart = () => { if (!restartDisabled) setRestartOpen(true); };
-  const dismissRestart = () => setRestartOpen(false);
+  const openRestart = (source: "timer" | "footer") => { if (!restartDisabled) setRestartOpen(source); };
+  const dismissRestart = () => setRestartOpen(null);
   const confirmRestart = () => {
     if (restartDisabled || !restartOpen) return;
-    setRestartOpen(false);
+    setRestartOpen(null);
     onRestart();
   };
 
@@ -37,8 +37,9 @@ export function PracticeScreen({savedPractice,compactWidth,questions,questionInd
           {questions.length > 0 && <>
             <View style={s.timerRow}>
               <View><Text style={s.timerCaption}>8-MINUTE PRACTICE SET</Text><Text style={[s.timerValue,remainingSeconds<=60&&{color:C.red}]}>{timerLabel}</Text></View>
-              <TouchableOpacity accessibilityRole="button" testID="practice-restart" accessibilityLabel="Restart set" disabled={restartDisabled} accessibilityState={{disabled:restartDisabled}} onPress={openRestart} style={s.timerReset}><Text style={s.hintButtonText}>Restart set</Text></TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" testID="practice-restart" accessibilityLabel="Restart set" disabled={restartDisabled} accessibilityState={{disabled:restartDisabled}} onPress={() => openRestart("timer")} style={s.timerReset}><Text style={s.hintButtonText}>Restart set</Text></TouchableOpacity>
             </View>
+            {restartOpen === "timer" && <RestartSetConfirmation disabled={restartDisabled} onConfirm={confirmRestart} onDismiss={dismissRestart}/>}
             {remainingSeconds===0&&<Text style={[s.authMessage,{color:C.red}]}>Time is up. Restart the set to continue practicing.</Text>}
           </>}
           {questionLoading && questions.length === 0 ? <ActivityIndicator color={C.teal} style={{marginTop:18}}/> :
@@ -69,9 +70,9 @@ export function PracticeScreen({savedPractice,compactWidth,questions,questionInd
             </>
           }
           {questionError!==""&&questions.length===0&&<Text style={[s.authMessage,{color:C.red}]}>{questionError}</Text>}
-          <ActionButton label="Start a new test / restart set ↻" disabled={restartDisabled} onPress={openRestart} variant="secondary" />
+          <ActionButton testID="practice-restart-footer" label="Start a new test / restart set ↻" disabled={restartDisabled} onPress={() => openRestart("footer")} variant="secondary" />
+          {restartOpen === "footer" && <RestartSetConfirmation disabled={restartDisabled} onConfirm={confirmRestart} onDismiss={dismissRestart}/>}
           <View style={s.crossLinks}><TouchableOpacity accessibilityRole="button" onPress={() => onProgress()} style={s.crossLink}><Text style={s.crossLinkText}>View analytics →</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" onPress={() => onRevision()} style={s.crossLink}><Text style={s.crossLinkText}>Revision plan →</Text></TouchableOpacity></View>
         </SurfaceCard>
-        {restartOpen && <RestartSetDialog disabled={restartDisabled} onConfirm={confirmRestart} onDismiss={dismissRestart}/>}
         </>);
 }

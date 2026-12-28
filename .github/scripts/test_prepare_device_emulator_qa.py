@@ -230,6 +230,18 @@ class JourneyDiagnosticTests(unittest.TestCase):
         })
         self.assertNotIn("987654", json.dumps(result))
 
+    def test_restart_title_button_and_cancellation_are_distinct(self):
+        for selector, expected in (
+            ("practice-restart-footer", "restart_trigger"),
+            ("^Start a new set[?]$", "restart_title"),
+            ("^Start new set$", "restart_confirm_button"),
+            ("^Cancel$", "restart_cancel"),
+        ):
+            with self.subTest(selector=selector):
+                result = qa.diagnose_journey(f"Tap {selector} FAILED sensitive payload")
+                self.assertEqual(result["reported_failure"], expected)
+                self.assertNotIn("sensitive payload", json.dumps(result))
+
     def test_unknown_and_ambiguous_lines_do_not_leak(self):
         result = qa.diagnose_journey(
             'FAILED user@example.com 123456\nYour Progress My Profile FAILED'

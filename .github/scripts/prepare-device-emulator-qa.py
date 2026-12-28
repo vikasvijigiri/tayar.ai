@@ -341,10 +341,13 @@ JOURNEY_LABELS = (
     ("Submit answer", "answer_submission"),
     ("Step-by-step explanation", "answer_feedback"),
     ("Restart set", "restart_set"),
-    ("Start a new set", "restart_confirmation"),
-    ("Start new set", "restart_confirmation"),
-    ("practice-restart-title", "restart_confirmation"),
-    ("practice-restart-confirm", "restart_confirmation"),
+    ("practice-restart-footer", "restart_trigger"),
+    ("Start a new set", "restart_title"),
+    ("Start new set", "restart_confirm_button"),
+    ("practice-restart-title", "restart_title"),
+    ("practice-restart-confirm", "restart_confirm_button"),
+    ("^Cancel$", "restart_cancel"),
+    ("practice-restart-cancel", "restart_cancel"),
     ("^Progress$", "progress_navigation"),
     ("Your Progress", "progress_screen"),
     ("Your revision plan", "revision_navigation"),
@@ -374,7 +377,7 @@ def diagnose_journey(log: str) -> dict:
         stage = next(iter(candidates))
         if re.search(r"\bFAILED\b", line, re.I):
             results["reported_failure"] = stage
-        elif re.search(r"\bCOMPLETED\b", line, re.I):
+        elif re.search(r"\bCOMPLETED\b|\bSUCCESS\b|\bPASSED\b", line, re.I):
             results["last_reported_completed"] = stage
     return results
 

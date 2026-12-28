@@ -46,3 +46,15 @@ test("restart cannot be requested while questions are loading", () => {
   expect(screen.queryByTestId("practice-restart-title")).toBeNull();
   expect(p.onRestart).not.toHaveBeenCalled();
 });
+
+test("switching restart triggers leaves exactly one confirmation, without replacing the set", () => {
+  const p = props({questions: [{id: "q1", question_text: "Example", options: ["A", "B"]}]});
+  render(<PracticeScreen {...p}/>);
+  fireEvent.press(screen.getByTestId("practice-restart"));
+  fireEvent.press(screen.getByTestId("practice-restart-footer"));
+  expect(screen.getAllByTestId("practice-restart-title")).toHaveLength(1);
+  expect(p.onRestart).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByTestId("practice-restart-confirm"));
+  expect(p.onRestart).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId("practice-restart-title")).toBeNull();
+});
