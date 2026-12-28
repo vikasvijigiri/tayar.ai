@@ -26,7 +26,7 @@ class MockGitHub:
         self.jobs = {}
         for kind, run_id in self.run_ids.items():
             path, events = collector.WORKFLOWS[kind]
-            event = "workflow_dispatch" if kind in {"engineering", "mobile", "rollback"} else "push"
+            event = "workflow_dispatch" if kind in {"engineering", "mobile", "rollback", "apk"} else "push"
             assert event in events
             self.runs[run_id] = {
                 "id": run_id, "run_attempt": 1, "path": path, "head_sha": SHA,
@@ -66,9 +66,27 @@ class ReleaseEvidenceTests(unittest.TestCase):
 
     def test_valid_synthetic_workflow_sources_collect_all_gates(self):
         gates = self.evidence()
-        for gate in ("backend", "native", "security", "authenticated_e2e", "visual", "rollback"):
+        for gate in ("backend", "native", "security", "authenticated_e2e", "visual", "rollback", "production_apk"):
             self.assertEqual(gates[gate]["status"], "passed", gate)
             self.assertTrue(gates[gate]["checks"])
+    def test_push_qa_apk_cannot_pass_production_gate(self):
+        self.api.runs[self.api.run_ids["apk"]]["event"] = "push"
+        self.assertEqual(self.evidence()["production_apk"]["status"], "unverified")
+
+    def test_manual_qa_apk_without_production_acceptance_is_rejected(self):
+        job = self.api.find_job("apk", "Verify exact production APK and fresh emulator launch")
+        job["conclusion"] = "skipped"
+        self.assertEqual(self.evidence()["production_apk"]["status"], "not_run")
+
+    def test_missing_production_verification_step_rejected(self):
+        job = self.api.find_job("apk", "Verify exact production APK and fresh emulator launch")
+        job["steps"] = [s for s in job["steps"] if s["name"] != "Independently verify artifact provenance, certificate, checksum and manifest"]
+        self.assertEqual(self.evidence()["production_apk"]["status"], "unverified")
+
+    def test_wrong_production_apk_revision_rejected(self):
+        self.api.runs[self.api.run_ids["apk"]]["head_sha"] = "b" * 40
+        self.assertEqual(self.evidence()["production_apk"]["status"], "unverified")
+
     def test_rollback_run_requires_successful_exact_workflow_step(self):
         job = self.api.find_job("rollback", "Staging rollback rehearsal")
         job["steps"][0]["conclusion"] = "skipped"

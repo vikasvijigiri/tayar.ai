@@ -20,12 +20,13 @@ python3 audits/engineering/collect-release-evidence.py \
   --opengrep-run "$OPENGREP_RUN" \
   --mobile-run "$MOBILE_RUN" \
   --rollback-run "$ROLLBACK_RUN" \
+  --apk-run "$APK_RUN" \
   --output release-evidence.json
 bash audits/engineering/evaluate-release.sh release-evidence.json
 ```
 
 The collector requires `GITHUB_TOKEN`, `GITHUB_REPOSITORY`, `GITHUB_SHA` and
-`GITHUB_REF_NAME` from the workflow context. The five numeric arguments are
+`GITHUB_REF_NAME` from the workflow context. The six numeric arguments are
 existing run IDs, not trust decisions. It checks the expected workflow path,
 repository of the run and candidate, branch, SHA, trigger event, latest
 attempt, complete job list, job revision, job outcome and exact required
@@ -65,6 +66,16 @@ reviewed real baseline, not the synthetic Pixelmatch comparator smoke test.
 All automated release gates have scope limits. For example, successful CodeQL
 execution alone does not establish that every security finding is resolved.
 Review the actual findings before release.
+
+## Production APK prerequisite (schema v3)
+
+The exact same-main-revision `android-apk.yml` run must be manually dispatched
+with `production=true`. The collector requires the production-only acceptance job
+and its persistent signing, exact artifact download, independent certificate and
+checksum verification, fresh install/launch/relaunch, and evidence upload steps.
+A push build, manual QA build, skipped production job, or stale revision cannot
+satisfy this gate. Schema v2 evidence is no longer accepted. This does not certify
+physical-device upgrades, live authentication, payments, or independent approval.
 
 ## Protected staging rollback prerequisite
 
