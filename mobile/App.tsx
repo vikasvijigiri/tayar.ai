@@ -36,6 +36,7 @@ import { SavedPractice } from "./src/components/SavedPractice";
 import { AccountLifecycle } from "./src/components/AccountLifecycle";
 import { SafeAreaProvider, SafeAreaView as InsetsSafeAreaView, initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { shouldUseCompactAuthLayout } from "./src/theme/authLayout";
+import { WelcomeSignIn, welcomeBackground } from "./src/features/auth/WelcomeSignIn";
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "https://tayar-ai-api.onrender.com").replace(/\/+$/, "");
 // This key is an idempotency identifier, not an authentication secret.
@@ -551,6 +552,19 @@ function AppContent() {
     return <SafeAreaView style={s.safe}><StatusBar barStyle="dark-content" backgroundColor={C.bg}/><View style={s.loadingScreen}><ActivityIndicator color={C.teal} size="large"/><Text style={s.statusText}>Preparing your secure session…</Text></View></SafeAreaView>;
   }
 
+  if (!token && !otpSent && !restoreFailed) {
+    return (
+      <InsetsSafeAreaView style={[s.safe, {backgroundColor: welcomeBackground}]} edges={["top","bottom","left","right"]}>
+        <StatusBar barStyle="dark-content" backgroundColor={welcomeBackground}/>
+        <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <ScreenContainer contentContainerStyle={{flexGrow: 1, justifyContent: "center", backgroundColor: welcomeBackground}} keyboardShouldPersistTaps="handled">
+            <WelcomeSignIn phone={phone.replace(/^\+91\s*/, "")} onPhoneChange={digits => setPhone(`+91 ${digits}`)} onContinue={sendOtp} onGoogle={signInWithGoogle} busy={authLoading} message={authMessage} error={authError}/>
+          </ScreenContainer>
+        </KeyboardAvoidingView>
+      </InsetsSafeAreaView>
+    );
+  }
+
   const compactAuth = otpSent || shouldUseCompactAuthLayout(viewportWidth, viewportHeight, insets.top, insets.bottom, fontScale);
   if (!token) {
     return (
@@ -567,15 +581,10 @@ function AppContent() {
                   <ActionButton label="Retry connection" onPress={() => { setSessionLoading(true); setRestoreFailed(false); setRestoreRetry(value => value + 1); }}/>
                   <ActionButton label="Sign out securely" variant="secondary" onPress={signOut}/>
                 </> : <>
-                {!otpSent ? <>
-                  <FormField value={phone} onChangeText={(value) => { const digits = value.replace(/\D/g, "").replace(/^91/, "").slice(0, 10); setPhone(`+91 ${digits}`); }} placeholder="Phone number" keyboardType="phone-pad" textContentType="telephoneNumber" accessibilityLabel="Indian phone number" testID="auth-phone" editable={!authLoading} onSubmitEditing={sendOtp} returnKeyType="next"/>
-                  <TouchableOpacity onPress={sendOtp} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.primaryButton,authLoading&&s.dimmed]}><GradientFill/>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Continue</Text>}</TouchableOpacity>
-                </> : <>
                   <FormField value={otp} onChangeText={(value) => setOtp(value.replace(/\D/g, "").slice(0,10))} placeholder="SMS code" keyboardType="number-pad" textContentType="oneTimeCode" accessibilityLabel="SMS verification code" testID="auth-otp" editable={!authLoading} onSubmitEditing={verifyOtp} returnKeyType="done"/>
                   <TouchableOpacity onPress={verifyOtp} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Verify" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.primaryButton,authLoading&&s.dimmed]}><GradientFill/>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Verify</Text>}</TouchableOpacity>
                   <TouchableOpacity onPress={sendOtp} disabled={authLoading} style={s.modeSwitch} accessibilityRole="button"><Text style={s.modeText}>Resend code</Text></TouchableOpacity>
                   <TouchableOpacity accessibilityRole="button" onPress={() => {setOtpSent(false);setOtp("");setAuthMessage("");setAuthError(false);}} style={s.modeSwitch}><Text style={s.modeText}>Change number</Text></TouchableOpacity>
-                </>}
                 <View style={s.authDivider}><View style={s.authDividerLine}/><Text style={s.authDividerText}>OR</Text><View style={s.authDividerLine}/></View>
                 <TouchableOpacity onPress={signInWithGoogle} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.googleButton,authLoading&&s.dimmed]}><Text style={s.googleButtonText}>Continue with Google</Text></TouchableOpacity>
                 </>}
