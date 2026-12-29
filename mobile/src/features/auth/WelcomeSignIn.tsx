@@ -46,16 +46,10 @@ function Art({ source, style, resizeMode = "contain" }: { source: ImageSourcePro
   return <Image source={source} style={style} resizeMode={resizeMode} fadeDuration={0} accessible={false} importantForAccessibility="no"/>;
 }
 
-export function WelcomeSignIn({ phone, onPhoneChange, onContinue, onGoogle, busy, message, error, availableHeight }: Props) {
-  const { width, height, fontScale } = useWindowDimensions();
-  const m = welcomeMetrics(width, availableHeight ?? height, fontScale);
-  const { x, y, type: t } = m;
-  const showSparks = width >= 350 && m.roomy;
-  return (
-    <View style={[styles.page, { width: m.w }]}>
-      {/* One continuous original illustration eliminates the previous crop seam and blank right edge. */}
-      <Image source={art.brandHero} resizeMode="stretch" fadeDuration={0} style={{width:"100%",height:m.hero}} accessibilityRole="image" accessibilityLabel="Tayar.ai — student learning with an AI companion"/>
-      <View style={[styles.content, { paddingHorizontal: m.gutter }]}>
+// Static decoration does not need to reconcile on every phone keystroke or validation result.
+const WelcomeIntro=React.memo(function WelcomeIntro({m,showSparks}:{m:ReturnType<typeof welcomeMetrics>;showSparks:boolean}) {
+  const {x,y,type:t}=m;
+  return <>
         <View style={styles.headingWrap}>
           <Text accessibilityRole="header" accessibilityLabel="Your exam journey starts here" testID="welcome-heading" style={[styles.heading, {fontSize:74*t,lineHeight:m.roomy?Math.max(75*y,70*t):82*t,transform:m.roomy?[{scaleX:1.045},{scaleY:0.94}]:undefined}]}>Your exam journey{"\n"}starts here</Text>
           {showSparks && <Art source={art.titleSpark} style={{position:"absolute",width:56*x,height:65*x,right:135*x,bottom:0}}/>}
@@ -69,15 +63,29 @@ export function WelcomeSignIn({ phone, onPhoneChange, onContinue, onGoogle, busy
             </View>
           ))}
         </View>
+  </>;
+});
+
+export function WelcomeSignIn({ phone, onPhoneChange, onContinue, onGoogle, busy, message, error, availableHeight }: Props) {
+  const { width, height, fontScale } = useWindowDimensions();
+  const m = React.useMemo(()=>welcomeMetrics(width, availableHeight ?? height, fontScale),[width,availableHeight,height,fontScale]);
+  const { x, y, type: t } = m;
+  const showSparks = width >= 350 && m.roomy;
+  return (
+    <View style={[styles.page, { width: m.w }]}>
+      {/* One continuous original illustration eliminates the previous crop seam and blank right edge. */}
+      <Image source={art.brandHero} resizeMode="stretch" fadeDuration={0} style={{width:"100%",height:m.hero}} accessibilityRole="image" accessibilityLabel="Tayar.ai — student learning with an AI companion"/>
+      <View style={[styles.content, { paddingHorizontal: m.gutter }]}>
+        <WelcomeIntro m={m} showSparks={showSparks}/>
         <FormField variant="welcome-phone" welcomeHeight={m.phone} welcomeVisualHeight={m.phoneVisual} welcomeScale={x} testID="auth-phone" accessibilityLabel="Indian phone number" value={phone} onChangeText={value => onPhoneChange(nationalPhone(value))} placeholder="Enter your phone number" keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel-national" editable={!busy} onSubmitEditing={onContinue} returnKeyType="go"/>
         <View style={{marginTop:m.primaryGap}}>
-          <MotionPressable accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{disabled: busy, busy}} disabled={busy} onPress={onContinue} android_ripple={{color:"#FFFFFF33",foreground:true}} style={[styles.buttonHit,{minHeight:m.primary,borderRadius:m.primary/2},busy&&styles.disabled]}>
+          <MotionPressable nativeAndroidFeedback accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{disabled: busy, busy}} disabled={busy} onPress={onContinue} android_ripple={{color:"#FFFFFF33",foreground:true}} style={[styles.buttonHit,{minHeight:m.primary,borderRadius:m.primary/2},busy&&styles.disabled]}>
             <View pointerEvents="none" style={[styles.continue,{position:"absolute",left:0,right:0,height:m.primaryVisual,borderRadius:m.primaryVisual/2}]}><Art source={art.primaryGradient} style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]} resizeMode="stretch"/></View>
             {busy ? <ActivityIndicator color="#FFFFFF"/> : <View style={styles.primaryLabel}><Text style={[styles.continueText,{fontSize:38*t,transform:m.roomy?[{scaleX:1.04},{scaleY:0.94}]:undefined}]}>Continue</Text><View accessible={false} importantForAccessibility="no" style={{width:44*x,height:32*y,marginLeft:24*x,justifyContent:"center"}}><View style={{width:37*x,height:3*x,borderRadius:2*x,backgroundColor:"#FFFFFF"}}/><View style={{position:"absolute",right:5*x,width:17*x,height:17*x,borderTopWidth:3*x,borderRightWidth:3*x,borderColor:"#FFFFFF",transform:[{rotate:"45deg"}]}}/></View></View>}
           </MotionPressable>
           {showSparks&&<View pointerEvents="none" style={{position:"absolute",top:-27*y,right:-10*x}}><Art source={art.buttonSpark} style={{width:63*x,height:48*y}}/></View>}
         </View>
-        <MotionPressable accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled:busy,busy}} disabled={busy} onPress={onGoogle} android_ripple={{color:"#6B27E71A",foreground:true}} style={[styles.buttonHit,{minHeight:m.google,borderRadius:m.google/2,marginTop:m.googleGap},busy&&styles.disabled]}>
+        <MotionPressable nativeAndroidFeedback accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled:busy,busy}} disabled={busy} onPress={onGoogle} android_ripple={{color:"#6B27E71A",foreground:true}} style={[styles.buttonHit,{minHeight:m.google,borderRadius:m.google/2,marginTop:m.googleGap},busy&&styles.disabled]}>
           <View pointerEvents="none" style={[styles.google,{position:"absolute",left:0,right:0,height:m.googleVisual,borderRadius:m.googleVisual/2}]}/><View style={[styles.primaryLabel,{gap:26*x}]}><Art source={art.google} style={{width:52*x,height:52*x}}/>
           <Text style={[styles.googleText,{fontSize:31.5*t,transform:m.roomy?[{scaleX:1.06},{scaleY:0.96}]:undefined}]}>Continue with Google</Text></View>
         </MotionPressable>

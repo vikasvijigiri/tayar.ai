@@ -1,5 +1,5 @@
 import React from "react";
-import { AccessibilityInfo, Animated, Text } from "react-native";
+import { AccessibilityInfo, Animated, Platform, Text } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { MotionProvider, MotionPressable, ScreenArrival } from "../src/components/PremiumMotion";
 import { motion } from "../src/theme/tokens";
@@ -50,4 +50,25 @@ describe("premium native motion",()=>{
     fireEvent(screen.getByRole("button",{name:"Practice now"}),"pressIn",{nativeEvent:{}});
     expect(Animated.timing).toHaveBeenCalledTimes(count);
   });
+});
+
+test("Android login feedback uses native ripple without a redundant scale animation",async()=>{
+  const os=Platform.OS;
+  Platform.OS="android";
+  const timing=jest.spyOn(Animated,"timing");
+  const preference=jest.spyOn(AccessibilityInfo,"isReduceMotionEnabled").mockResolvedValue(false);
+  try{
+    const press=jest.fn(), pressIn=jest.fn(), pressOut=jest.fn();
+    const {unmount}=render(<MotionProvider><MotionPressable nativeAndroidFeedback accessibilityRole="button" accessibilityLabel="Continue" onPress={press} onPressIn={pressIn} onPressOut={pressOut}><Text>Continue</Text></MotionPressable></MotionProvider>);
+    await act(async()=>{});
+    const button=screen.getByRole("button",{name:"Continue"});
+    fireEvent(button,"pressIn",{nativeEvent:{}});
+    fireEvent.press(button);
+    fireEvent(button,"pressOut",{nativeEvent:{}});
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(pressIn).toHaveBeenCalledTimes(1);
+    expect(pressOut).toHaveBeenCalledTimes(1);
+    expect(timing).not.toHaveBeenCalled();
+    unmount();
+  }finally{timing.mockRestore();preference.mockRestore();Platform.OS=os;}
 });

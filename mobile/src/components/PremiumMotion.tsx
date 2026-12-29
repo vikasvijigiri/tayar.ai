@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
 import { motion } from "../theme/tokens";
 
 // One preference subscription for the app. Until the OS answers, never animate.
@@ -23,10 +23,19 @@ export const useMotionAllowed=()=>useContext(MotionContext);
 
 const easeOut=Easing.out(Easing.cubic);
 const NativePressable=Animated.createAnimatedComponent(Pressable);
-type MotionPressableProps=Omit<PressableProps,"style"|"children"> & {style?:StyleProp<ViewStyle>;children:React.ReactNode};
+type MotionPressableProps=Omit<PressableProps,"style"|"children"> & {style?:StyleProp<ViewStyle>;children:React.ReactNode;nativeAndroidFeedback?:boolean};
 
 /** Immediate touch response, native-driver transform, no JS frame loop. */
-export function MotionPressable({style,children,onPressIn,onPressOut,disabled,android_ripple,...props}:MotionPressableProps) {
+export function MotionPressable({nativeAndroidFeedback=false,...props}:MotionPressableProps) {
+  // Android's native ripple provides one feedback animation without simultaneously
+  // scaling and recompositing the button's gradient, text and shadow layers.
+  if(nativeAndroidFeedback&&Platform.OS==="android") {
+    return <Pressable {...props} android_ripple={props.android_ripple??{color:"#6B24DE22"}}/>;
+  }
+  return <ScalePressable {...props}/>;
+}
+
+function ScalePressable({style,children,onPressIn,onPressOut,disabled,android_ripple,...props}:Omit<MotionPressableProps,"nativeAndroidFeedback">) {
   const allowed=useMotionAllowed();
   const [pressScale]=useState(()=>new Animated.Value(1));
   const running=useRef<Animated.CompositeAnimation|null>(null);
