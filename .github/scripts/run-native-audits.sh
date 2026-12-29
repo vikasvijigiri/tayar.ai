@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 mkdir -p qa-artifacts/native
-rm -f qa-artifacts/native/{login.png,login.perfetto-trace,perfetto-summary.json,appium-summary.json,atf-summary.json}
+rm -f qa-artifacts/native/{login.png,login.perfetto-trace,perfetto-summary.json,appium-summary.json,atf-summary.json,login-warm.perfetto-trace,perfetto-warm-summary.json,warm-motion-summary.json,warm-press-gfxinfo.txt,warm-scroll-gfxinfo.txt}
 app="ai.tayar.adaptive"
 overall=0
 results="qa-artifacts/native/check-results.tsv"
@@ -72,6 +72,13 @@ capture_perfetto() {
   python3 audits/native/analyze-perfetto.py qa-artifacts/native/login.perfetto-trace qa-artifacts/native/perfetto-summary.json
 }
 
+capture_warm_motion() {
+  clean_app
+  adb shell monkey -p "$app" 1 >/dev/null
+  sleep 7
+  python3 audits/native/warm-login.py
+}
+
 run_appium() {
   clean_app
   adb shell monkey -p "$app" 1 >/dev/null
@@ -101,6 +108,7 @@ if ! adb shell pm path "$app" | grep -q '^package:'; then
 fi
 run_check visual_capture capture_visual
 run_check perfetto capture_perfetto
+run_check warm_motion capture_warm_motion
 run_check atf bash audits/native/run-atf.sh
 run_check appium run_appium
 cat "$results"

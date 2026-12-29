@@ -44,7 +44,7 @@ def ms(ns):
     return round(ns / 1_000_000, 3)
 
 
-def analyze(tp):
+def analyze(tp, scenario="synthetic clean login process launch"):
     bounds = one(tp, "SELECT trace_end() - trace_start() AS duration_ns")
     cpu = one(tp, CPU_QUERY)
     if bounds.duration_ns < 3_000_000_000 or cpu.samples <= 0 or cpu.cpu_ns <= 0:
@@ -88,7 +88,7 @@ def analyze(tp):
         if frames.frames else {"status": "not_available", "surface_frame_samples": 0}
     )
     return {
-        "status": "measured", "scenario": "synthetic clean login process launch",
+        "status": "measured", "scenario": scenario,
         "trace_duration_ms": ms(bounds.duration_ns),
         "trace_data_loss_counter_sum": data_loss,
         "app_scheduler_slices": cpu.samples, "active_app_threads": cpu.threads,
@@ -106,7 +106,7 @@ def main():
     if not trace.is_file() or trace.stat().st_size == 0:
         raise ValueError("Missing trace")
     with TraceProcessor(trace=str(trace)) as tp:
-        report = analyze(tp)
+        report = analyze(tp, sys.argv[3] if len(sys.argv) > 3 else "synthetic clean login process launch")
     output.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report))
 

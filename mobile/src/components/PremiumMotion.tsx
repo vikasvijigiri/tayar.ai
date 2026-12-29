@@ -28,7 +28,7 @@ type MotionPressableProps=Omit<PressableProps,"style"|"children"> & {style?:Styl
 /** Immediate touch response, native-driver transform, no JS frame loop. */
 export function MotionPressable({style,children,onPressIn,onPressOut,disabled,android_ripple,...props}:MotionPressableProps) {
   const allowed=useMotionAllowed();
-  const pressScale=useRef(new Animated.Value(1)).current;
+  const [pressScale]=useState(()=>new Animated.Value(1));
   const running=useRef<Animated.CompositeAnimation|null>(null);
   const animate=(target:number,duration:number)=>{
     running.current?.stop();
@@ -47,7 +47,7 @@ export function MotionPressable({style,children,onPressIn,onPressOut,disabled,an
 /** Stable layout during tab changes; never hides text or delays navigation. */
 export function ScreenArrival({children}:{children:React.ReactNode}) {
   const allowed=useMotionAllowed();
-  const opacity=useRef(new Animated.Value(1)).current;
+  const [opacity]=useState(()=>new Animated.Value(1));
   useEffect(()=>{
     if(!allowed){opacity.setValue(1);return;}
     opacity.setValue(motion.arrivalOpacity);

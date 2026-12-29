@@ -34,16 +34,16 @@ export function welcomeMetrics(width: number, availableHeight: number, fontScale
     w, x, y, type, gutter: 65 * x,
     hero: 561 * y, tileHeight: 257 * y, tileArtHeight:170*y,
     phone, primary, google, phoneVisual, primaryVisual, googleVisual,
-    tilesGap:Math.max(0,45*y-(phone-phoneVisual)/2),
+    tilesGap:Math.max(0,53*y-(phone-phoneVisual)/2),
     primaryGap:Math.max(0,34*y-(phone-phoneVisual)/2-(primary-primaryVisual)/2),
     googleGap:Math.max(0,22*y-(primary-primaryVisual)/2-(google-googleVisual)/2),
-    waveGap:Math.max(0,24*y-(google-googleVisual)/2),
+    waveGap:Math.max(0,20*y-(google-googleVisual)/2),
     roomy: fontScale <= 1.15,
   };
 }
 
 function Art({ source, style, resizeMode = "contain" }: { source: ImageSourcePropType; style: React.ComponentProps<typeof Image>["style"]; resizeMode?: "contain" | "stretch" | "cover" }) {
-  return <Image source={source} style={style} resizeMode={resizeMode} accessible={false} importantForAccessibility="no"/>;
+  return <Image source={source} style={style} resizeMode={resizeMode} fadeDuration={0} accessible={false} importantForAccessibility="no"/>;
 }
 
 export function WelcomeSignIn({ phone, onPhoneChange, onContinue, onGoogle, busy, message, error, availableHeight }: Props) {
@@ -54,18 +54,18 @@ export function WelcomeSignIn({ phone, onPhoneChange, onContinue, onGoogle, busy
   return (
     <View style={[styles.page, { width: m.w }]}>
       {/* One continuous original illustration eliminates the previous crop seam and blank right edge. */}
-      <Image source={art.brandHero} resizeMode="stretch" style={{width:"100%",height:m.hero}} accessibilityRole="image" accessibilityLabel="Tayar.ai — student learning with an AI companion"/>
+      <Image source={art.brandHero} resizeMode="stretch" fadeDuration={0} style={{width:"100%",height:m.hero}} accessibilityRole="image" accessibilityLabel="Tayar.ai — student learning with an AI companion"/>
       <View style={[styles.content, { paddingHorizontal: m.gutter }]}>
         <View style={styles.headingWrap}>
           <Text accessibilityRole="header" accessibilityLabel="Your exam journey starts here" testID="welcome-heading" style={[styles.heading, {fontSize:74*t,lineHeight:m.roomy?Math.max(75*y,70*t):82*t,transform:m.roomy?[{scaleX:1.045},{scaleY:0.94}]:undefined}]}>Your exam journey{"\n"}starts here</Text>
           {showSparks && <Art source={art.titleSpark} style={{position:"absolute",width:56*x,height:65*x,right:135*x,bottom:0}}/>}
         </View>
-        <Text style={[styles.subtitle, {fontSize:29.5*t,lineHeight:m.roomy?Math.max(35*y,33*t):38*t,marginTop:15*y,marginBottom:35*y,transform:m.roomy?[{scaleX:1.04},{scaleY:0.96}]:undefined}]}>Practice, learn, and track your progress with{"\n"}AI-powered tools to ace your exams.</Text>
+        <Text style={[styles.subtitle, {fontSize:29.5*t,lineHeight:m.roomy?Math.max(38*y,33*t):38*t,marginTop:8*y,marginBottom:28*y,transform:m.roomy?[{scaleX:1.06},{scaleY:0.92}]:undefined}]}>Practice, learn, and track your progress with{"\n"}AI-powered tools to ace your exams.</Text>
         <View style={[styles.tiles, {gap:11*x,marginHorizontal:9*x,marginBottom:m.tilesGap}]}>
           {features.map(feature => (
             <View key={feature.label} style={[styles.tile,{backgroundColor:feature.color,flex:feature.width,minHeight:m.tileHeight,borderRadius:38*x,paddingBottom:7*y}]}>
               <Art source={feature.image} resizeMode="stretch" style={{width:"100%",height:m.tileArtHeight,borderTopLeftRadius:38*x,borderTopRightRadius:38*x}}/>
-              <Text accessibilityLabel={feature.label} style={[styles.tileText,{fontSize:28.5*t,lineHeight:m.roomy?Math.max(32*y,29*t):34*t,marginTop:4*y,transform:m.roomy?[{scaleX:1.03}]:undefined}]}>{feature.label.replace(" ", "\n")}</Text>
+              <Text accessibilityLabel={feature.label} style={[styles.tileText,{fontSize:28.5*t,lineHeight:m.roomy?Math.max(32*y,29*t):34*t,marginTop:2*y,transform:m.roomy?[{scaleX:1.03}]:undefined}]}>{feature.label.replace(" ", "\n")}</Text>
             </View>
           ))}
         </View>
@@ -79,7 +79,7 @@ export function WelcomeSignIn({ phone, onPhoneChange, onContinue, onGoogle, busy
         </View>
         <MotionPressable accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled:busy,busy}} disabled={busy} onPress={onGoogle} android_ripple={{color:"#6B27E71A",foreground:true}} style={[styles.buttonHit,{minHeight:m.google,borderRadius:m.google/2,marginTop:m.googleGap},busy&&styles.disabled]}>
           <View pointerEvents="none" style={[styles.google,{position:"absolute",left:0,right:0,height:m.googleVisual,borderRadius:m.googleVisual/2}]}/><View style={[styles.primaryLabel,{gap:26*x}]}><Art source={art.google} style={{width:52*x,height:52*x}}/>
-          <Text style={[styles.googleText,{fontSize:31.5*t,transform:m.roomy?[{scaleX:1.04},{scaleY:0.96}]:undefined}]}>Continue with Google</Text></View>
+          <Text style={[styles.googleText,{fontSize:31.5*t,transform:m.roomy?[{scaleX:1.06},{scaleY:0.96}]:undefined}]}>Continue with Google</Text></View>
         </MotionPressable>
         {!!message&&<Text accessibilityRole="alert" style={[styles.message,{color:error?"#9C2342":"#226446"}]}>{message}</Text>}
       </View>
