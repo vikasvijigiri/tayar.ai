@@ -59,7 +59,7 @@ export function FormField({
       {welcome ? <>
         <View pointerEvents="none" accessible={false} importantForAccessibility="no" style={[styles.welcomeBorder,{height:welcomeVisualHeight??welcomeHeight,borderRadius:38*welcomeScale}]}/>
         <View style={styles.phoneIcon} accessible={false} importantForAccessibility="no"><View style={styles.phoneDot}/></View>
-        <Text nativeID={labelId} accessibilityLabel={label} style={[styles.prefix,{fontSize:30*welcomeScale}]}>+91</Text>
+        <Text nativeID={labelId} accessibilityLabel={label} style={[styles.prefix,{fontSize:30*welcomeScale,minWidth:99*welcomeScale}]}>+91</Text>
         <View style={styles.verticalRule}/>
       </> : !!label && <Text nativeID={labelId} style={styles.label}>{label}</Text>}
       <TextInput

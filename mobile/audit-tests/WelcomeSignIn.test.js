@@ -53,6 +53,7 @@ test("reference-ratio viewport uses the original visual coordinate scale",()=>{
   expect(m.y).toBeCloseTo(m.x);
   expect(m.hero/m.y).toBeCloseTo(561);
   expect(m.tileHeight/m.y).toBeCloseTo(257);
+  expect(m.tileArtHeight/m.y).toBeCloseTo(170);
   expect(m.phoneVisual/m.y).toBeCloseTo(95);
   expect(m.primaryVisual/m.y).toBeCloseTo(102);
   expect(m.googleVisual/m.y).toBeCloseTo(93);
