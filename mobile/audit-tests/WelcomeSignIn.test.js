@@ -1,4 +1,5 @@
 import React from "react";
+import { StyleSheet } from "react-native";
 import { render, screen, fireEvent } from "@testing-library/react-native";
 import { WelcomeSignIn, nationalPhone, welcomeMetrics } from "../src/features/auth/WelcomeSignIn";
 
@@ -11,6 +12,7 @@ describe("approved welcome sign-in design", () => {
     expect(screen.getByRole("header", {name:"Your exam journey starts here"})).toBeTruthy();
     ["Verified practice", "Smart revision", "Track progress"].forEach(label => expect(screen.getByText(label.replace(" ", "\n"))).toBeTruthy());
     const phone = screen.getByTestId("auth-phone");
+    expect(StyleSheet.flatten(phone.props.style).minHeight).toBeGreaterThanOrEqual(48);
     fireEvent.changeText(phone, "+91 9876543210");
     expect(callbacks.onPhoneChange).toHaveBeenCalledWith("9876543210");
     fireEvent.press(screen.getByRole("button", { name: "Continue" }));

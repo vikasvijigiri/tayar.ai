@@ -54,7 +54,7 @@ export function FormField({
   const welcome = variant === "welcome-phone";
   // Android EditText must expose its editable value, not a competing contentDescription.
   return (
-    <View style={welcome ? [styles.welcomeRow,{minHeight:welcomeHeight,borderRadius:38*welcomeScale,paddingHorizontal:38*welcomeScale,gap:24*welcomeScale}] : styles.container}>
+    <View style={welcome ? [styles.welcomeRow,{minHeight:Math.max(50,welcomeHeight),borderRadius:38*welcomeScale,paddingHorizontal:38*welcomeScale,gap:24*welcomeScale}] : styles.container}>
       {welcome ? <>
         <View style={styles.phoneIcon} accessible={false} importantForAccessibility="no"><View style={styles.phoneDot}/></View>
         <Text nativeID={labelId} accessibilityLabel={label} style={[styles.prefix,{fontSize:30*welcomeScale}]}>+91</Text>
@@ -80,7 +80,7 @@ export function FormField({
         testID={testID}
         selectionColor={colors.accentPrimary}
         cursorColor={colors.accentPrimary}
-        style={welcome ? [styles.welcomeInput,{minHeight:welcomeHeight-2,fontSize:30*welcomeScale}] : styles.input}
+        style={welcome ? [styles.welcomeInput,{minHeight:Math.max(48,welcomeHeight-2),fontSize:30*welcomeScale}] : styles.input}
       />
     </View>
   );
