@@ -45,7 +45,7 @@ for (const screen of ['Today','Learn','Practice','Progress','Revision','Services
 if (!app.includes('Start a new test / restart set')) throw new Error('Missing restart/new-test action');
 if (!app.includes('/health/ready') || !app.includes('/v1/config') || app.includes('"/metrics"') || app.includes("'/metrics'")) throw new Error('Service centre must test public health/config endpoints without probing private metrics');
 if (!app.includes('checkAllServices')) throw new Error('Missing bulk endpoint health check action');
-if (!app.includes('Keep learning')) throw new Error('Missing persistent home shortcuts');
+if (!app.includes('title="Quick Actions"') || !app.includes('action:onRevision') || !app.includes('action:onPractice') || !app.includes('action:onLearn') || !app.includes('action:onProgress')) throw new Error('Missing functional persistent home shortcuts');
 if (!app.includes('8-MINUTE PRACTICE SET')) throw new Error('Missing timed practice session UI');
 if (!app.includes('setRemainingSeconds(480)') || !app.includes('setInterval(')) throw new Error('Missing eight-minute countdown lifecycle');
 if (!app.includes('remainingSeconds===0')) throw new Error('Missing expired-session state');
@@ -119,10 +119,10 @@ for (const token of ['background', 'surfaceRaised', 'textPrimary', 'accentPrimar
 console.log("Design system checks passed: centralized semantic colors, spacing, radii, type, layout and motion tokens");
 
 if (!app.includes('from "./src/components/PageHeader"')) throw new Error("Learner screens must use the shared page header");
-if ((app.match(/<PageHeader\b/g) || []).length !== 7) throw new Error("All seven learner screen headings must use the shared page header");
+if ((app.match(/<PageHeader\b/g) || []).length !== 6 || !app.includes('testID="today-design-02"') || !app.includes('accessibilityRole="header" style={ui.greetingTitle}')) throw new Error("Six shared page headers and the design-specific accessible Today heading are required");
 const pageHeader = readText('src/components/PageHeader.tsx');
 if (!pageHeader.includes('accessibilityRole="header"') || !pageHeader.includes('titleCompact') || !pageHeader.includes("leadingContent?: ReactNode") || !pageHeader.includes("{leadingContent}")) throw new Error("Page headers must expose heading semantics, compact-phone typography and optional leading content");
-console.log("Shared UI checks passed: seven screen headers use accessible responsive typography");
+console.log("Shared UI checks passed: six shared headers and the accessible Today design heading");
 
 if ((app.match(/<SurfaceCard\b/g) || []).length !== 11 || (app.match(/<\/SurfaceCard>/g) || []).length !== 11) throw new Error("All shared content cards must use SurfaceCard with balanced wrappers");
 if (!app.includes('from "./src/components/SurfaceCard"')) throw new Error("App must consume the shared SurfaceCard component");
@@ -161,7 +161,7 @@ const restartConfirmation = readText('src/features/practice/RestartSetConfirmati
 if (!app.includes('restartOpen === "timer" && <RestartSetConfirmation') || !app.includes('restartOpen === "footer" && <RestartSetConfirmation') || !app.includes("onConfirm={confirmRestart}") || !app.includes("onDismiss={dismissRestart}") || !app.includes("if (restartDisabled || !restartOpen) return;") || !restartConfirmation.includes('testID="practice-restart-confirm"') || !restartConfirmation.includes('onPress={onConfirm}') || !restartConfirmation.includes('testID="practice-restart-cancel"') || !restartConfirmation.includes('onPress={onDismiss}') || /<(?:Modal|ScrollView)\b/.test(restartConfirmation)) throw new Error("Restart must require accessible inline confirmation and cancellation in the shared scrolling surface");
 
 if (!app.includes("clearLearnerState()") || !app.includes("observedUid.current !== uid")) throw new Error("Provider changes must clear learner state");
-if (!app.includes("key={screen} style={s.contentScroll}")) throw new Error("Screen changes must reset scroll position");
+if (!app.includes("key={screen} style={[s.contentScroll,")) throw new Error("Screen changes must reset scroll position");
 
 if (!app.includes("onboardFirebase(idToken, result.user.uid, epoch)") || !app.includes("onboardFirebase(firebaseToken, firebaseUser.user.uid, epoch)") || !app.includes("onboardFirebase(idToken, uid, epoch)")) throw new Error("Onboarding must bind the originating user and epoch");
 
@@ -199,3 +199,12 @@ for (const [start, end] of [[verifyStart, googleStart], [googleStart, signOutSta
 }
 if (!root.includes("celebrationEpoch === sessionEpoch.current") || !root.includes("setCelebrationEpoch(null)")) throw new Error("Celebration must be scoped to the current session and cleared on logout");
 console.log("Sign-in celebration gated on explicit verified authentication; no session-restore or failed-login confetti");
+
+
+// Screen 02 must render native, data-driven controls with its original artwork.
+const todayDesign = readText('src/features/home/TodayScreen.tsx');
+for (const name of ['mentor','practice','brand','course-1','course-2','course-3','course-4']) {
+  if (!fs.existsSync('src/features/home/assets/' + name + '.jpg')) throw new Error('Missing Today reference artwork: ' + name);
+}
+if (!todayDesign.includes('goal.completed_questions') || !todayDesign.includes('todayHome.metrics.total_attempts') || !todayDesign.includes('accessibilityRole="progressbar"') || !todayDesign.includes('android_ripple')) throw new Error('Today must retain live data, accessible progress and native press feedback');
+console.log('Today design reference artwork and live-data interaction checks passed');

@@ -29,16 +29,19 @@ tags:
     direction: DOWN
 - tapOn: "^Verify$"
 - extendedWaitUntil:
-    visible: "Your learning dashboard"
+    visible:
+      id: "today-design-02"
     timeout: 30000
 - launchApp:
     clearState: false
     stopApp: true
 - extendedWaitUntil:
-    visible: "Your learning dashboard"
+    visible:
+      id: "today-design-02"
     timeout: 30000
 - assertNotVisible:
     id: "auth-phone"
+- assertVisible: "Your AI Learning Mentor is Here"
 - takeScreenshot: today
 - tapOn: "^Learn$"
 - assertVisible: "Choose your exam"
@@ -166,7 +169,9 @@ tags:
     visible:
       id: "auth-phone"
     timeout: 30000
-- assertNotVisible: "Your learning dashboard"
+- assertNotVisible:
+    id: "today-design-02"
 - scrollUntilVisible:
     element: "Continue with Google"
     direction: DOWN
+
