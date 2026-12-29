@@ -96,6 +96,25 @@ def snapshot_gfx(label):
     return parse_gfxinfo(raw)
 
 
+def renderer_profile():
+    """Record only relevant renderer lines, not an unfiltered system dump."""
+    try:
+        dump = adb("shell", "dumpsys", "SurfaceFlinger")
+        lines = [line.strip()[:300] for line in dump.splitlines()
+                 if re.match(r"^\s*(GLES:|RenderEngine[^:]*:)", line, re.I)]
+        return {"emulator": adb("shell", "getprop", "ro.kernel.qemu").strip() == "1",
+                "renderer": lines[:12],
+                "software_renderer_detected": (any(re.search(r"swiftshader|llvmpipe|software rasterizer", line, re.I) for line in lines) if lines else None)}
+    except (subprocess.SubprocessError, OSError):
+        return {"status": "unavailable"}
+
+
+def press_sequence(x, y):
+    for _ in range(10):
+        adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "125")
+        time.sleep(0.16)
+
+
 def main():
     NATIVE.mkdir(parents=True, exist_ok=True)
     root = root_snapshot()
@@ -118,9 +137,7 @@ def main():
             time.sleep(1.2)
             # Stationary short presses exercise both press-in and release on
             # the actual Continue target without initiating authentication.
-            for _ in range(10):
-                adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "125")
-                time.sleep(0.16)
+            press_sequence(x, y)
             trace.wait(timeout=25)
             if trace.returncode:
                 raise RuntimeError("Warm Perfetto capture failed")
@@ -135,6 +152,19 @@ def main():
                     str(NATIVE/"login-warm.perfetto-trace"),
                     str(NATIVE/"perfetto-warm-summary.json"),
                     "warmed unauthenticated Continue press/release"],check=True,timeout=90)
+    # Repeat the identical gesture without capture overhead. Retain all samples;
+    # never pick the best run as the acceptance result.
+    untraced=[]
+    for index in range(2):
+        repeat_root=root_snapshot()
+        if not labelled(repeat_root,VALIDATION):
+            raise ValueError("Local validation disappeared before untraced repeat")
+        x,y=continue_center(repeat_root)
+        time.sleep(0.8)
+        adb("shell", "dumpsys", "gfxinfo", PACKAGE, "reset")
+        press_sequence(x,y)
+        time.sleep(0.6)
+        untraced.append(snapshot_gfx(f"press-untraced-{index+1}"))
     # Measure actual scroll gestures separately, not mixed into press timings.
     root = root_snapshot()
     if not labelled(root, VALIDATION):
@@ -156,6 +186,8 @@ def main():
     report = {"schema_version":1,"scenario":"warm unauthenticated login",
               "press":press_frames,"scroll":scroll_frames,
               "press_count":10,"scroll_gesture_count":scroll_count,
+              "untraced_press_repeats":untraced,"untraced_press_count_per_repeat":10,
+              "renderer_profile":renderer_profile(),
               "scope":"hosted Android emulator, not a physical-device FPS guarantee"}
     (NATIVE/"warm-motion-summary.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report))
