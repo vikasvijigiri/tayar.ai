@@ -1,5 +1,7 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { AccessibilityInfo, Text } from "react-native";
+import { MotionProvider, useMotionAllowed } from "../src/components/PremiumMotion";
 import { CourseDiscovery } from "../src/components/CourseDiscovery";
 import { BrandMark, MentorBanner, WelcomeArtwork } from "../src/components/PremiumVisuals";
 
@@ -83,4 +85,41 @@ test("full welcome artwork includes learner features; compact artwork avoids red
 test("brand mark exposes a heading without needing an image",()=>{
   render(<BrandMark/>);
   expect(screen.getByRole("header")).toBeTruthy();
+});
+
+test("Today illustrated compact rail renders real cards and preserves verified navigation",()=>{
+  const practice=jest.fn();
+  render(<CourseDiscovery courses={courses} compact todayDesign onPractice={practice}/>);
+  expect(screen.queryByLabelText("Search courses and exams")).toBeNull();
+  expect(screen.queryByText("Mathematics")).toBeNull();
+  fireEvent.press(screen.getByRole("button",{name:"View RRB NTPC course details"}));
+  expect(screen.getByText("12 source-verified questions")).toBeTruthy();
+  fireEvent.press(screen.getByRole("button",{name:"Start verified practice →"}));
+  expect(practice).toHaveBeenCalledWith(courses[0]);
+});
+
+test("Today illustrated catalogue course retains its coming-soon gate",()=>{
+  const practice=jest.fn();
+  render(<CourseDiscovery courses={courses} compact todayDesign onPractice={practice}/>);
+  fireEvent.press(screen.getByRole("button",{name:"View SSC CGL course details"}));
+  expect(screen.queryByRole("button",{name:"Start verified practice →"})).toBeNull();
+  fireEvent.press(screen.getByRole("button",{name:"← Back to courses"}));
+  expect(practice).not.toHaveBeenCalled();
+});
+test("Today layout handles noncompact callers without hiding course search",()=>{
+  render(<CourseDiscovery courses={courses} todayDesign onPractice={jest.fn()}/>);
+  expect(screen.getByLabelText("Search courses and exams")).toBeTruthy();
+  expect(screen.getByRole("button",{name:"View RRB NTPC course details"})).toBeTruthy();
+});
+
+test("course detail uses the motion-enabled native modal without delaying the selected course",async()=>{
+  const preference=jest.spyOn(AccessibilityInfo,"isReduceMotionEnabled").mockResolvedValue(false);
+  const events=jest.spyOn(AccessibilityInfo,"addEventListener").mockReturnValue({remove:jest.fn()});
+  function PreferenceIndicator(){return <Text>{useMotionAllowed()?"Motion enabled":"Motion disabled"}</Text>;}
+  try {
+    render(<MotionProvider><PreferenceIndicator/><CourseDiscovery courses={courses} compact todayDesign onPractice={jest.fn()}/></MotionProvider>);
+    await waitFor(()=>expect(screen.getByText("Motion enabled")).toBeTruthy());
+    fireEvent.press(screen.getByRole("button",{name:"View RRB NTPC course details"}));
+    expect(screen.getByText("Course overview")).toBeTruthy();
+  } finally {preference.mockRestore();events.mockRestore();}
 });

@@ -103,11 +103,11 @@ if (!app.includes("fontScale")) throw new Error("Bottom navigation must account 
 if (!app.includes("layout.contentMaxWidth") || !app.includes("layout.comfortableReadingWidth")) throw new Error("Content columns must use shared width tokens");
 if (!app.includes("layout.minimumTouchTarget") || !app.includes("layout.minimumTabHeight")) throw new Error("Bottom navigation touch targets must use shared accessible-size tokens");
 console.log("Responsive layout checks passed: compact phones, font scale, constrained wide layouts and touch target sizing");
-const touchableTags = [...app.matchAll(/<TouchableOpacity\b[^>]*>/gs)].map(([tag]) => tag);
+const touchableTags = [...app.matchAll(/<(?:TouchableOpacity|MotionPressable)\b[^>]*>/gs)].map(([tag]) => tag);
 if (touchableTags.length === 0) throw new Error("No interactive touch surfaces found; accessibility audit must not pass vacuously");
 const missingButtonRole = touchableTags.filter((tag) => !/\baccessibilityRole="button"/.test(tag));
 if (missingButtonRole.length > 0) {
-  throw new Error("Found " + missingButtonRole.length + " TouchableOpacity elements without accessibilityRole=button out of " + touchableTags.length);
+  throw new Error("Found " + missingButtonRole.length + " learner press surfaces without accessibilityRole=button out of " + touchableTags.length);
 }
 console.log("Accessibility checks passed: " + touchableTags.length + " touch surfaces expose button semantics");
 
@@ -208,3 +208,8 @@ for (const name of ['mentor','practice','brand','course-1','course-2','course-3'
 }
 if (!todayDesign.includes('goal.completed_questions') || !todayDesign.includes('todayHome.metrics.total_attempts') || !todayDesign.includes('accessibilityRole="progressbar"') || !todayDesign.includes('android_ripple')) throw new Error('Today must retain live data, accessible progress and native press feedback');
 console.log('Today design reference artwork and live-data interaction checks passed');
+
+const premiumMotion=readText("src/components/PremiumMotion.tsx");
+if (!premiumMotion.includes("useNativeDriver:true") || !premiumMotion.includes("reduceMotionChanged") || !premiumMotion.includes("isInteraction:false") || !premiumMotion.includes("subscription.remove()") || !root.includes("<MotionProvider>") || !root.includes("<ScreenArrival key={screen}>") || !actionButton.includes("<MotionPressable")) throw new Error("Premium motion must be bounded, native-driven, accessible and shared");
+if (/Animated\.loop\(|requestAnimationFrame\(|setInterval\(/.test(premiumMotion)) throw new Error("Premium motion cannot use perpetual loops or JS frame timers");
+console.log("Native premium motion contracts passed");
