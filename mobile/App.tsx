@@ -563,8 +563,8 @@ function AppContent() {
       <InsetsSafeAreaView style={[s.safe, welcome && {backgroundColor: welcomeBackground}]} edges={["top","bottom","left","right"]}>
         <StatusBar barStyle="dark-content" backgroundColor={welcome ? welcomeBackground : C.bg}/>
         <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScreenContainer contentContainerStyle={welcome ? {flexGrow: 1, justifyContent: "center", backgroundColor: welcomeBackground} : [s.authPage,{paddingHorizontal:pageGutter,paddingTop:18,paddingBottom:24,justifyContent:compactAuth?"flex-start":"center",width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
-            {welcome ? <WelcomeSignIn phone={phone.replace(/^\+91\s*/, "")} onPhoneChange={digits => setPhone(`+91 ${digits}`)} onContinue={sendOtp} onGoogle={signInWithGoogle} busy={authLoading} message={authMessage} error={authError}/> : <View style={s.minimalAuth}>
+          <ScreenContainer contentContainerStyle={welcome ? {flexGrow: 1, justifyContent: "flex-start", backgroundColor: welcomeBackground} : [s.authPage,{paddingHorizontal:pageGutter,paddingTop:18,paddingBottom:24,justifyContent:compactAuth?"flex-start":"center",width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
+            {welcome ? <WelcomeSignIn availableHeight={viewportHeight-insets.top-insets.bottom} phone={phone.replace(/^\+91\s*/, "")} onPhoneChange={digits => setPhone(`+91 ${digits}`)} onContinue={sendOtp} onGoogle={signInWithGoogle} busy={authLoading} message={authMessage} error={authError}/> : <View style={s.minimalAuth}>
               <BrandMark />
               <WelcomeArtwork compact={compactAuth}/>
               <SurfaceCard>

@@ -1,6 +1,6 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react-native";
-import { WelcomeSignIn, nationalPhone } from "../src/features/auth/WelcomeSignIn";
+import { WelcomeSignIn, nationalPhone, welcomeMetrics } from "../src/features/auth/WelcomeSignIn";
 
 const props = () => ({ phone: "", onPhoneChange: jest.fn(), onContinue: jest.fn(), onGoogle: jest.fn(), busy: false });
 
@@ -8,7 +8,7 @@ describe("approved welcome sign-in design", () => {
   test("renders native, accessible controls and approved feature labels", () => {
     const callbacks = props();
     render(<WelcomeSignIn {...callbacks}/>);
-    expect(screen.getByRole("header")).toBeTruthy();
+    expect(screen.getByRole("header", {name:"Your exam journey starts here"})).toBeTruthy();
     ["Verified practice", "Smart revision", "Track progress"].forEach(label => expect(screen.getByText(label.replace(" ", "\n"))).toBeTruthy());
     const phone = screen.getByTestId("auth-phone");
     fireEvent.changeText(phone, "+91 9876543210");
@@ -17,6 +17,14 @@ describe("approved welcome sign-in design", () => {
     fireEvent.press(screen.getByRole("button", { name: "Continue with Google" }));
     expect(callbacks.onContinue).toHaveBeenCalledTimes(1);
     expect(callbacks.onGoogle).toHaveBeenCalledTimes(1);
+  });
+  test.each([[320,568],[411,659],[393,790],[500,1000]])("controls remain at least 48dp on %s × %s", (w,h) => {
+    const m = welcomeMetrics(w,h,1);
+    expect(m.w).toBeLessThanOrEqual(w);
+    expect(m.phone).toBeGreaterThanOrEqual(48);
+    expect(m.primary).toBeGreaterThanOrEqual(48);
+    expect(m.google).toBeGreaterThanOrEqual(48);
+    expect(m.hero).toBeLessThan(h);
   });
   test("does not strip valid national numbers starting with 91", () => {
     expect(nationalPhone("9123456789")).toBe("9123456789");

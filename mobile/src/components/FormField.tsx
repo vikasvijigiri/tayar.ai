@@ -26,7 +26,7 @@ type FormFieldProps = Pick<
   | "accessibilityLabel"
   | "accessibilityHint"
   | "testID"
-> & { variant?: "standard" | "welcome-phone" };
+> & { variant?: "standard" | "welcome-phone"; welcomeHeight?: number; welcomeScale?: number };
 
 export function FormField({
   value,
@@ -42,6 +42,8 @@ export function FormField({
   maxLength,
   autoComplete,
   variant = "standard",
+  welcomeHeight = 48,
+  welcomeScale = 0.414,
   accessibilityLabel,
   accessibilityHint,
   testID,
@@ -52,10 +54,10 @@ export function FormField({
   const welcome = variant === "welcome-phone";
   // Android EditText must expose its editable value, not a competing contentDescription.
   return (
-    <View style={welcome ? styles.welcomeRow : styles.container}>
+    <View style={welcome ? [styles.welcomeRow,{minHeight:welcomeHeight,borderRadius:38*welcomeScale,paddingHorizontal:38*welcomeScale,gap:24*welcomeScale}] : styles.container}>
       {welcome ? <>
         <View style={styles.phoneIcon} accessible={false} importantForAccessibility="no"><View style={styles.phoneDot}/></View>
-        <Text nativeID={labelId} accessibilityLabel={label} style={styles.prefix}>+91</Text>
+        <Text nativeID={labelId} accessibilityLabel={label} style={[styles.prefix,{fontSize:30*welcomeScale}]}>+91</Text>
         <View style={styles.verticalRule}/>
       </> : !!label && <Text nativeID={labelId} style={styles.label}>{label}</Text>}
       <TextInput
@@ -78,7 +80,7 @@ export function FormField({
         testID={testID}
         selectionColor={colors.accentPrimary}
         cursorColor={colors.accentPrimary}
-        style={welcome ? styles.welcomeInput : styles.input}
+        style={welcome ? [styles.welcomeInput,{minHeight:welcomeHeight-2,fontSize:30*welcomeScale}] : styles.input}
       />
     </View>
   );
@@ -115,3 +117,4 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
+
