@@ -31,6 +31,7 @@ import { PageHeader } from "./src/components/PageHeader";
 import { SurfaceCard } from "./src/components/SurfaceCard";
 import { ActionButton } from "./src/components/ActionButton";
 import { FormField } from "./src/components/FormField";
+import { MotionProvider } from "./src/components/PremiumMotion";
 import { ScreenContainer } from "./src/components/ScreenContainer";
 import { SavedPractice } from "./src/components/SavedPractice";
 import { AccountLifecycle } from "./src/components/AccountLifecycle";
@@ -911,7 +912,7 @@ function AppContent() {
 }
 
 export default function App() {
-  return <SafeAreaProvider initialMetrics={initialWindowMetrics}><AppContent /></SafeAreaProvider>;
+  return <SafeAreaProvider initialMetrics={initialWindowMetrics}><MotionProvider><AppContent /></MotionProvider></SafeAreaProvider>;
 }
 
 function ServiceStatus({status}:{status:ApiStatus}) {

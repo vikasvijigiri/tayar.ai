@@ -21,7 +21,7 @@ on:
       - ".github/workflows/mobile-cd.yml"
       - ".github/scripts/run-mobile-e2e.sh"
   push:
-    branches: [main]
+    branches: [main, "fix/release-ux-login-fidelity"]
     paths:
       - ".github/workflows/mobile-e2e.yml"
       - ".github/scripts/run-native-audits.sh"
