@@ -34,7 +34,8 @@ def visible(node):
 
 def labelled(root, label):
     return [node for node in root.iter() if visible(node) and
-            label in (node.get("text"), node.get("content-desc"))]
+            label in (" ".join((node.get("text") or "").split()),
+                      " ".join((node.get("content-desc") or "").split()))]
 
 
 def action_bounds(root, label):
@@ -170,3 +171,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

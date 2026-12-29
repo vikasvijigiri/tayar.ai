@@ -36,6 +36,8 @@ import { SavedPractice } from "./src/components/SavedPractice";
 import { AccountLifecycle } from "./src/components/AccountLifecycle";
 import { SafeAreaProvider, SafeAreaView as InsetsSafeAreaView, initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { shouldUseCompactAuthLayout } from "./src/theme/authLayout";
+import { WelcomeSignIn, welcomeBackground } from "./src/features/auth/WelcomeSignIn";
+import { SignInCelebration } from "./src/features/auth/SignInCelebration";
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "https://tayar-ai-api.onrender.com").replace(/\/+$/, "");
 // This key is an idempotency identifier, not an authentication secret.
@@ -104,6 +106,8 @@ function AppContent() {
   const [authLoading, setAuthLoading] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
   const [authError, setAuthError] = useState(false);
+  const [celebrationEpoch, setCelebrationEpoch] = useState<number | null>(null);
+  const finishCelebration = useCallback(() => setCelebrationEpoch(null), []);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [totalQuestionCount, setTotalQuestionCount] = useState(0);
@@ -170,6 +174,7 @@ function AppContent() {
     setHintLoading(false);
     setQuestionLoading(false);
     setToken(null);
+    setCelebrationEpoch(null);
     setCourseFilter("All");
     setTodayLoading(false);
     setHistoryLoading(false);
@@ -323,7 +328,7 @@ function AppContent() {
     const normalizedOtp = otp.trim();
     if (!/^\d{4,10}$/.test(normalizedOtp)) { setAuthError(true); setAuthMessage("Enter the SMS code."); return; }
     setAuthLoading(true);
-    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); await onboardFirebase(idToken, result.user.uid, epoch); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== result.user.uid) return; setToken(idToken); tokenRef.current = idToken; setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
+    try { if (!firebaseConfirmation.current) throw new Error("Request a new code first."); const result = await firebaseConfirmation.current.confirm(normalizedOtp); if (!result) throw new Error("Firebase did not return a signed-in user."); const idToken = await result.user.getIdToken(true); await onboardFirebase(idToken, result.user.uid, epoch); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== result.user.uid) return; setToken(idToken); tokenRef.current = idToken; setCelebrationEpoch(epoch); setAuthMessage("Signed in with Firebase."); setAuthError(false); setOtp(""); firebaseConfirmation.current = null; }
     catch (error) { setAuthError(true); setAuthMessage(firebaseAuthErrorMessage(error, "Code verification failed.")); }
     finally { setAuthLoading(false); }
   };
@@ -336,7 +341,7 @@ function AppContent() {
     try {
       const firebaseUser = await firebaseGoogleSignIn();
       const firebaseToken = await firebaseUser.user.getIdToken(true);
-      await onboardFirebase(firebaseToken, firebaseUser.user.uid, epoch); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== firebaseUser.user.uid) return; setToken(firebaseToken); tokenRef.current = firebaseToken; setAuthMessage("Signed in with Google."); setAuthError(false); return;
+      await onboardFirebase(firebaseToken, firebaseUser.user.uid, epoch); if (epoch !== sessionEpoch.current || getFirebaseUser()?.uid !== firebaseUser.user.uid) return; setToken(firebaseToken); tokenRef.current = firebaseToken; setCelebrationEpoch(epoch); setAuthMessage("Signed in with Google."); setAuthError(false); return;
 
     } catch (error) { setAuthError(true); setAuthMessage(firebaseAuthErrorMessage(error, "Google sign-in failed.")); }
     finally { setAuthLoading(false); }
@@ -552,13 +557,14 @@ function AppContent() {
   }
 
   const compactAuth = otpSent || shouldUseCompactAuthLayout(viewportWidth, viewportHeight, insets.top, insets.bottom, fontScale);
+  const welcome = !otpSent && !restoreFailed;
   if (!token) {
     return (
-      <InsetsSafeAreaView style={s.safe} edges={["top","bottom","left","right"]}>
-        <StatusBar barStyle="dark-content" backgroundColor={C.bg}/>
+      <InsetsSafeAreaView style={[s.safe, welcome && {backgroundColor: welcomeBackground}]} edges={["top","bottom","left","right"]}>
+        <StatusBar barStyle="dark-content" backgroundColor={welcome ? welcomeBackground : C.bg}/>
         <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScreenContainer contentContainerStyle={[s.authPage,{paddingHorizontal:pageGutter,paddingTop:18,paddingBottom:24,justifyContent:compactAuth?"flex-start":"center",width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
-            <View style={s.minimalAuth}>
+          <ScreenContainer contentContainerStyle={welcome ? {flexGrow: 1, justifyContent: "flex-start", backgroundColor: welcomeBackground} : [s.authPage,{paddingHorizontal:pageGutter,paddingTop:18,paddingBottom:24,justifyContent:compactAuth?"flex-start":"center",width:"100%",maxWidth:layout.comfortableReadingWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
+            {welcome ? <WelcomeSignIn availableHeight={viewportHeight-insets.top-insets.bottom} phone={phone.replace(/^\+91\s*/, "")} onPhoneChange={digits => setPhone(`+91 ${digits}`)} onContinue={sendOtp} onGoogle={signInWithGoogle} busy={authLoading} message={authMessage} error={authError}/> : <View style={s.minimalAuth}>
               <BrandMark />
               <WelcomeArtwork compact={compactAuth}/>
               <SurfaceCard>
@@ -567,21 +573,16 @@ function AppContent() {
                   <ActionButton label="Retry connection" onPress={() => { setSessionLoading(true); setRestoreFailed(false); setRestoreRetry(value => value + 1); }}/>
                   <ActionButton label="Sign out securely" variant="secondary" onPress={signOut}/>
                 </> : <>
-                {!otpSent ? <>
-                  <FormField value={phone} onChangeText={(value) => { const digits = value.replace(/\D/g, "").replace(/^91/, "").slice(0, 10); setPhone(`+91 ${digits}`); }} placeholder="Phone number" keyboardType="phone-pad" textContentType="telephoneNumber" accessibilityLabel="Indian phone number" testID="auth-phone" editable={!authLoading} onSubmitEditing={sendOtp} returnKeyType="next"/>
-                  <TouchableOpacity onPress={sendOtp} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.primaryButton,authLoading&&s.dimmed]}><GradientFill/>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Continue</Text>}</TouchableOpacity>
-                </> : <>
                   <FormField value={otp} onChangeText={(value) => setOtp(value.replace(/\D/g, "").slice(0,10))} placeholder="SMS code" keyboardType="number-pad" textContentType="oneTimeCode" accessibilityLabel="SMS verification code" testID="auth-otp" editable={!authLoading} onSubmitEditing={verifyOtp} returnKeyType="done"/>
                   <TouchableOpacity onPress={verifyOtp} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Verify" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.primaryButton,authLoading&&s.dimmed]}><GradientFill/>{authLoading ? <ActivityIndicator color={C.bg}/> : <Text style={s.primaryButtonText}>Verify</Text>}</TouchableOpacity>
                   <TouchableOpacity onPress={sendOtp} disabled={authLoading} style={s.modeSwitch} accessibilityRole="button"><Text style={s.modeText}>Resend code</Text></TouchableOpacity>
                   <TouchableOpacity accessibilityRole="button" onPress={() => {setOtpSent(false);setOtp("");setAuthMessage("");setAuthError(false);}} style={s.modeSwitch}><Text style={s.modeText}>Change number</Text></TouchableOpacity>
-                </>}
                 <View style={s.authDivider}><View style={s.authDividerLine}/><Text style={s.authDividerText}>OR</Text><View style={s.authDividerLine}/></View>
                 <TouchableOpacity onPress={signInWithGoogle} disabled={authLoading} accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled:authLoading,busy:authLoading}} style={[s.googleButton,authLoading&&s.dimmed]}><Text style={s.googleButtonText}>Continue with Google</Text></TouchableOpacity>
                 </>}
                 {authMessage !== "" && <Text accessibilityRole="alert" style={[s.authMessage,{color:authError?C.red:C.teal}]}>{authMessage}</Text>}
               </SurfaceCard>
-            </View>
+            </View>}
           </ScreenContainer>
         </KeyboardAvoidingView>
       </InsetsSafeAreaView>
@@ -904,6 +905,7 @@ function AppContent() {
       </ScreenContainer>
     </View>
       <View style={[s.bottomBar,{paddingBottom:Math.max(12,insets.bottom,Math.round(8*fontScale)),paddingHorizontal:compactWidth?4:10}]}>{([{key:"Today",label:"Today",glyph:"⌂"},{key:"Learn",label:"Learn",glyph:"▤"},{key:"Practice",label:"Practice",glyph:"◎"},{key:"Progress",label:"Progress",glyph:"▥"},{key:"Services",label:"Profile",glyph:"♙"}] as {key:AppScreen;label:string;glyph:string}[]).map(item=><TouchableOpacity key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected:screen===item.key}} onPress={()=>setScreen(item.key)} activeOpacity={0.78} style={[s.tabButton,{minWidth:layout.minimumTouchTarget,minHeight:layout.minimumTabHeight}]}><View style={[s.tabIconWrap,screen===item.key&&s.tabIconActive]}><Text style={[s.tabGlyph,screen===item.key&&s.tabGlyphActive]}>{item.glyph}</Text></View><Text style={[s.tabLabel,screen===item.key&&s.tabLabelActive]}>{item.label}</Text></TouchableOpacity>)}</View>
+      {celebrationEpoch !== null && celebrationEpoch === sessionEpoch.current && <SignInCelebration key={celebrationEpoch} onComplete={finishCelebration}/>}
     </SafeAreaView>
   );
 }
@@ -915,3 +917,4 @@ export default function App() {
 function ServiceStatus({status}:{status:ApiStatus}) {
   return <View style={s.statusRow}><View style={[s.statusDot,{backgroundColor:status==="online"?C.teal:status==="offline"?C.red:C.amber}]}/><Text style={s.statusText}>{status==="online"?"Learning services connected":status==="offline"?"Service unavailable · retry later":"Connecting to learning services…"}</Text></View>;
 }
+

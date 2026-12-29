@@ -20,6 +20,11 @@ def page(button="", *, available=True, display=True, bounds="[10,300][350,380]")
 
 
 class AppiumLoginContractTests(unittest.TestCase):
+    def test_heading_line_break_is_semantically_exact(self):
+        root = ET.fromstring(f'<hierarchy><node package="{P}" displayed="true" bounds="[0,40][360,120]" text="Your exam journey&#10;starts here"/></hierarchy>')
+        self.assertEqual(len(appium.labelled(root, appium.HEADING)), 1)
+        self.assertFalse(appium.labelled(root, "Your exam journey"))
+
     def test_scrolls_to_separate_action_instead_of_demanding_both_at_once(self):
         current = [page("Continue")]
         scrolls = []
@@ -86,3 +91,4 @@ class AppiumLoginContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -72,7 +72,8 @@ public class LoginAccessibilityTest {
         final long deadline = SystemClock.elapsedRealtime() + 45_000;
         boolean ready = false;
         do {
-            ready = visibleLabel(device, pkg, "Your exam journey starts here") != null;
+            ready = visibleLabel(device, pkg, "Your exam journey starts here") != null
+                    || visibleLabel(device, pkg, "Your exam journey\nstarts here") != null;
             if (!ready) SystemClock.sleep(250);
         } while (!ready && SystemClock.elapsedRealtime() < deadline);
         assertTrue("Login heading did not render; refusing a blank-root accessibility pass", ready);
@@ -92,3 +93,4 @@ public class LoginAccessibilityTest {
         }
     }
 }
+
