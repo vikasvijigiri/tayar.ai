@@ -36,14 +36,21 @@ test("dense Today keeps real course and shortcut navigation with compact action 
   try {
     const p=props({courses:[{id:"rrb_ntpc",title:"RRB NTPC",subtitle:"Quantitative aptitude",description:"Verified",status:"published",question_count:50,image_key:"study-notes"}]});
     render(<TodayScreen {...p}/>);
-    expect(screen.getByText("Quantitative aptitude")).toBeTruthy();
+    expect(screen.getByRole("button",{name:"View RRB NTPC course details"})).toBeTruthy();
+    expect(screen.queryByText("Quantitative aptitude")).toBeNull();
     expect(screen.getByText("50 questions")).toBeTruthy();
     expect(screen.getByTestId("today-course-rail")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button",{name:"View RRB NTPC course details"}));
+    expect(screen.getByText("Quantitative aptitude")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button",{name:"← Back to courses"}));
     const quick=screen.getByTestId("today-quick-courses");
     expect(rn.StyleSheet.flatten(quick.props.style).minHeight).toBeGreaterThanOrEqual(48);
     fireEvent.press(quick);
     expect(p.onLearn).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByRole("button",{name:"See All Courses"}));
+    const all=screen.getByRole("button",{name:"See All Courses"});
+    const slop=all.props.hitSlop;
+    expect(rn.StyleSheet.flatten(all.props.style).minHeight+slop.top+slop.bottom).toBeGreaterThanOrEqual(48);
+    fireEvent.press(all);
     expect(p.onLearn).toHaveBeenCalledTimes(2);
   } finally {dims.mockRestore();}
 });
