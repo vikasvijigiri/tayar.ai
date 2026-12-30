@@ -94,7 +94,7 @@ if (!app.includes('screen === "Learn"') || !app.includes('screen === "Progress"'
 if (app.includes("Animated.spring(screenMotion")) throw new Error("Tab transitions must not bounce or translate the layout");
 if (app.includes("Animated.spring(scale") || app.includes("Animated.timing(counter")) throw new Error("Metrics must remain stable and immediately readable");
 if (!app.includes("accessibilityLabel={item.label}")) throw new Error("Bottom tabs need accessible labels");
-if (!app.includes("filterCourses(courses, courseFilter)") || !app.includes("onFilter(chip)")) throw new Error("Course discovery must use functional category filters");
+if (!app.includes("filterCourses(courses, courseFilter)") || !app.includes("onFilter(chip.label)")) throw new Error("Course discovery must use functional category filters");
 if (!app.includes("NIZAMABAD · TELANGANA")) throw new Error("Nizamabad offline classroom card is missing");
 console.log("Learner experience checks passed: five tabs, icons, transitions, animated metrics, beginner onboarding, RRB/SSC discovery and Nizamabad classroom");
 if (!app.includes("useWindowDimensions")) throw new Error("Layouts must respond to actual device viewport changes");

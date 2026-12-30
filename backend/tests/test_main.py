@@ -40,6 +40,11 @@ def test_public_courses_catalog_is_publish_safe():
     assert {course["id"] for course in payload["courses"]} >= {"rrb_ntpc", "ssc_cgl", "ssc_chsl"}
     assert all(course["status"] in {"published", "catalogue"} for course in payload["courses"])
     assert next(course for course in payload["courses"] if course["id"] == "rrb_ntpc")["question_count"] > 0
+    assert len({course["id"] for course in payload["courses"]}) == len(payload["courses"])
+    planned = {course["id"]: course for course in payload["courses"] if course["status"] == "catalogue"}
+    assert {"banking_foundation", "defence_foundation", "government_foundation", "reasoning_aptitude"} <= planned.keys()
+    assert all(course["question_count"] == 0 for course in planned.values())
+    assert {course["id"] for course in payload["courses"] if course["status"] == "published"} == {"rrb_ntpc"}
 
 def test_config_cache_policy_and_request_id():
     request_id = "00000000-0000-4000-8000-000000000001"

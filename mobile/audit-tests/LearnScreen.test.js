@@ -42,6 +42,7 @@ test("real study tools and status filters navigate or filter without inventing c
  expect(props.onPractice).toHaveBeenCalledTimes(1);
  expect(props.onRevision).toHaveBeenCalledTimes(1);
  expect(props.onProgress).toHaveBeenCalledTimes(1);
+ fireEvent.press(screen.getByRole("button",{name:"Course availability filters"}));
  fireEvent.press(screen.getByRole("button",{name:"Available"}));
  expect(props.onFilter).toHaveBeenCalledWith("Available");
  rerender(<LearnScreen {...props} courseFilter="Available"/>);
@@ -51,4 +52,27 @@ test("real study tools and status filters navigate or filter without inventing c
  rerender(<LearnScreen {...props} courseFilter="Coming soon"/>);
  expect(screen.queryByRole("button",{name:"View RRB NTPC course details"})).toBeNull();
  expect(screen.getByRole("button",{name:"View SSC CGL course details"})).toBeTruthy();
+});
+
+test("reference catalogue categories are real filters and planned courses cannot start practice",()=>{
+  const planned=[
+    {id:"banking_foundation",title:"Banking Exam Preparation",subtitle:"Banking",description:"Not yet available",status:"catalogue",question_count:0},
+    {id:"defence_foundation",title:"Defence Exam Preparation",subtitle:"Defence",description:"Not yet available",status:"catalogue",question_count:0},
+    {id:"government_foundation",title:"Government Jobs Foundation",subtitle:"General exams",description:"Not yet available",status:"catalogue",question_count:0},
+    {id:"reasoning_aptitude",title:"Reasoning & Aptitude",subtitle:"Reasoning",description:"Not yet available",status:"catalogue",question_count:0},
+    {id:"ssc_chsl",title:"SSC CHSL",subtitle:"Foundation",description:"Not yet available",status:"catalogue",question_count:0},
+  ];
+  const data=[...courses,...planned];
+  const {rerender}=render(<LearnScreen {...props} courses={data}/>);
+  expect(screen.queryByRole("button",{name:"View SSC CHSL course details"})).toBeNull();
+  fireEvent.press(screen.getByRole("button",{name:"See all courses"}));
+  expect(screen.getByRole("button",{name:"View SSC CHSL course details"})).toBeTruthy();
+  fireEvent.press(screen.getAllByRole("button",{name:"Banking"})[0]);
+  expect(props.onFilter).toHaveBeenCalledWith("Banking");
+  rerender(<LearnScreen {...props} courses={data} courseFilter="Banking"/>);
+  expect(screen.getByRole("button",{name:"View Banking Exam Preparation course details"})).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"View RRB NTPC course details"})).toBeNull();
+  fireEvent.press(screen.getByRole("button",{name:"View Banking Exam Preparation course details"}));
+  expect(screen.getByText("Not yet available for enrolment")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Start verified practice →"})).toBeNull();
 });

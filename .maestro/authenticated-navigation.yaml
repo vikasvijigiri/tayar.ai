@@ -47,14 +47,16 @@ tags:
 - assertVisible: "Learn & Prepare.*"
 - takeScreenshot: learn
 # Exercise the new real status filters and study-tool routes before answering.
+- tapOn: "Course availability filters"
 - tapOn: "^Available$"
 - scrollUntilVisible:
     element: "View RRB NTPC course details"
     direction: DOWN
 - assertNotVisible: "View SSC CGL course details"
 - scrollUntilVisible:
-    element: "^Coming soon$"
+    element: "Course availability filters"
     direction: UP
+- tapOn: "Course availability filters"
 - tapOn: "^Coming soon$"
 - scrollUntilVisible:
     element: "View SSC CGL course details"
