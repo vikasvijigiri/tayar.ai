@@ -859,6 +859,7 @@ function AppContent() {
     setServiceCheckLoading(false);
   };
 
+  const referenceTabs=(screen==="Today"||screen==="Learn")&&fontScale<=1.05&&viewportWidth>=360;
   const timerLabel = `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, "0")}`;
   const lastFiveAccuracy = summary?.last_5_accuracy_pct == null ? "—" : String(summary.last_5_accuracy_pct) + "%";
   const overallAccuracy = summary?.overall_accuracy_pct == null ? "—" : String(summary.overall_accuracy_pct) + "%";
@@ -866,7 +867,7 @@ function AppContent() {
     <SafeAreaView style={s.safe}>
       <StatusBar barStyle="dark-content" backgroundColor={C.bg}/>
       <View style={{flex:1}}>
-      <ScreenArrival key={screen}><ScreenContainer key={screen} style={[s.contentScroll,(screen==="Today"||screen==="Learn")&&{backgroundColor:"#F8F6FD"}]} contentContainerStyle={[s.page,{paddingHorizontal:(screen==="Today"||screen==="Learn")?Math.max(12,pageGutter-6):pageGutter,paddingTop:(screen==="Today"||screen==="Learn")?Platform.OS==="android"?Math.max(insets.top,statusBarInset):4:pageTopInset,width:"100%",maxWidth:contentMaxWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
+      <ScreenArrival key={screen}><ScreenContainer key={screen} style={[s.contentScroll,(screen==="Today"||screen==="Learn")&&{backgroundColor:"#F8F6FD"}]} contentContainerStyle={[s.page,{paddingHorizontal:(screen==="Today"||screen==="Learn")?Math.max(10,pageGutter-10):pageGutter,paddingTop:(screen==="Today"||screen==="Learn")?Platform.OS==="android"?Math.max(insets.top,statusBarInset):4:pageTopInset,width:"100%",maxWidth:contentMaxWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
         {screen !== "Today" && screen !== "Learn" && <><View style={s.top} accessibilityRole="header">
           <View style={s.brandCopy}>
             <BrandMark />
@@ -904,7 +905,7 @@ function AppContent() {
         {screen!=="Today"&&screen!=="Learn"&&<Text style={s.footer}>Small steps. Strong preparation. · Tayar.ai</Text>}
       </ScreenContainer></ScreenArrival>
     </View>
-      <View style={[s.bottomBar,{paddingBottom:Math.max(12,insets.bottom,Math.round(8*fontScale)),paddingHorizontal:compactWidth?4:10,...((screen==="Today"||screen==="Learn")&&fontScale<=1.05?{paddingTop:3}:{})}]}>{([{key:"Today",label:"Today",glyph:"⌂"},{key:"Learn",label:"Learn",glyph:"▤"},{key:"Practice",label:"Practice",glyph:"◎"},{key:"Progress",label:"Progress",glyph:"▥"},{key:"Services",label:"Profile",glyph:"♙"}] as {key:AppScreen;label:string;glyph:string}[]).map(item=><MotionPressable nativeAndroidFeedback key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected:screen===item.key}} onPress={()=>setScreen(item.key)} style={[s.tabButton,{minWidth:layout.minimumTouchTarget,minHeight:(screen==="Today"||screen==="Learn")&&fontScale<=1.05?layout.minimumTouchTarget:layout.minimumTabHeight}]}><View style={[s.tabIconWrap,screen===item.key&&s.tabIconActive]}><Text style={[s.tabGlyph,screen===item.key&&s.tabGlyphActive]}>{item.glyph}</Text></View><Text style={[s.tabLabel,screen===item.key&&s.tabLabelActive]}>{item.label}</Text></MotionPressable>)}</View>
+      <View style={[s.bottomBar,{paddingBottom:Math.max(12,insets.bottom,Math.round(8*fontScale)),paddingHorizontal:compactWidth?4:10,...((screen==="Today"||screen==="Learn")&&fontScale<=1.05?{paddingTop:3,backgroundColor:"#F8F6FD"}:{})}]}>{([{key:"Today",label:"Today",glyph:"⌂"},{key:"Learn",label:"Learn",glyph:"▤"},{key:"Practice",label:"Practice",glyph:"◎"},{key:"Progress",label:"Progress",glyph:"▥"},{key:"Services",label:"Profile",glyph:"♙"}] as {key:AppScreen;label:string;glyph:string}[]).map(item=><MotionPressable nativeAndroidFeedback key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected:screen===item.key}} onPress={()=>setScreen(item.key)} style={[s.tabButton,{minWidth:layout.minimumTouchTarget,minHeight:(screen==="Today"||screen==="Learn")&&fontScale<=1.05?layout.minimumTouchTarget:layout.minimumTabHeight}]}><View style={referenceTabs?[s.tabInner,screen===item.key&&s.tabInnerActive]:{alignItems:"center",justifyContent:"center",gap:3}}><View style={[s.tabIconWrap,screen===item.key&&!referenceTabs&&s.tabIconActive]}><Text style={[s.tabGlyph,referenceTabs&&s.tabGlyphReference,screen===item.key&&s.tabGlyphActive]}>{item.glyph}</Text></View><Text style={[s.tabLabel,referenceTabs&&s.tabLabelReference,screen===item.key&&s.tabLabelActive]}>{item.label}</Text></View></MotionPressable>)}</View>
       {celebrationEpoch !== null && celebrationEpoch === sessionEpoch.current && <SignInCelebration key={celebrationEpoch} onComplete={finishCelebration}/>}
     </SafeAreaView>
   );

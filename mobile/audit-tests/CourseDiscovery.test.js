@@ -157,3 +157,20 @@ test("compact and accessible font widths render stack layouts for both designs",
     expect(screen.getByRole("button",{name:"View RRB NTPC course details"})).toBeTruthy();
   } finally {dimensions.mockRestore();}
 });
+
+test("dense card badges are truthful and full titles remain accessible",()=>{
+  const rn=require("react-native"), dimensions=jest.spyOn(rn,"useWindowDimensions");
+  try {
+    dimensions.mockReturnValue({width:411,height:732,scale:2.625,fontScale:1});
+    const {rerender}=render(<CourseDiscovery courses={courses} todayDesign compact onPractice={jest.fn()}/>);
+    expect(screen.getByText("12 questions")).toBeTruthy();
+    expect(screen.getByText("Coming soon")).toBeTruthy();
+    expect(screen.getByRole("button",{name:"View SSC CGL course details"})).toBeTruthy();
+    rerender(<CourseDiscovery courses={courses} learnDesign onPractice={jest.fn()}/>);
+    expect(screen.getByText("12 verified questions")).toBeTruthy();
+    expect(screen.getByText("Coming soon")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button",{name:"View SSC CGL course details"}));
+    expect(screen.getByText("Not yet available for enrolment")).toBeTruthy();
+    expect(screen.queryByRole("button",{name:"Start verified practice →"})).toBeNull();
+  } finally {dimensions.mockRestore();}
+});
