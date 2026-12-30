@@ -6,7 +6,7 @@ const courses=[
  {id:"rrb_ntpc",title:"RRB NTPC",subtitle:"Math",description:"Verified practice",status:"published",question_count:50},
  {id:"ssc_cgl",title:"SSC CGL",subtitle:"Foundation",description:"Coming soon",status:"catalogue",question_count:0},
 ];
-const props={courses,catalogueStatus:"ready",onCatalogueRetry:jest.fn(),courseFilter:"All",onFilter:jest.fn(),onPractice:jest.fn(),onProfile:jest.fn(),serviceStatus:"online",compactWidth:false};
+const props={courses,catalogueStatus:"ready",onCatalogueRetry:jest.fn(),courseFilter:"All",onFilter:jest.fn(),onPractice:jest.fn(),onRevision:jest.fn(),onProgress:jest.fn(),onProfile:jest.fn(),serviceStatus:"online",compactWidth:false};
 test("real course search, clear search and category navigation",()=>{
  const {rerender}=render(<LearnScreen {...props}/>);
  expect(screen.getByRole("button",{name:"View RRB NTPC course details"})).toBeTruthy();
@@ -32,4 +32,23 @@ test("hero and profile link, planned courses do not expose a false purchase",()=
  expect(screen.queryByRole("button",{name:"Start verified practice →"})).toBeNull();
  fireEvent.press(screen.getByRole("button",{name:"← Back to courses"}));
  expect(screen.queryByText("Not yet available for enrolment")).toBeNull();
+});
+
+test("real study tools and status filters navigate or filter without inventing courses",()=>{
+ const {rerender}=render(<LearnScreen {...props}/>);
+ fireEvent.press(screen.getByRole("button",{name:"Daily Practice"}));
+ fireEvent.press(screen.getByRole("button",{name:"Revision"}));
+ fireEvent.press(screen.getByRole("button",{name:"Study Progress"}));
+ expect(props.onPractice).toHaveBeenCalledTimes(1);
+ expect(props.onRevision).toHaveBeenCalledTimes(1);
+ expect(props.onProgress).toHaveBeenCalledTimes(1);
+ fireEvent.press(screen.getByRole("button",{name:"Available"}));
+ expect(props.onFilter).toHaveBeenCalledWith("Available");
+ rerender(<LearnScreen {...props} courseFilter="Available"/>);
+ expect(screen.getByRole("button",{name:"View RRB NTPC course details"})).toBeTruthy();
+ expect(screen.queryByRole("button",{name:"View SSC CGL course details"})).toBeNull();
+ expect(screen.queryByRole("button",{name:"Study Progress"})).toBeNull();
+ rerender(<LearnScreen {...props} courseFilter="Coming soon"/>);
+ expect(screen.queryByRole("button",{name:"View RRB NTPC course details"})).toBeNull();
+ expect(screen.getByRole("button",{name:"View SSC CGL course details"})).toBeTruthy();
 });

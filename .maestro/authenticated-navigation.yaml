@@ -46,6 +46,42 @@ tags:
 - tapOn: "^Learn$"
 - assertVisible: "Learn & Prepare.*"
 - takeScreenshot: learn
+# Exercise the new real status filters and study-tool routes before answering.
+- tapOn: "^Available$"
+- scrollUntilVisible:
+    element: "View RRB NTPC course details"
+    direction: DOWN
+- assertNotVisible: "View SSC CGL course details"
+- scrollUntilVisible:
+    element: "^Coming soon$"
+    direction: UP
+- tapOn: "^Coming soon$"
+- scrollUntilVisible:
+    element: "View SSC CGL course details"
+    direction: DOWN
+- assertNotVisible: "View RRB NTPC course details"
+- scrollUntilVisible:
+    element: "^All$"
+    direction: UP
+- tapOn: "^All$"
+- scrollUntilVisible:
+    element: "^Daily Practice$"
+    direction: DOWN
+- tapOn: "^Daily Practice$"
+- assertVisible: "Practice / Quiz"
+- tapOn: "^Learn$"
+- scrollUntilVisible:
+    element: "^Revision$"
+    direction: DOWN
+- tapOn: "^Revision$"
+- assertVisible: "Revision & saved practice"
+- tapOn: "^Learn$"
+- scrollUntilVisible:
+    element: "^Study Progress$"
+    direction: DOWN
+- tapOn: "^Study Progress$"
+- assertVisible: "Your Progress"
+- tapOn: "^Learn$"
 - scrollUntilVisible:
     element: "^SSC$"
     direction: DOWN

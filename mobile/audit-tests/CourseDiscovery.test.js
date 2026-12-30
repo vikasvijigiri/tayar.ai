@@ -123,3 +123,37 @@ test("course detail uses the motion-enabled native modal without delaying the se
     expect(screen.getByText("Course overview")).toBeTruthy();
   } finally {preference.mockRestore();events.mockRestore();}
 });
+
+test("unknown catalogue artwork falls back gracefully and Android modal close works",()=>{
+  const {Modal}=require("react-native");
+  const future={id:"future_exam",title:"Future exam",subtitle:"Planned",description:"Not released",status:"catalogue",question_count:0,image_key:"study"};
+  const {rerender}=render(<CourseDiscovery courses={[future]} todayDesign compact onPractice={jest.fn()}/>);
+  fireEvent.press(screen.getByRole("button",{name:"View Future exam course details"}));
+  expect(screen.getByText("Not yet available for enrolment")).toBeTruthy();
+  fireEvent(screen.UNSAFE_getByType(Modal),"requestClose");
+  expect(screen.queryByText("Not yet available for enrolment")).toBeNull();
+  rerender(<CourseDiscovery courses={[future]} learnDesign onPractice={jest.fn()}/>);
+  expect(screen.getByRole("button",{name:"View Future exam course details"})).toBeTruthy();
+});
+test("Learn search suppresses study shortcuts and can show empty results",()=>{
+  const action=jest.fn(), studyActions=[{id:"tool",title:"Study Progress",subtitle:"Learning activity",detail:"View progress",artwork:1,onPress:action}];
+  const {rerender}=render(<CourseDiscovery courses={[]} learnDesign externalQuery="" studyActions={studyActions} onPractice={jest.fn()}/>);
+  fireEvent.press(screen.getByRole("button",{name:"Study Progress"}));
+  expect(action).toHaveBeenCalledTimes(1);
+  rerender(<CourseDiscovery courses={[]} learnDesign externalQuery="not found" studyActions={studyActions} onPractice={jest.fn()}/>);
+  expect(screen.getByText("No matching courses")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Study Progress"})).toBeNull();
+});
+test("compact and accessible font widths render stack layouts for both designs",()=>{
+  const rn=require("react-native"), dimensions=jest.spyOn(rn,"useWindowDimensions");
+  try {
+    dimensions.mockReturnValue({width:320,height:640,scale:2,fontScale:1.45});
+    const {rerender}=render(<CourseDiscovery courses={courses} compact todayDesign onPractice={jest.fn()}/>);
+    expect(screen.getByRole("button",{name:"View RRB NTPC course details"})).toBeTruthy();
+    rerender(<CourseDiscovery courses={courses} learnDesign onPractice={jest.fn()}/>);
+    expect(screen.getByRole("button",{name:"View SSC CGL course details"})).toBeTruthy();
+    dimensions.mockReturnValue({width:800,height:900,scale:2,fontScale:1});
+    rerender(<CourseDiscovery courses={courses} learnDesign onPractice={jest.fn()}/>);
+    expect(screen.getByRole("button",{name:"View RRB NTPC course details"})).toBeTruthy();
+  } finally {dimensions.mockRestore();}
+});
