@@ -1,0 +1,28 @@
+import React from "react";
+import { render, screen, fireEvent } from "@testing-library/react-native";
+import { TodayScreen } from "../src/features/home/TodayScreen";
+jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: require("react-native").View }));
+const data={exam:{name:"RRB NTPC"},goal:{target_questions:10,completed_questions:3,progress_pct:30,streak_days:3},metrics:{total_attempts:7,overall_accuracy_pct:42,last_5_accuracy_pct:60},content:{verified_question_count:120},recommendation:{title:"Review arithmetic",detail:"A real recommendation",action:"review"}};
+function props(overrides={}) {
+  return {compactWidth:true,todayHome:data,todayLoading:false,todayError:"",hasQuestions:true,courses:[],catalogueStatus:"ready",onCatalogueRetry:jest.fn(),overallAccuracy:"—",lastFiveAccuracy:"—",primaryLabel:"Resume saved practice",onPractice:jest.fn(),onRetry:jest.fn(),onProgress:jest.fn(),onRevision:jest.fn(),onLearn:jest.fn(),onCourse:jest.fn(),onProfile:jest.fn(),serviceStatus:"online",...overrides};
+}
+test("dashboard uses real metrics and every shortcut has a destination",()=>{
+  const p=props();render(<TodayScreen {...p}/>);
+  expect(screen.getByText("3-Day Streak")).toBeTruthy();
+  expect(screen.getByText("3 / 10 questions")).toBeTruthy();
+  expect(screen.getByText("42%")).toBeTruthy();
+  expect(screen.queryByText("12-Day Streak")).toBeNull();
+  for(const [label,callback] of [["Open profile and settings","onProfile"],["Explore courses","onLearn"],["View learning streak and progress","onProgress"],["Resume saved practice","onPractice"],["See Full Progress","onProgress"],["See All Courses","onLearn"],["Revision","onRevision"],["Daily practice","onPractice"],["Courses","onLearn"],["Study progress","onProgress"],["Open recommended focus","onRevision"]]){
+    const before=p[callback].mock.calls.length;
+    fireEvent.press(screen.getByRole("button",{name:label}));
+    expect(p[callback]).toHaveBeenCalledTimes(before+1);
+  }
+});
+test("failed plan exposes retry and practice without inventing data",()=>{
+  const p=props({todayHome:null,todayError:"Network unavailable"});render(<TodayScreen {...p}/>);
+  fireEvent.press(screen.getByRole("button",{name:"Retry today’s plan"}));
+  fireEvent.press(screen.getByRole("button",{name:"Open practice"}));
+  expect(p.onRetry).toHaveBeenCalledTimes(1);
+  expect(p.onPractice).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("3-Day Streak")).toBeNull();
+});

@@ -327,6 +327,7 @@ JOURNEY_LABELS = (
     ("auth-otp", "otp_entry"),
     ("^Verify$", "otp_verification"),
     ("Your learning dashboard", "dashboard"),
+    ("today-design-02", "dashboard"),
     ("^Learn$", "learn_navigation"),
     ("Choose your exam", "exam_catalog"),
     ("^SSC$", "ssc_filter"),

@@ -1,6 +1,7 @@
 import React from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity } from "react-native";
+import { ActivityIndicator, StyleSheet, Text } from "react-native";
 import { colors, radii, spacing } from "../theme/tokens";
+import { MotionPressable } from "./PremiumMotion";
 import { GradientFill } from "./PremiumVisuals";
 
 type ActionButtonProps = {
@@ -27,13 +28,12 @@ export function ActionButton({
   const danger = variant === "danger";
   const spinnerColor = primary ? colors.background : danger ? colors.danger : colors.accentPrimary;
   return (
-    <TouchableOpacity
+    <MotionPressable
       accessibilityRole="button"
       testID={testID}
       accessibilityLabel={accessibilityLabel || label}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
-      activeOpacity={0.82}
       onPress={onPress}
       style={[
         styles.base,
@@ -44,7 +44,7 @@ export function ActionButton({
       {primary && <GradientFill/>}
       <Text style={[styles.label, primary ? styles.primaryLabel : danger ? styles.dangerLabel : styles.secondaryLabel, loading && { opacity: 0 }]}>{label}</Text>
       {loading && <ActivityIndicator color={spinnerColor} style={StyleSheet.absoluteFill} />}
-    </TouchableOpacity>
+    </MotionPressable>
   );
 }
 

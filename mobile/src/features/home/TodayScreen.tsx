@@ -1,51 +1,103 @@
-import React from "react";
-import { Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
-import { MentorBanner, VisualTile } from "../../components/PremiumVisuals";
+import React, {useEffect,useRef,useState} from "react";
+import { ActivityIndicator, Animated, Image, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { MotionPressable, useMotionAllowed } from "../../components/PremiumMotion";
 import { CourseDiscovery } from "../../components/CourseDiscovery";
-import { PageHeader } from "../../components/PageHeader";
-import { ActionButton } from "../../components/ActionButton";
-import { Metric } from "../../components/Metric";
 import type { Course, TodayHome } from "../../domain/contracts";
-import { s } from "../../theme/appStyles";
-import { C, visual } from "../../theme/tokens";
 
-export function TodayScreen({compactWidth,todayHome,todayLoading,todayError,hasQuestions,courses,catalogueStatus,onCatalogueRetry,overallAccuracy,lastFiveAccuracy,primaryLabel,onPractice,onRetry,onProgress,onRevision,onLearn,onCourse}: {
+type Props = {
   compactWidth:boolean; todayHome:TodayHome|null; todayLoading:boolean; todayError:string; hasQuestions:boolean;
   courses:Course[]; catalogueStatus:"loading"|"ready"|"error"; onCatalogueRetry:()=>void; overallAccuracy:string; lastFiveAccuracy:string; primaryLabel:string;
   onPractice:()=>void; onRetry:()=>void; onProgress:()=>void; onRevision:()=>void; onLearn:()=>void; onCourse:(course:Course)=>void;
-}) {
-  const {fontScale}=useWindowDimensions();
-  const split=!compactWidth&&fontScale<=1.25;
-  return (<>
-        
-        
-        <PageHeader eyebrow="YOUR STUDY SPACE" leadingContent={<Text style={s.greeting}>{new Date().getHours()<12?"Good morning":new Date().getHours()<17?"Good afternoon":"Good evening"} 👋</Text>} title="Your learning dashboard" description="One focused set is enough to keep moving." compact={compactWidth} />
-        <MentorBanner title="Your learning mentor is here" description="Keep learning with source-verified questions and personalised revision." action="Explore courses →" onPress={onLearn}/>
-        <View style={s.examHero}>
-          <View style={s.examHeroTop}><View style={s.examLogo}><Text style={s.examLogoText}>RRB</Text></View><View style={s.examHeroCopy}><Text style={s.examEyebrow}>PREPARING FOR</Text><Text style={s.examName}>RRB NTPC</Text></View></View>
-        </View>
-        {todayLoading && !todayHome ? <View style={s.todayStateCard}><View style={s.todaySkeleton}><View style={s.skeletonLineWide}/><View style={s.skeletonLine}/><View style={s.skeletonBlock}/></View></View> : todayError && !todayHome ? <View style={s.todayStateCard}><Text style={s.tag}>TODAY’S PLAN</Text><Text style={s.cardTitle}>Your plan is temporarily unavailable</Text><Text style={s.body}>{todayError}</Text><ActionButton label="Retry today’s plan" onPress={() => onRetry()} /><ActionButton label="Open practice" onPress={() => onPractice()} variant="secondary" /></View> : <>
-          <View style={{flexDirection:split?"row":"column",gap:10,marginBottom:16}}>
-            <View style={[s.todayGoalCard,{flex:1,backgroundColor:visual.peach,marginBottom:0}]}><VisualTile glyph="🔥" tone={visual.peach}/><Text style={s.todayEyebrow}>LEARNING STREAK</Text><Text style={s.todayGoalTitle}>{todayHome?todayHome.goal.streak_days+" days":"—"}</Text><Text style={s.todayGoalDetail}>Practise consistently to build momentum.</Text></View>
-            <View style={[s.todayGoalCard,{flex:1,marginBottom:0}]}><VisualTile glyph="◎"/><Text style={s.todayEyebrow}>DAILY GOAL</Text><Text style={s.todayGoalTitle}>{todayHome?todayHome.goal.completed_questions+" / "+todayHome.goal.target_questions:"—"} questions</Text><View accessibilityRole="progressbar" accessibilityValue={{min:0,max:100,now:todayHome?.goal.progress_pct??0}} style={s.goalTrack}><View style={[s.goalFill,{width:`${todayHome?.goal.progress_pct??0}%`}]}/></View><Text style={s.todayGoalDetail}>{todayHome?todayHome.goal.progress_pct+"% complete":"Goal unavailable"}</Text></View>
-          </View>
-          {todayHome&&<Text style={[s.todayContentMeta,{marginBottom:12}]}>{todayHome.content.verified_question_count} verified questions · {todayHome.content.bank_version}</Text>}
-          <Text style={s.section}>Your next best step</Text>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={primaryLabel} onPress={() => onPractice()} activeOpacity={0.86} style={s.continueCard}>
-            <VisualTile glyph="▶"/><View style={s.continueCopy}><Text style={s.continueEyebrow}>RECOMMENDED FOR YOU</Text><Text style={s.continueTitle}>{primaryLabel}</Text><Text style={s.continueDetail}>{primaryLabel === "Resume saved practice" ? "Return to your active saved session." : hasQuestions ? "Open your current practice workspace." : "Practice with source-verified questions."}</Text></View><Text style={s.continueArrow}>›</Text>
-          </TouchableOpacity>
-          <View style={s.recommendationCard}><View style={s.recommendationIcon}><Text style={s.recommendationGlyph}>↗</Text></View><View style={{flex:1}}><Text style={s.todayEyebrow}>SMART FOCUS</Text><Text style={s.recommendationTitle}>{todayHome?.recommendation.title || "Build your baseline"}</Text><Text style={s.recommendationDetail}>{todayHome?.recommendation.detail || "Your next recommendation will appear after a few answers."}</Text></View><TouchableOpacity accessibilityRole="button" onPress={() => todayHome?.recommendation.action === "start_practice" ? onPractice() : onRevision()} style={s.recommendationButton}><Text style={s.recommendationButtonText}>Open</Text></TouchableOpacity></View>
-          <View style={s.sectionHeader}><Text style={s.section}>Your progress</Text><TouchableOpacity accessibilityRole="button" onPress={() => onProgress()} style={s.textAction}><Text style={s.seeAll}>View all ›</Text></TouchableOpacity></View>
-          <View style={s.grid}><Metric label="ACCURACY" value={todayHome?.metrics.overall_accuracy_pct == null ? overallAccuracy : `${todayHome.metrics.overall_accuracy_pct}%`} color={C.teal}/><Metric label="LAST 5" value={todayHome?.metrics.last_5_accuracy_pct == null ? lastFiveAccuracy : `${todayHome.metrics.last_5_accuracy_pct}%`} color={C.blue}/><Metric label="QUESTIONS" value={todayHome ? String(todayHome.metrics.total_attempts) : "—"} color={C.amber}/></View>
-          <Text style={s.section}>Quick actions</Text>
-          <View style={s.shortcutGrid}><Shortcut title="Practice" detail="Open practice workspace" onPress={onPractice}/><Shortcut title="Progress" detail="Accuracy and trends" onPress={() => onProgress()}/><Shortcut title="Revision" detail="Review weak topics" onPress={() => onRevision()}/><Shortcut title="Learn" detail="Topics and exam paths" onPress={() => onLearn()}/></View>
-        </>}
-          <View style={s.sectionHeader}><Text style={s.section}>Explore courses</Text><TouchableOpacity accessibilityRole="button" onPress={() => onLearn()} style={s.textAction}><Text style={s.seeAll}>See all</Text></TouchableOpacity></View>
-          <CourseDiscovery courses={courses} status={catalogueStatus} onRetry={onCatalogueRetry} compact onPractice={onCourse} />
-        </>);
+  displayName?:string|null; serviceStatus:"checking"|"online"|"offline"; onProfile:()=>void;
+};
+
+const ink="#171328", purple="#6720DF", secondary="#5D556C";
+const mentor=require("./assets/mentor.jpg"), practice=require("./assets/practice.jpg"), brand=require("./assets/brand.jpg");
+const clamp=(n:number)=>Math.max(0,Math.min(100,n));
+
+function Tap({children,onPress,label,style}:{children:React.ReactNode;onPress:()=>void;label:string;style?:import("react-native").StyleProp<import("react-native").ViewStyle>}) {
+  return <MotionPressable nativeAndroidFeedback accessibilityRole="button" accessibilityLabel={label} onPress={onPress} android_ripple={{color:"#6B24DE22"}} style={style}>{children}</MotionPressable>;
 }
-function Shortcut({title,detail,onPress}:{title:string,detail:string,onPress:()=>void}) {
-  const icon = title === "Practice" ? "▶" : title === "Progress" ? "↗" : title === "Revision" ? "↺" : "▦";
-  return <TouchableOpacity accessibilityRole="button" onPress={onPress} style={s.shortcut}><View style={s.shortcutTop}><VisualTile glyph={icon}/><Text style={s.shortcutArrow}>›</Text></View><Text style={s.shortcutTitle}>{title}</Text><Text style={s.shortcutDetail}>{detail}</Text></TouchableOpacity>;
+function Section({title,icon,action,onPress}:{title:string;icon:string;action?:string;onPress?:()=>void}) {
+  return <View style={ui.section}><Text accessibilityRole="header" style={ui.sectionTitle}><Text style={ui.sectionIcon}>{icon} </Text>{title}</Text>{action&&onPress&&<Tap label={action} onPress={onPress} style={ui.sectionAction}><Text style={ui.link}>{action} →</Text></Tap>}</View>;
+}
+function Bar({value,label}:{value:number;label:string}) {
+  const pct=clamp(value);
+  return <View accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{min:0,max:100,now:pct}} style={ui.track}><View style={[ui.fill,{width:`${pct}%`}]}/></View>;
 }
 
+// Celebrate a real increase in streak once, with native transforms and no JS frame loop.
+function StreakFlame({days}:{days:number|null}) {
+  const allowed=useMotionAllowed();
+  const [scale]=useState(()=>new Animated.Value(1));
+  const previous=useRef(days);
+  useEffect(()=>{
+    const prior=previous.current;
+    previous.current=days;
+    if(!allowed||prior==null||days==null||days<=prior){scale.setValue(1);return;}
+    const animation=Animated.sequence([
+      Animated.timing(scale,{toValue:1.17,duration:150,useNativeDriver:true,isInteraction:false}),
+      Animated.timing(scale,{toValue:1,duration:220,useNativeDriver:true,isInteraction:false}),
+    ]);
+    animation.start();
+    return()=>{animation.stop();scale.setValue(1);};
+  },[days,allowed,scale]);
+  return <Animated.Text accessible={false} importantForAccessibility="no" style={[ui.largeIcon,{transform:[{scale}]}]}>🔥</Animated.Text>;
+}
+function StreakMilestone({days}:{days:number|null}) {
+  const count=Math.min(7,Math.max(0,days??0));
+  return <View accessibilityRole="progressbar" accessibilityLabel="Seven-day streak milestone" accessibilityValue={{min:0,max:7,now:count}} style={ui.streakDots}>
+    {Array.from({length:7},(_,index)=><View key={index} accessible={false} importantForAccessibility="no" style={ui.dotItem}><View style={[ui.dot,index<count&&ui.dotEarned]}><Text style={[ui.dotMark,index<count&&ui.dotMarkEarned]}>{index<count?"✓":"·"}</Text></View><Text style={ui.dotLabel}>{index+1}</Text></View>)}
+  </View>;
+}
+
+export function TodayScreen({todayHome,todayLoading,todayError,hasQuestions,courses,catalogueStatus,onCatalogueRetry,overallAccuracy,lastFiveAccuracy,primaryLabel,onPractice,onRetry,onProgress,onRevision,onLearn,onCourse,displayName,serviceStatus,onProfile}:Props) {
+  const {width,fontScale}=useWindowDimensions();
+  const wide=width>=350&&fontScale<=1.2;
+  const hour=new Date().getHours(), greeting=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";
+  const firstName=displayName?.trim().split(/\s+/)[0];
+  const goal=todayHome?.goal;
+  const metrics=[
+    {icon:"▤",value:todayHome?String(todayHome.content.verified_question_count):"—",label:"Verified questions",bg:"#F2E6FF",color:"#7028D9"},
+    {icon:"ϟ",value:todayHome?String(todayHome.metrics.total_attempts):"—",label:"Questions attempted",bg:"#DFF8EF",color:"#1DA16D"},
+    {icon:"◷",value:todayHome?.metrics.last_5_accuracy_pct==null?lastFiveAccuracy:`${todayHome.metrics.last_5_accuracy_pct}%`,label:"Last 5 accuracy",bg:"#FFF0E5",color:"#CB642C"},
+    {icon:"▥",value:todayHome?.metrics.overall_accuracy_pct==null?overallAccuracy:`${todayHome.metrics.overall_accuracy_pct}%`,label:"Overall accuracy",bg:"#E4F4FF",color:"#197AC3"},
+  ];
+  const shortcuts=[
+    {label:"Revision",icon:"↺",bg:"#F1E4FF",color:"#7824D7",action:onRevision},
+    {label:"Daily practice",icon:"◎",bg:"#FFF0E2",color:"#D56B24",action:onPractice},
+    {label:"Courses",icon:"▤",bg:"#DFF8EB",color:"#13885C",action:onLearn},
+    {label:"Study progress",icon:"▥",bg:"#E2F4FF",color:"#1672B9",action:onProgress},
+  ];
+  return <View style={ui.root} testID="today-design-02">
+    <View style={ui.brandRow}><View style={ui.brand}><Image source={brand} style={ui.brandIcon} accessible={false}/><Text style={ui.brandName}>Tayar.ai</Text></View><Tap label="Open profile and settings" onPress={onProfile} style={ui.avatar}><Text style={ui.avatarText}>{firstName?.charAt(0).toUpperCase()||"T"}</Text></Tap></View>
+    <View style={ui.greeting}><Text accessibilityRole="header" style={ui.greetingTitle}>{greeting}{firstName?", "+firstName:""} 👋</Text><Text style={ui.body}>Keep your learning streak alive and get closer to your goals!</Text></View>
+    {serviceStatus!=="online"&&<Text accessibilityLiveRegion="polite" style={ui.status}>{serviceStatus==="offline"?"Service unavailable · retry later":"Connecting to learning services…"}</Text>}
+    <View style={[ui.hero,!wide&&ui.heroLarge]}>
+      <Image source={mentor} resizeMode="cover" style={[ui.heroArt,!wide&&ui.heroArtLarge]} accessible={false}/>
+      <View style={[ui.heroCopy,!wide&&ui.heroCopyLarge]}><Text style={ui.heroTitle}>Your AI Learning Mentor is Here</Text><Text style={ui.heroDetail}>Learn smarter, practice consistently and prepare with verified questions.</Text><Tap label="Explore courses" onPress={onLearn} style={ui.heroButton}><Text style={ui.heroButtonText}>▶ Explore courses →</Text></Tap></View>
+    </View>
+    {todayLoading&&!todayHome?<View style={ui.state}><ActivityIndicator color={purple}/><Text accessibilityLiveRegion="polite" style={ui.body}>Loading your learning plan…</Text></View>:todayError&&!todayHome?<View style={ui.state}><Text accessibilityRole="header" style={ui.cardTitle}>Your plan is temporarily unavailable</Text><Text style={ui.body}>{todayError}</Text><Tap label="Retry today’s plan" onPress={onRetry} style={ui.retry}><Text style={ui.link}>Retry today’s plan</Text></Tap><Tap label="Open practice" onPress={onPractice} style={ui.retry}><Text style={ui.link}>Open practice</Text></Tap></View>:<>
+      <View style={[ui.group,wide&&ui.row]}>
+        <Tap label="View learning streak and progress" onPress={onProgress} style={[ui.goalCard,ui.streakCard]}><View style={ui.goalTitleRow}><StreakFlame days={goal?.streak_days??null}/><View style={ui.flex}><Text style={ui.cardTitle}>{goal?`${goal.streak_days}-Day Streak`:"Learning streak"}</Text><Text style={ui.small}>{goal&&goal.streak_days>0?"Keep your momentum going!":"Practise consistently."}</Text></View></View><StreakMilestone days={goal?.streak_days??null}/></Tap>
+        <View style={[ui.goalCard,ui.dailyCard]}><View style={ui.goalTitleRow}><Text style={ui.largeIcon}>🎯</Text><View style={ui.flex}><Text style={ui.cardTitle}>Daily Goal</Text><Text style={ui.small}>Practise {goal?goal.target_questions:"—"} questions today</Text></View></View><Bar label="Daily goal progress" value={goal?.progress_pct??0}/><Text style={ui.small}>{goal?`${goal.completed_questions} / ${goal.target_questions} questions`:"Goal unavailable"}</Text></View>
+      </View>
+      <Tap label={primaryLabel} onPress={onPractice} style={ui.continueCard}><Image source={practice} style={[ui.practiceArt,!wide&&{width:64,height:64}]} resizeMode="contain" accessible={false}/><View style={ui.flex}><Text style={ui.link}>▶ {primaryLabel==="Resume saved practice"?"Continue Practice":"Daily Practice"}</Text><Text style={ui.cardTitle}>{primaryLabel}</Text><Text style={ui.small}>{primaryLabel==="Resume saved practice"?"Pick up where you left off":hasQuestions?"Your current practice workspace":todayHome?.exam.name||"RRB NTPC"}</Text></View><Text style={ui.arrow}>→</Text></Tap>
+      <Section title="Your Progress" icon="▥" action="See Full Progress" onPress={onProgress}/>
+      <View style={[ui.metricGrid,wide&&ui.row]}>{metrics.map(item=><View key={item.label} style={[ui.metric,{backgroundColor:item.bg},!wide&&ui.metricHalf]}><Text style={[ui.metricIcon,{color:item.color}]}>{item.icon}</Text><Text style={ui.metricValue}>{item.value}</Text><Text style={ui.metricLabel}>{item.label}</Text></View>)}</View>
+    </>}
+    <Section title="Explore Courses" icon="▤" action="See All Courses" onPress={onLearn}/>
+    <CourseDiscovery courses={courses} status={catalogueStatus} onRetry={onCatalogueRetry} compact todayDesign onPractice={onCourse}/>
+    <Section title="Quick Actions" icon="ϟ"/>
+    <View style={[ui.metricGrid,wide&&ui.row]}>{shortcuts.map(item=><Tap key={item.label} label={item.label} onPress={item.action} style={[ui.shortcut,{backgroundColor:item.bg},!wide&&ui.metricHalf]}><Text style={[ui.metricIcon,{color:item.color}]}>{item.icon}</Text><Text style={ui.shortcutText}>{item.label}</Text></Tap>)}</View>
+    {todayHome&&<View style={ui.recommendation}><View style={ui.flex}><Text style={ui.link}>Smart focus</Text><Text style={ui.cardTitle}>{todayHome.recommendation.title}</Text><Text style={ui.small}>{todayHome.recommendation.detail}</Text></View><Tap label="Open recommended focus" style={ui.cardLink} onPress={todayHome.recommendation.action==="start_practice"?onPractice:onRevision}><Text style={ui.link}>Open →</Text></Tap></View>}
+  </View>;
+}
+const ui=StyleSheet.create({
+  root:{gap:8,paddingBottom:12},flex:{flex:1,minWidth:0},brandRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:48},brand:{flexDirection:"row",alignItems:"center",gap:7},brandIcon:{width:30,height:30,borderRadius:5},brandName:{fontSize:23,fontWeight:"900",color:ink,letterSpacing:-0.8},avatar:{width:48,height:48,borderRadius:22,backgroundColor:"#E9DBFF",alignItems:"center",justifyContent:"center"},avatarText:{fontSize:18,fontWeight:"800",color:purple},
+  greeting:{gap:3},greetingTitle:{fontSize:23,fontWeight:"900",color:ink,letterSpacing:-0.65},body:{fontSize:13,lineHeight:18,color:secondary},status:{fontSize:12,color:secondary},
+  hero:{backgroundColor:"#5420BF",borderRadius:17,minHeight:125,overflow:"hidden",justifyContent:"center"},heroArt:{position:"absolute",right:0,top:0,bottom:0,width:"57%",height:"100%"},heroCopy:{width:"49%",padding:10,gap:5},heroTitle:{fontSize:18,lineHeight:21,fontWeight:"900",color:"#FFFFFF"},heroDetail:{fontSize:11,lineHeight:14,color:"#F1E8FF"},heroButton:{backgroundColor:"#FFFFFF",alignSelf:"flex-start",borderRadius:18,paddingHorizontal:9,minHeight:44,justifyContent:"center"},heroButtonText:{fontSize:10,color:purple,fontWeight:"800"},heroLarge:{paddingTop:110},heroArtLarge:{width:"100%",height:112},heroCopyLarge:{width:"100%"},
+  group:{gap:8},row:{flexDirection:"row"},goalCard:{flex:1,minWidth:0,minHeight:96,padding:9,borderRadius:14,gap:7,borderWidth:1,borderColor:"#FFFFFF",elevation:1},streakCard:{backgroundColor:"#FFF0E8"},streakDots:{flexDirection:"row",justifyContent:"space-between",gap:2},dotItem:{flex:1,alignItems:"center",gap:2},dot:{width:15,height:15,borderRadius:8,borderWidth:1,borderColor:"#D2C4D8",backgroundColor:"#FFF9F5",alignItems:"center",justifyContent:"center"},dotEarned:{backgroundColor:"#26BE72",borderColor:"#26BE72"},dotMark:{fontSize:11,color:"#A79AAC",fontWeight:"800",includeFontPadding:false},dotMarkEarned:{color:"#FFFFFF"},dotLabel:{fontSize:8,color:secondary,includeFontPadding:false},dailyCard:{backgroundColor:"#F2EDFF"},goalTitleRow:{flexDirection:"row",gap:6,alignItems:"center"},largeIcon:{fontSize:25},cardTitle:{fontSize:14,fontWeight:"800",color:ink},small:{fontSize:11,lineHeight:15,color:secondary},cardLink:{minHeight:44,justifyContent:"center",alignSelf:"flex-start"},link:{fontSize:11,fontWeight:"800",color:purple},track:{height:8,backgroundColor:"#DDD4F0",borderRadius:8,overflow:"hidden"},fill:{height:8,borderRadius:8,backgroundColor:purple},
+  continueCard:{flexDirection:"row",alignItems:"center",gap:9,minHeight:88,padding:9,backgroundColor:"#EDE5FF",borderRadius:15,borderWidth:1,borderColor:"#FFFFFF"},practiceArt:{width:98,height:70,borderRadius:9},arrow:{color:purple,fontSize:21,padding:6},section:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:6,minHeight:48},sectionTitle:{flexShrink:1,fontSize:16,fontWeight:"900",color:ink},sectionIcon:{color:purple,fontSize:18},sectionAction:{minHeight:44,justifyContent:"center",alignItems:"flex-end",flexShrink:1},
+  metricGrid:{flexDirection:"row",flexWrap:"wrap",gap:6},metric:{flex:1,minWidth:0,borderRadius:12,padding:7,gap:2,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#FFFFFF"},metricHalf:{flexBasis:"44%"},metricIcon:{fontSize:20,fontWeight:"900"},metricValue:{fontSize:16,fontWeight:"900",color:ink},metricLabel:{fontSize:10,lineHeight:13,textAlign:"center",color:secondary},shortcut:{flex:1,minWidth:0,minHeight:50,borderRadius:12,justifyContent:"center",alignItems:"center",padding:5,gap:3},shortcutText:{fontSize:10,fontWeight:"800",textAlign:"center",color:ink},recommendation:{backgroundColor:"#F2EDFF",borderRadius:14,padding:12,flexDirection:"row",alignItems:"center",gap:8},state:{padding:15,borderRadius:14,backgroundColor:"#FFFFFF",gap:8},retry:{minHeight:44,justifyContent:"center"},
+});

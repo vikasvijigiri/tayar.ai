@@ -77,7 +77,7 @@ adb install "$apk" > "$private/install.log"
 adb shell pm path ai.tayar.adaptive.qa | grep -q '^package:'
 python3 .github/scripts/prepare-device-emulator-qa.py split-flow .maestro/authenticated-navigation.yaml "$private/flows"
 stage=request_otp
-# Never publish raw Maestro logs, screenshots, or JUnit; they contain a
+# Never publish raw Maestro logs, OTP screenshots, or JUnit; they contain a
 # disposable phone verification code. Sanitize actual execution records.
 maestro test -e TEST_PHONE=6000000000 --format junit --output "$private/request.xml" --debug-output "$private/request-debug" --test-output-dir "$private/request-output" "$private/flows/request-otp.yaml" > "$private/request.log" 2>&1
 python3 audits/native/sanitize-auth-junit.py "$private/request.xml" "$evidence/maestro-request.xml"
@@ -103,6 +103,8 @@ stage=persisted_acceptance
   cd backend
   python -m scripts.qa_device_emulator_backend verify --output "$evidence/persisted-journey.json"
 )
+stage=synthetic_visual_evidence
+python3 .github/scripts/publish-device-visual-evidence.py "$private/journey-output" "$evidence"
 # Neither emulator approval nor these sanitized results count as cloud,
 # production signing, Play Billing, real SMS, or physical-device acceptance.
 echo "Native Firebase phone emulator journey and backend persistence verified."
