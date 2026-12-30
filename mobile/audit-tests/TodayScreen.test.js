@@ -9,6 +9,8 @@ function props(overrides={}) {
 test("dashboard uses real metrics and every shortcut has a destination",()=>{
   const p=props();render(<TodayScreen {...p}/>);
   expect(screen.getByText("3-Day Streak")).toBeTruthy();
+  expect(screen.getByTestId("today-hero-title")).toBeTruthy();
+  expect(screen.getByTestId("today-progress-summary")).toBeTruthy();
   expect(screen.getByText("3 / 10 questions")).toBeTruthy();
   expect(screen.getByText("42%")).toBeTruthy();
   expect(screen.queryByText("12-Day Streak")).toBeNull();
@@ -25,4 +27,5 @@ test("failed plan exposes retry and practice without inventing data",()=>{
   expect(p.onRetry).toHaveBeenCalledTimes(1);
   expect(p.onPractice).toHaveBeenCalledTimes(1);
   expect(screen.queryByText("3-Day Streak")).toBeNull();
+  expect(screen.queryByTestId("today-progress-summary")).toBeNull();
 });

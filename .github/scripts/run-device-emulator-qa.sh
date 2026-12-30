@@ -96,13 +96,22 @@ else
   if [[ -s "$private/journey.xml" ]]; then
     python3 audits/native/sanitize-auth-junit.py "$private/journey.xml" "$evidence/maestro-journey.xml" || true
   fi
+  # This screenshot can exist only after the real auth/session-restore and
+  # Today data assertions in the checked-in synthetic flow. Export only that
+  # named, sanitized snapshot if a later step failed. Gate still fails.
+  if [[ -d "$private/journey-output" ]]; then
+    python3 .github/scripts/publish-device-visual-evidence.py "$private/journey-output" "$evidence" --today-diagnostic > "$private/today-diagnostic.log" 2>&1 || true
+  fi
   exit 1
 fi
 stage=persisted_acceptance
-(
+if ! (
   cd backend
   python -m scripts.qa_device_emulator_backend verify --output "$evidence/persisted-journey.json"
-)
+); then
+  python3 .github/scripts/publish-device-visual-evidence.py "$private/journey-output" "$evidence" --today-diagnostic > "$private/today-diagnostic.log" 2>&1 || true
+  exit 1
+fi
 stage=synthetic_visual_evidence
 python3 .github/scripts/publish-device-visual-evidence.py "$private/journey-output" "$evidence"
 # Neither emulator approval nor these sanitized results count as cloud,

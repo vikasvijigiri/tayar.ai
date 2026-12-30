@@ -44,6 +44,30 @@ class SyntheticVisualTests(unittest.TestCase):
                 p.collect(private, root/"missing", profile, env)
             self.assertFalse((root/"missing").exists())
 
+    def test_today_diagnostic_is_explicit_and_never_exports_other_screens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            private = root / "private"
+            private.mkdir()
+            for name in ("today", "learn", "otp"):
+                (private / (name + ".png")).write_bytes(image())
+            profile = {"scope":"local_firebase_emulators_only", "production_release_acceptance":False, "resolution":"320x640"}
+            env = {"APP_ENVIRONMENT":"qa-device-emulator", "FIREBASE_PROJECT_ID":"demo-tayar-device",
+                   "FIREBASE_AUTH_EMULATOR_HOST":"127.0.0.1:9099","FIRESTORE_EMULATOR_HOST":"127.0.0.1:8080"}
+            result = p.collect(private, root / "diagnostic", profile, env, today_diagnostic=True)
+            self.assertEqual(result["scope"], "synthetic_today_diagnostic_only")
+            self.assertFalse(result["production_release_acceptance"])
+            self.assertEqual([entry["screen"] for entry in result["screens"]], ["today"])
+            self.assertEqual([path.name for path in (root / "diagnostic").iterdir()], ["today.png"])
+            with self.assertRaises(ValueError):
+                p.collect(private, root / "full", profile, env)
+            with self.assertRaises(ValueError):
+                p.collect(private, root / "bad", profile, {**env, "APP_ENVIRONMENT":"production"}, today_diagnostic=True)
+            (private / "today.png").unlink()
+            with self.assertRaises(ValueError):
+                p.collect(private, root / "missing", profile, env, today_diagnostic=True)
+            self.assertFalse((root / "missing").exists())
+
     def test_png_crc_and_trailing_payload_rejected(self):
         with self.assertRaises(ValueError):
             p.sanitize_png(image() + b"secret")

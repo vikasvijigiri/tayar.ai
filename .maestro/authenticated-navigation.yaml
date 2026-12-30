@@ -41,7 +41,18 @@ tags:
     timeout: 30000
 - assertNotVisible:
     id: "auth-phone"
-- assertVisible: "Your AI Learning Mentor is Here"
+# A stable semantic ID survives honest copy revisions; wait for real learner
+# metrics and the seeded catalogue before producing visual evidence.
+- assertVisible:
+    id: "today-hero-title"
+- extendedWaitUntil:
+    visible:
+      id: "today-progress-summary"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "today-course-rail"
+    timeout: 30000
 - takeScreenshot: today
 - tapOn: "^Learn$"
 - assertVisible: "Learn & Prepare.*"
