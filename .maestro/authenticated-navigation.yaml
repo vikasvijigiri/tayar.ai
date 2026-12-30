@@ -29,20 +29,78 @@ tags:
     direction: DOWN
 - tapOn: "^Verify$"
 - extendedWaitUntil:
-    visible: "Your learning dashboard"
+    visible:
+      id: "today-design-02"
     timeout: 30000
 - launchApp:
     clearState: false
     stopApp: true
 - extendedWaitUntil:
-    visible: "Your learning dashboard"
+    visible:
+      id: "today-design-02"
     timeout: 30000
 - assertNotVisible:
     id: "auth-phone"
+# A stable semantic ID survives honest copy revisions; wait for real learner
+# metrics and the seeded catalogue before producing visual evidence.
+- assertVisible:
+    id: "today-hero-title"
+- extendedWaitUntil:
+    visible:
+      id: "today-progress-summary"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "today-course-rail"
+    timeout: 30000
 - takeScreenshot: today
-- tapOn: "^Learn$"
-- assertVisible: "Choose your exam"
+# Exercise the real Today quick action after the unscrolled viewport capture.
+- scrollUntilVisible:
+    element:
+      id: "today-quick-courses"
+    direction: DOWN
+- tapOn:
+    id: "today-quick-courses"
+- assertVisible: "Learn & Prepare.*"
 - takeScreenshot: learn
+# Exercise the new real status filters and study-tool routes before answering.
+- tapOn: "Course availability filters"
+- tapOn: "^Available$"
+- scrollUntilVisible:
+    element: "View RRB NTPC course details"
+    direction: DOWN
+- assertNotVisible: "View SSC CGL course details"
+- scrollUntilVisible:
+    element: "Course availability filters"
+    direction: UP
+- tapOn: "Course availability filters"
+- tapOn: "^Coming soon$"
+- scrollUntilVisible:
+    element: "View SSC CGL course details"
+    direction: DOWN
+- assertNotVisible: "View RRB NTPC course details"
+- scrollUntilVisible:
+    element: "^All$"
+    direction: UP
+- tapOn: "^All$"
+- scrollUntilVisible:
+    element: "^Daily Practice$"
+    direction: DOWN
+- tapOn: "^Daily Practice$"
+- assertVisible: "Practice / Quiz"
+- tapOn: "^Learn$"
+- scrollUntilVisible:
+    element: "^Revision$"
+    direction: DOWN
+- tapOn: "^Revision$"
+- assertVisible: "Revision & saved practice"
+- tapOn: "^Learn$"
+- scrollUntilVisible:
+    element: "^Study Progress$"
+    direction: DOWN
+- tapOn: "^Study Progress$"
+- assertVisible: "Your Progress"
+- tapOn: "^Learn$"
 - scrollUntilVisible:
     element: "^SSC$"
     direction: DOWN
@@ -166,7 +224,9 @@ tags:
     visible:
       id: "auth-phone"
     timeout: 30000
-- assertNotVisible: "Your learning dashboard"
+- assertNotVisible:
+    id: "today-design-02"
 - scrollUntilVisible:
     element: "Continue with Google"
     direction: DOWN
+

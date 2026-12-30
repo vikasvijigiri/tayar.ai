@@ -1,6 +1,7 @@
 import React from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity } from "react-native";
-import { colors, radii, spacing } from "../theme/tokens";
+import { ActivityIndicator, StyleSheet, Text } from "react-native";
+import { colors, radii, spacing, welcomeTheme } from "../theme/tokens";
+import { MotionPressable } from "./PremiumMotion";
 import { GradientFill } from "./PremiumVisuals";
 
 type ActionButtonProps = {
@@ -27,13 +28,13 @@ export function ActionButton({
   const danger = variant === "danger";
   const spinnerColor = primary ? colors.background : danger ? colors.danger : colors.accentPrimary;
   return (
-    <TouchableOpacity
+    <MotionPressable
+      nativeAndroidFeedback
       accessibilityRole="button"
       testID={testID}
       accessibilityLabel={accessibilityLabel || label}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
-      activeOpacity={0.82}
       onPress={onPress}
       style={[
         styles.base,
@@ -44,17 +45,17 @@ export function ActionButton({
       {primary && <GradientFill/>}
       <Text style={[styles.label, primary ? styles.primaryLabel : danger ? styles.dangerLabel : styles.secondaryLabel, loading && { opacity: 0 }]}>{label}</Text>
       {loading && <ActivityIndicator color={spinnerColor} style={StyleSheet.absoluteFill} />}
-    </TouchableOpacity>
+    </MotionPressable>
   );
 }
 
 const styles = StyleSheet.create({
   base: { alignItems: "center", justifyContent: "center", borderRadius: radii.pill, minHeight: 52, overflow: "hidden" },
-  primary: { backgroundColor: colors.accentPrimary, paddingVertical: 14, marginTop: 18 },
-  secondary: { borderWidth: 1, borderColor: colors.border, paddingVertical: 12, paddingHorizontal: 14, marginTop: 12 },
+  primary: { backgroundColor: colors.accentPrimary, borderWidth:1, borderColor:welcomeTheme.white, paddingVertical: 14, marginTop: 18 },
+  secondary: { borderWidth: 1, borderColor: colors.border, backgroundColor:welcomeTheme.surface, paddingVertical: 12, paddingHorizontal: 14, marginTop: 12 },
   danger: { borderWidth: 1, borderColor: colors.danger, paddingVertical: 13, marginTop: spacing.lg },
   label: { fontSize: 15, fontWeight: "700" },
-  primaryLabel: { color: "#FFFFFF", fontSize: 16, fontWeight: "900" },
+  primaryLabel: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
   secondaryLabel: { color: colors.accentPrimary },
   dangerLabel: { color: colors.danger, fontWeight: "900" },
   disabled: { opacity: 0.65 },

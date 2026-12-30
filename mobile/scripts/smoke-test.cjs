@@ -45,7 +45,7 @@ for (const screen of ['Today','Learn','Practice','Progress','Revision','Services
 if (!app.includes('Start a new test / restart set')) throw new Error('Missing restart/new-test action');
 if (!app.includes('/health/ready') || !app.includes('/v1/config') || app.includes('"/metrics"') || app.includes("'/metrics'")) throw new Error('Service centre must test public health/config endpoints without probing private metrics');
 if (!app.includes('checkAllServices')) throw new Error('Missing bulk endpoint health check action');
-if (!app.includes('Keep learning')) throw new Error('Missing persistent home shortcuts');
+if (!app.includes('title="Quick Actions"') || !app.includes('action:onRevision') || !app.includes('action:onPractice') || !app.includes('action:onLearn') || !app.includes('action:onProgress')) throw new Error('Missing functional persistent home shortcuts');
 if (!app.includes('8-MINUTE PRACTICE SET')) throw new Error('Missing timed practice session UI');
 if (!app.includes('setRemainingSeconds(480)') || !app.includes('setInterval(')) throw new Error('Missing eight-minute countdown lifecycle');
 if (!app.includes('remainingSeconds===0')) throw new Error('Missing expired-session state');
@@ -94,7 +94,7 @@ if (!app.includes('screen === "Learn"') || !app.includes('screen === "Progress"'
 if (app.includes("Animated.spring(screenMotion")) throw new Error("Tab transitions must not bounce or translate the layout");
 if (app.includes("Animated.spring(scale") || app.includes("Animated.timing(counter")) throw new Error("Metrics must remain stable and immediately readable");
 if (!app.includes("accessibilityLabel={item.label}")) throw new Error("Bottom tabs need accessible labels");
-if (!app.includes("filterCourses(courses, courseFilter)") || !app.includes("onFilter(chip)")) throw new Error("Course discovery must use functional category filters");
+if (!app.includes("filterCourses(courses, courseFilter)") || !app.includes("onFilter(chip.label)")) throw new Error("Course discovery must use functional category filters");
 if (!app.includes("NIZAMABAD · TELANGANA")) throw new Error("Nizamabad offline classroom card is missing");
 console.log("Learner experience checks passed: five tabs, icons, transitions, animated metrics, beginner onboarding, RRB/SSC discovery and Nizamabad classroom");
 if (!app.includes("useWindowDimensions")) throw new Error("Layouts must respond to actual device viewport changes");
@@ -103,11 +103,11 @@ if (!app.includes("fontScale")) throw new Error("Bottom navigation must account 
 if (!app.includes("layout.contentMaxWidth") || !app.includes("layout.comfortableReadingWidth")) throw new Error("Content columns must use shared width tokens");
 if (!app.includes("layout.minimumTouchTarget") || !app.includes("layout.minimumTabHeight")) throw new Error("Bottom navigation touch targets must use shared accessible-size tokens");
 console.log("Responsive layout checks passed: compact phones, font scale, constrained wide layouts and touch target sizing");
-const touchableTags = [...app.matchAll(/<TouchableOpacity\b[^>]*>/gs)].map(([tag]) => tag);
+const touchableTags = [...app.matchAll(/<(?:TouchableOpacity|MotionPressable)\b[^>]*>/gs)].map(([tag]) => tag);
 if (touchableTags.length === 0) throw new Error("No interactive touch surfaces found; accessibility audit must not pass vacuously");
 const missingButtonRole = touchableTags.filter((tag) => !/\baccessibilityRole="button"/.test(tag));
 if (missingButtonRole.length > 0) {
-  throw new Error("Found " + missingButtonRole.length + " TouchableOpacity elements without accessibilityRole=button out of " + touchableTags.length);
+  throw new Error("Found " + missingButtonRole.length + " learner press surfaces without accessibilityRole=button out of " + touchableTags.length);
 }
 console.log("Accessibility checks passed: " + touchableTags.length + " touch surfaces expose button semantics");
 
@@ -119,16 +119,16 @@ for (const token of ['background', 'surfaceRaised', 'textPrimary', 'accentPrimar
 console.log("Design system checks passed: centralized semantic colors, spacing, radii, type, layout and motion tokens");
 
 if (!app.includes('from "./src/components/PageHeader"')) throw new Error("Learner screens must use the shared page header");
-if ((app.match(/<PageHeader\b/g) || []).length !== 7) throw new Error("All seven learner screen headings must use the shared page header");
+if ((app.match(/<PageHeader\b/g) || []).length !== 5 || !app.includes('testID="learn-design-03"') || !app.includes('accessibilityRole="header">Learn &amp; Prepare') || !app.includes('testID="today-design-02"') || !app.includes('accessibilityRole="header" style={ui.greetingTitle}')) throw new Error("Five shared page headers and the design-specific accessible Today and Learn headings are required");
 const pageHeader = readText('src/components/PageHeader.tsx');
 if (!pageHeader.includes('accessibilityRole="header"') || !pageHeader.includes('titleCompact') || !pageHeader.includes("leadingContent?: ReactNode") || !pageHeader.includes("{leadingContent}")) throw new Error("Page headers must expose heading semantics, compact-phone typography and optional leading content");
-console.log("Shared UI checks passed: seven screen headers use accessible responsive typography");
+console.log("Shared UI checks passed: five shared headers and accessible Today and Learn design headings");
 
-if ((app.match(/<SurfaceCard\b/g) || []).length !== 11 || (app.match(/<\/SurfaceCard>/g) || []).length !== 11) throw new Error("All shared content cards must use SurfaceCard with balanced wrappers");
+if ((app.match(/<SurfaceCard\b/g) || []).length !== 12 || (app.match(/<\/SurfaceCard>/g) || []).length !== 12) throw new Error("All shared content cards must use SurfaceCard with balanced wrappers");
 if (!app.includes('from "./src/components/SurfaceCard"')) throw new Error("App must consume the shared SurfaceCard component");
 const surfaceCard = readText('src/components/SurfaceCard.tsx');
 if (!surfaceCard.includes('colors.surface') || !surfaceCard.includes('radii.lg') || !surfaceCard.includes('spacing.lg')) throw new Error("SurfaceCard must use shared design tokens");
-console.log("Shared surface checks passed: eleven content cards use the tokenized SurfaceCard");
+console.log("Shared surface checks passed: twelve content cards use the tokenized SurfaceCard");
 
 if ((app.match(/<ActionButton\b/g) || []).length < 8) throw new Error("Static learner actions must use the shared ActionButton");
 if (!app.includes('from "./src/components/ActionButton"')) throw new Error("App must consume the shared ActionButton");
@@ -161,7 +161,7 @@ const restartConfirmation = readText('src/features/practice/RestartSetConfirmati
 if (!app.includes('restartOpen === "timer" && <RestartSetConfirmation') || !app.includes('restartOpen === "footer" && <RestartSetConfirmation') || !app.includes("onConfirm={confirmRestart}") || !app.includes("onDismiss={dismissRestart}") || !app.includes("if (restartDisabled || !restartOpen) return;") || !restartConfirmation.includes('testID="practice-restart-confirm"') || !restartConfirmation.includes('onPress={onConfirm}') || !restartConfirmation.includes('testID="practice-restart-cancel"') || !restartConfirmation.includes('onPress={onDismiss}') || /<(?:Modal|ScrollView)\b/.test(restartConfirmation)) throw new Error("Restart must require accessible inline confirmation and cancellation in the shared scrolling surface");
 
 if (!app.includes("clearLearnerState()") || !app.includes("observedUid.current !== uid")) throw new Error("Provider changes must clear learner state");
-if (!app.includes("key={screen} style={s.contentScroll}")) throw new Error("Screen changes must reset scroll position");
+if (!app.includes("key={screen} style={[s.contentScroll,")) throw new Error("Screen changes must reset scroll position");
 
 if (!app.includes("onboardFirebase(idToken, result.user.uid, epoch)") || !app.includes("onboardFirebase(firebaseToken, firebaseUser.user.uid, epoch)") || !app.includes("onboardFirebase(idToken, uid, epoch)")) throw new Error("Onboarding must bind the originating user and epoch");
 
@@ -199,3 +199,38 @@ for (const [start, end] of [[verifyStart, googleStart], [googleStart, signOutSta
 }
 if (!root.includes("celebrationEpoch === sessionEpoch.current") || !root.includes("setCelebrationEpoch(null)")) throw new Error("Celebration must be scoped to the current session and cleared on logout");
 console.log("Sign-in celebration gated on explicit verified authentication; no session-restore or failed-login confetti");
+
+
+// Screen 02 must render native, data-driven controls with its original artwork.
+const todayDesign = readText('src/features/home/TodayScreen.tsx');
+for (const name of ['mentor','practice','brand','course-1','course-2','course-3','course-4']) {
+  if (!fs.existsSync('src/features/home/assets/' + name + '.jpg')) throw new Error('Missing Today reference artwork: ' + name);
+}
+if (!todayDesign.includes('goal.completed_questions') || !todayDesign.includes('todayHome.metrics.total_attempts') || !todayDesign.includes('accessibilityRole="progressbar"') || !todayDesign.includes('android_ripple')) throw new Error('Today must retain live data, accessible progress and native press feedback');
+console.log('Today design reference artwork and live-data interaction checks passed');
+
+const premiumMotion=readText("src/components/PremiumMotion.tsx");
+if (!premiumMotion.includes("useNativeDriver:true") || !premiumMotion.includes("reduceMotionChanged") || !premiumMotion.includes("isInteraction:false") || !premiumMotion.includes("subscription.remove()") || !root.includes("<MotionProvider>") || !root.includes("<ScreenArrival key={screen}>") || !actionButton.includes("<MotionPressable")) throw new Error("Premium motion must be bounded, native-driven, accessible and shared");
+if (/Animated\.loop\(|requestAnimationFrame\(|setInterval\(/.test(premiumMotion)) throw new Error("Premium motion cannot use perpetual loops or JS frame timers");
+console.log("Native premium motion contracts passed");
+
+// Fail before bundling if a native static illustration was not included in the checkout.
+const path = require('node:path');
+const sourceFiles = [
+  'App.tsx',
+  ...fs.readdirSync('src', { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && /\.(tsx?|jsx?)$/.test(entry.name))
+    .map(entry => path.join(entry.parentPath || entry.path, entry.name)),
+];
+let bundledArtwork = 0;
+for (const file of sourceFiles) {
+  for (const match of readText(file).matchAll(/require\(\s*["'](\.[^"']+\.(?:png|jpe?g|webp|gif|svg))["']\s*\)/gi)) {
+    const asset = path.resolve(path.dirname(file), match[1]);
+    if (!fs.existsSync(asset) || !fs.statSync(asset).isFile()) {
+      throw new Error('Missing bundled artwork: '+match[1]+' referenced by '+file);
+    }
+    bundledArtwork++;
+  }
+}
+if (bundledArtwork===0) throw new Error('Bundled artwork scan found no native assets');
+console.log('Bundled native artwork references verified: '+bundledArtwork);

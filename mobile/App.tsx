@@ -18,7 +18,7 @@ import type { FirebaseAuthTypes } from "@react-native-firebase/auth";
 import { SessionVault, isPermanentFirebaseSessionError } from "./src/auth/session";
 import { firebaseAuthErrorMessage, getFirebaseSessionToken, getFirebaseUser, sendFirebasePhoneCode, signInWithGoogle as firebaseGoogleSignIn, signOutFirebase, subscribeToFirebaseUser } from "./src/auth/firebase";
 import { apiFetch, DEFAULT_REQUEST_TIMEOUT_MS, sessionAuthenticatedFetch } from "./src/api/client";
-import { C, layout, visual } from "./src/theme/tokens";
+import { C, layout, visual, welcomeTheme } from "./src/theme/tokens";
 import { BrandMark, MentorBanner, VisualTile, WelcomeArtwork, GradientFill } from "./src/components/PremiumVisuals";
 import { s } from "./src/theme/appStyles";
 import { ProScreen } from "./src/features/billing/ProScreen";
@@ -31,7 +31,7 @@ import { PageHeader } from "./src/components/PageHeader";
 import { SurfaceCard } from "./src/components/SurfaceCard";
 import { ActionButton } from "./src/components/ActionButton";
 import { FormField } from "./src/components/FormField";
-import { MotionProvider } from "./src/components/PremiumMotion";
+import { MotionProvider, MotionPressable, ScreenArrival } from "./src/components/PremiumMotion";
 import { ScreenContainer } from "./src/components/ScreenContainer";
 import { SavedPractice } from "./src/components/SavedPractice";
 import { AccountLifecycle } from "./src/components/AccountLifecycle";
@@ -859,6 +859,7 @@ function AppContent() {
     setServiceCheckLoading(false);
   };
 
+  const referenceTabs=fontScale<=1.05&&viewportWidth>=360;
   const timerLabel = `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, "0")}`;
   const lastFiveAccuracy = summary?.last_5_accuracy_pct == null ? "—" : String(summary.last_5_accuracy_pct) + "%";
   const overallAccuracy = summary?.overall_accuracy_pct == null ? "—" : String(summary.overall_accuracy_pct) + "%";
@@ -866,18 +867,18 @@ function AppContent() {
     <SafeAreaView style={s.safe}>
       <StatusBar barStyle="dark-content" backgroundColor={C.bg}/>
       <View style={{flex:1}}>
-      <ScreenContainer key={screen} style={s.contentScroll} contentContainerStyle={[s.page,{paddingHorizontal:pageGutter,paddingTop:pageTopInset,width:"100%",maxWidth:contentMaxWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
-        <View style={s.top} accessibilityRole="header">
+      <ScreenArrival key={screen}><ScreenContainer key={screen} style={[s.contentScroll,(screen==="Today"||screen==="Learn")&&{backgroundColor:welcomeTheme.canvas}]} contentContainerStyle={[s.page,{paddingHorizontal:(screen==="Today"||screen==="Learn")?Math.max(10,pageGutter-10):pageGutter,paddingTop:(screen==="Today"||screen==="Learn")?Platform.OS==="android"?Math.max(insets.top,statusBarInset):4:pageTopInset,width:"100%",maxWidth:contentMaxWidth,alignSelf:"center"}]} keyboardShouldPersistTaps="handled">
+        {screen !== "Today" && screen !== "Learn" && <><View style={s.top} accessibilityRole="header">
           <View style={s.brandCopy}>
             <BrandMark />
             <Text style={s.kicker}>PERSONAL EXAM PREPARATION</Text>
           </View>
           <TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Services")} accessibilityLabel="Open profile and settings" style={s.avatar}><Text style={{color:C.teal,fontWeight:"900",fontSize:17}}>{getFirebaseUser()?.displayName?.trim().charAt(0).toUpperCase() || "•"}</Text></TouchableOpacity>
         </View>
-        <ServiceStatus status={apiStatus}/>
+        <ServiceStatus status={apiStatus}/></>}
         
-        {screen === "Today" && <TodayScreen compactWidth={compactWidth} todayHome={todayHome} todayLoading={todayLoading} todayError={todayError} hasQuestions={questions.length>0} courses={courses} catalogueStatus={catalogueStatus} onCatalogueRetry={()=>setCatalogueRetry(v=>v+1)} overallAccuracy={overallAccuracy} lastFiveAccuracy={lastFiveAccuracy} primaryLabel={learnerServicesEnabled && todayHome?.primary_action.session_id ? "Resume saved practice" : "Open practice"} onPractice={() => { setResumeSessionId(learnerServicesEnabled ? todayHome?.primary_action.session_id ?? null : null); setScreen("Practice"); }} onRetry={() => setTodayRetry(v => v + 1)} onProgress={() => setScreen("Progress")} onRevision={() => setScreen("Revision")} onLearn={() => setScreen("Learn")} onCourse={course => { if (course.id === "rrb_ntpc" && course.status === "published") setScreen("Practice"); else { setCourseFilter(course.id.startsWith("ssc_") ? "SSC" : "All"); setScreen("Learn"); } }} />}
-        {screen === "Learn" && <LearnScreen courses={courses} catalogueStatus={catalogueStatus} onCatalogueRetry={()=>setCatalogueRetry(v=>v+1)} courseFilter={courseFilter} onFilter={setCourseFilter} onPractice={() => setScreen("Practice")} compactWidth={compactWidth} />}
+        {screen === "Today" && <TodayScreen displayName={getFirebaseUser()?.displayName} serviceStatus={apiStatus} onProfile={()=>setScreen("Services")} compactWidth={compactWidth} todayHome={todayHome} todayLoading={todayLoading} todayError={todayError} hasQuestions={questions.length>0} courses={courses} catalogueStatus={catalogueStatus} onCatalogueRetry={()=>setCatalogueRetry(v=>v+1)} overallAccuracy={overallAccuracy} lastFiveAccuracy={lastFiveAccuracy} primaryLabel={learnerServicesEnabled && todayHome?.primary_action.session_id ? "Resume saved practice" : "Open practice"} onPractice={() => { setResumeSessionId(learnerServicesEnabled ? todayHome?.primary_action.session_id ?? null : null); setScreen("Practice"); }} onRetry={() => setTodayRetry(v => v + 1)} onProgress={() => setScreen("Progress")} onRevision={() => setScreen("Revision")} onLearn={() => setScreen("Learn")} onCourse={course => { if (course.id === "rrb_ntpc" && course.status === "published") setScreen("Practice"); else { setCourseFilter(course.id.startsWith("ssc_") ? "SSC" : "All"); setScreen("Learn"); } }} />}
+        {screen === "Learn" && <LearnScreen onRevision={()=>setScreen("Revision")} onProgress={()=>setScreen("Progress")} displayName={getFirebaseUser()?.displayName} serviceStatus={apiStatus} onProfile={()=>setScreen("Services")} courses={courses} catalogueStatus={catalogueStatus} onCatalogueRetry={()=>setCatalogueRetry(v=>v+1)} courseFilter={courseFilter} onFilter={setCourseFilter} onPractice={() => setScreen("Practice")} compactWidth={compactWidth} />}
         {screen === "Practice" && <PracticeScreen savedPractice={learnerServicesEnabled ? <SavedPractice key={sessionEpoch.current} baseUrl={API_BASE_URL} fetcher={authenticatedFetch} initialSessionId={resumeSessionId} /> : null} compactWidth={compactWidth} questions={questions} questionIndex={questionIndex} questionStrategy={questionStrategy} focusTopic={focusTopic} remainingSeconds={remainingSeconds} timerLabel={timerLabel} questionLoading={questionLoading} questionError={questionError} selectedAnswer={selectedAnswer} answerLoading={answerLoading} feedback={feedback} hint={hint} hintLoading={hintLoading} pendingAnswer={answerRequestKeys.current.has(questions[questionIndex]?.id ?? "")} onRestart={startNewTest} onHint={requestHint} onSelect={setSelectedAnswer} onSubmit={submitAnswer} onNext={() => setQuestionIndex(i=>Math.min(i+1,questions.length-1))} onLoadMore={loadMoreQuestions} onProgress={() => setScreen("Progress")} onRevision={() => setScreen("Revision")} />}
         {screen === "Progress" && <ProgressScreen compactWidth={compactWidth} summary={summary} overallAccuracy={overallAccuracy} lastFiveAccuracy={lastFiveAccuracy} historyLoading={historyLoading} attemptHistory={attemptHistory} streakDays={todayHome?.goal.streak_days??null} onPractice={() => setScreen("Practice")} onRevision={() => setScreen("Revision")} />}
         {screen === "Revision" && <RevisionScreen summary={summary} learnerServicesEnabled={learnerServicesEnabled} compactWidth={compactWidth} onPractice={() => setScreen("Practice")} onProgress={() => setScreen("Progress")} />}
@@ -901,10 +902,10 @@ function AppContent() {
           </>}
           <View style={s.crossLinks}><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Practice")} style={s.crossLink}><Text style={s.crossLinkText}>Back to practice →</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" onPress={() => setScreen("Progress")} style={s.crossLink}><Text style={s.crossLinkText}>Open analytics →</Text></TouchableOpacity></View>
         </>}
-        <Text style={s.footer}>Small steps. Strong preparation. · Tayar.ai</Text>
-      </ScreenContainer>
+        {screen!=="Today"&&screen!=="Learn"&&<Text style={s.footer}>Small steps. Strong preparation. · Tayar.ai</Text>}
+      </ScreenContainer></ScreenArrival>
     </View>
-      <View style={[s.bottomBar,{paddingBottom:Math.max(12,insets.bottom,Math.round(8*fontScale)),paddingHorizontal:compactWidth?4:10}]}>{([{key:"Today",label:"Today",glyph:"⌂"},{key:"Learn",label:"Learn",glyph:"▤"},{key:"Practice",label:"Practice",glyph:"◎"},{key:"Progress",label:"Progress",glyph:"▥"},{key:"Services",label:"Profile",glyph:"♙"}] as {key:AppScreen;label:string;glyph:string}[]).map(item=><TouchableOpacity key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected:screen===item.key}} onPress={()=>setScreen(item.key)} activeOpacity={0.78} style={[s.tabButton,{minWidth:layout.minimumTouchTarget,minHeight:layout.minimumTabHeight}]}><View style={[s.tabIconWrap,screen===item.key&&s.tabIconActive]}><Text style={[s.tabGlyph,screen===item.key&&s.tabGlyphActive]}>{item.glyph}</Text></View><Text style={[s.tabLabel,screen===item.key&&s.tabLabelActive]}>{item.label}</Text></TouchableOpacity>)}</View>
+      <View style={[s.bottomBar,{paddingBottom:Math.max(12,insets.bottom,Math.round(8*fontScale)),paddingHorizontal:compactWidth?4:10,...((screen==="Today"||screen==="Learn")&&fontScale<=1.05?{paddingTop:3,backgroundColor:welcomeTheme.surface}:{})}]}>{([{key:"Today",label:"Today",glyph:"⌂"},{key:"Learn",label:"Learn",glyph:"▤"},{key:"Practice",label:"Practice",glyph:"◎"},{key:"Progress",label:"Progress",glyph:"▥"},{key:"Services",label:"Profile",glyph:"♙"}] as {key:AppScreen;label:string;glyph:string}[]).map(item=><MotionPressable nativeAndroidFeedback key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected:screen===item.key}} onPress={()=>setScreen(item.key)} style={[s.tabButton,{minWidth:layout.minimumTouchTarget,minHeight:(screen==="Today"||screen==="Learn")&&fontScale<=1.05?layout.minimumTouchTarget:layout.minimumTabHeight}]}><View style={referenceTabs?[s.tabInner,screen===item.key&&s.tabInnerActive]:{alignItems:"center",justifyContent:"center",gap:3}}><View style={[s.tabIconWrap,screen===item.key&&!referenceTabs&&s.tabIconActive]}><Text style={[s.tabGlyph,referenceTabs&&s.tabGlyphReference,screen===item.key&&s.tabGlyphActive]}>{item.glyph}</Text></View><Text style={[s.tabLabel,referenceTabs&&s.tabLabelReference,screen===item.key&&s.tabLabelActive]}>{item.label}</Text></View></MotionPressable>)}</View>
       {celebrationEpoch !== null && celebrationEpoch === sessionEpoch.current && <SignInCelebration key={celebrationEpoch} onComplete={finishCelebration}/>}
     </SafeAreaView>
   );

@@ -3,9 +3,10 @@ import { ActivityIndicator, Image, StyleSheet, Text, View, useWindowDimensions, 
 import { MotionPressable } from "../../components/PremiumMotion";
 import { FormField } from "../../components/FormField";
 import { welcomeArtwork as art } from "./welcomeArtwork";
+import { welcomeTheme } from "../../theme/tokens";
 
-export const welcomeBackground = "#F6F0FC";
-const ink = "#080A25";
+export const welcomeBackground = welcomeTheme.canvas;
+const ink = welcomeTheme.ink;
 type Props = {
   phone: string; onPhoneChange: (digits: string) => void; onContinue: () => void;
   onGoogle: () => void; busy: boolean; message?: string; error?: boolean;
@@ -16,9 +17,9 @@ export function nationalPhone(value: string): string {
   return (digits.length > 10 && digits.startsWith("91") ? digits.slice(2) : digits).slice(0, 10);
 }
 const features = [
-  { label: "Verified practice", image: art.verified, color: "#F2E3FC", width:265 },
-  { label: "Smart revision", image: art.revision, color: "#FEEFE5", width:256 },
-  { label: "Track progress", image: art.progress, color: "#DCFBEF", width:251 },
+  { label: "Verified practice", image: art.verified, color: welcomeTheme.lilac, width:265 },
+  { label: "Smart revision", image: art.revision, color: welcomeTheme.peach, width:256 },
+  { label: "Track progress", image: art.progress, color: welcomeTheme.mint, width:251 },
 ];
 
 /** Reference art is 941 × 1672. Compress vertical decoration—not touch targets—on short displays. */
@@ -108,15 +109,15 @@ const styles = StyleSheet.create({
   content:{alignItems:"stretch"},
   headingWrap:{position:"relative"},
   heading:{color:ink,fontWeight:"900",textAlign:"center",letterSpacing:-0.7,includeFontPadding:false},
-  subtitle:{color:"#485777",textAlign:"center",includeFontPadding:false},
+  subtitle:{color:welcomeTheme.secondary,textAlign:"center",includeFontPadding:false},
   tiles:{flexDirection:"row",alignItems:"stretch"},
-  tile:{minWidth:0,alignItems:"center",justifyContent:"flex-start",elevation:2,shadowColor:"#A28CC7",shadowOpacity:0.17,shadowRadius:5,shadowOffset:{width:0,height:4}},
+  tile:{minWidth:0,alignItems:"center",justifyContent:"flex-start",elevation:2,shadowColor:welcomeTheme.shadow,shadowOpacity:0.17,shadowRadius:5,shadowOffset:{width:0,height:4}},
   tileText:{color:ink,fontWeight:"800",textAlign:"center",includeFontPadding:false},
   buttonHit:{justifyContent:"center",alignItems:"center"},
-  continue:{overflow:"hidden",justifyContent:"center",alignItems:"center",backgroundColor:"#6B27E7",borderWidth:1,borderColor:"#FFFFFF",elevation:2,shadowColor:"#884AF3"},
+  continue:{overflow:"hidden",justifyContent:"center",alignItems:"center",backgroundColor:welcomeTheme.accent,borderWidth:1,borderColor:"#FFFFFF",elevation:2,shadowColor:"#884AF3"},
   primaryLabel:{flexDirection:"row",alignItems:"center",justifyContent:"center",paddingHorizontal:8,paddingVertical:5},
   continueText:{color:"#FFFFFF",fontWeight:"800",textAlign:"center",includeFontPadding:false},
-  google:{overflow:"hidden",flexDirection:"row",paddingHorizontal:10,paddingVertical:7,backgroundColor:"#FCF9FF",borderWidth:1,borderColor:"#E6DBF9",justifyContent:"center",alignItems:"center",elevation:2,shadowColor:"#AE91E9"},
+  google:{overflow:"hidden",flexDirection:"row",paddingHorizontal:10,paddingVertical:7,backgroundColor:welcomeTheme.surface,borderWidth:1,borderColor:welcomeTheme.border,justifyContent:"center",alignItems:"center",elevation:2,shadowColor:"#AE91E9"},
   googleText:{fontWeight:"800",color:ink,flexShrink:1,textAlign:"center",includeFontPadding:false},
   disabled:{opacity:.65},
   message:{fontSize:13,lineHeight:18,marginTop:8,textAlign:"center"},

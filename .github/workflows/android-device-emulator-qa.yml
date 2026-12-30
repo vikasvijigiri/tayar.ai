@@ -12,6 +12,8 @@ on:
       - ".maestro/authenticated-navigation.yaml"
       - ".github/scripts/*device-emulator-qa*"
       - ".github/scripts/test_device_emulator_qa_profile.py"
+      - ".github/scripts/publish-device-visual-evidence.py"
+      - ".github/scripts/test_publish_device_visual_evidence.py"
       - ".github/scripts/install-maestro.sh"
       - ".github/workflows/android-device-emulator-qa.yml"
       - "audits/native/**"
@@ -77,6 +79,8 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p 'test_prepare_device_emulator_qa.py' -v
       - name: Validate responsive device profile contract
         run: python3 -m unittest discover -s .github/scripts -p 'test_device_emulator_qa_profile.py' -v
+      - name: Test isolated screenshot publisher
+        run: python3 -m unittest discover -s .github/scripts -p "test_publish_device_visual_evidence.py" -v
       - name: Verify isolated backend startup before expensive Android build
         run: |
           npx --yes firebase-tools@14.12.0 emulators:exec --only auth,firestore --project demo-tayar-device --config backend/firebase.emulator.json "bash .github/scripts/diagnose-device-backend.sh"
@@ -196,7 +200,7 @@ jobs:
           if record["device_step_outcome"] == "success" and not record["authenticated_emulator_acceptance"]:
               raise SystemExit("Device success could not be bound to authenticated QA evidence")
           PY
-      - name: Upload only sanitized emulator acceptance records (never APK)
+      - name: Upload sanitized records and allow-listed synthetic screenshots (never APK)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
