@@ -54,3 +54,19 @@ test("dense Today keeps real course and shortcut navigation with compact action 
     expect(p.onLearn).toHaveBeenCalledTimes(2);
   } finally {dims.mockRestore();}
 });
+
+test("compact catalogue decoration preserves actual course names and unpublished status in details",()=>{
+  const rn=require("react-native");
+  const dims=jest.spyOn(rn,"useWindowDimensions").mockReturnValue({width:411,height:731,scale:2.625,fontScale:1});
+  try {
+    const p=props({courses:[{id:"banking_foundation",title:"Banking Exam Preparation",subtitle:"Banking aptitude",description:"Course overview text",status:"planned",question_count:0,image_key:"banking"},{id:"defence_foundation",title:"Defence Exam Preparation",subtitle:"Defence aptitude",description:"Course overview text",status:"planned",question_count:0,image_key:"defence"}]});
+    render(<TodayScreen {...p}/>);
+    expect(screen.getByText("Banking Exams")).toBeTruthy();
+    expect(screen.getByText("Defence Exams")).toBeTruthy();
+    expect(screen.getAllByText("Coming soon")).toHaveLength(2);
+    fireEvent.press(screen.getByRole("button",{name:"View Banking Exam Preparation course details"}));
+    expect(screen.getByText("Banking Exam Preparation")).toBeTruthy();
+    expect(screen.getByText("Banking aptitude")).toBeTruthy();
+    expect(screen.queryByText("Start verified practice →")).toBeNull();
+  } finally {dims.mockRestore();}
+});

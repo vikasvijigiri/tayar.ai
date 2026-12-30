@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
+  Image,
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
@@ -860,6 +861,8 @@ function AppContent() {
   };
 
   const referenceTabs=fontScale<=1.05&&viewportWidth>=360;
+  const todayCompactNav=screen==="Today"&&referenceTabs;
+  const todayNavArt:Partial<Record<AppScreen,number>>={Today:require("./src/features/home/assets/nav-today.png"),Learn:require("./src/features/home/assets/nav-learn.png"),Practice:require("./src/features/home/assets/nav-practice.png"),Progress:require("./src/features/home/assets/nav-progress.png"),Services:require("./src/features/home/assets/nav-profile.png")};
   const timerLabel = `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, "0")}`;
   const lastFiveAccuracy = summary?.last_5_accuracy_pct == null ? "—" : String(summary.last_5_accuracy_pct) + "%";
   const overallAccuracy = summary?.overall_accuracy_pct == null ? "—" : String(summary.overall_accuracy_pct) + "%";
@@ -905,7 +908,7 @@ function AppContent() {
         {screen!=="Today"&&screen!=="Learn"&&<Text style={s.footer}>Small steps. Strong preparation. · Tayar.ai</Text>}
       </ScreenContainer></ScreenArrival>
     </View>
-      <View style={[s.bottomBar,{paddingBottom:Math.max(12,insets.bottom,Math.round(8*fontScale)),paddingHorizontal:compactWidth?4:10,...((screen==="Today"||screen==="Learn")&&fontScale<=1.05?{paddingTop:3,backgroundColor:welcomeTheme.surface}:{})}]}>{([{key:"Today",label:"Today",glyph:"⌂"},{key:"Learn",label:"Learn",glyph:"▤"},{key:"Practice",label:"Practice",glyph:"◎"},{key:"Progress",label:"Progress",glyph:"▥"},{key:"Services",label:"Profile",glyph:"♙"}] as {key:AppScreen;label:string;glyph:string}[]).map(item=><MotionPressable nativeAndroidFeedback key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected:screen===item.key}} onPress={()=>setScreen(item.key)} style={[s.tabButton,{minWidth:layout.minimumTouchTarget,minHeight:(screen==="Today"||screen==="Learn")&&fontScale<=1.05?layout.minimumTouchTarget:layout.minimumTabHeight}]}><View style={referenceTabs?[s.tabInner,screen===item.key&&s.tabInnerActive]:{alignItems:"center",justifyContent:"center",gap:3}}><View style={[s.tabIconWrap,screen===item.key&&!referenceTabs&&s.tabIconActive]}><Text style={[s.tabGlyph,referenceTabs&&s.tabGlyphReference,screen===item.key&&s.tabGlyphActive]}>{item.glyph}</Text></View><Text style={[s.tabLabel,referenceTabs&&s.tabLabelReference,screen===item.key&&s.tabLabelActive]}>{item.label}</Text></View></MotionPressable>)}</View>
+      <View style={[s.bottomBar,{paddingBottom:todayCompactNav?Math.max(insets.bottom,0):Math.max(12,insets.bottom,Math.round(8*fontScale)),paddingHorizontal:compactWidth?4:10,...((screen==="Today"||screen==="Learn")&&fontScale<=1.05?{paddingTop:3,backgroundColor:welcomeTheme.surface}:{})}]}>{([{key:"Today",label:"Today",glyph:"⌂"},{key:"Learn",label:"Learn",glyph:"▤"},{key:"Practice",label:"Practice",glyph:"◎"},{key:"Progress",label:"Progress",glyph:"▥"},{key:"Services",label:"Profile",glyph:"♙"}] as {key:AppScreen;label:string;glyph:string}[]).map(item=><MotionPressable nativeAndroidFeedback key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected:screen===item.key}} onPress={()=>setScreen(item.key)} style={[s.tabButton,{minWidth:layout.minimumTouchTarget,minHeight:(screen==="Today"||screen==="Learn")&&fontScale<=1.05?layout.minimumTouchTarget:layout.minimumTabHeight}]}><View style={referenceTabs?[s.tabInner,screen===item.key&&s.tabInnerActive,todayCompactNav&&{minWidth:64,paddingVertical:0,gap:1,borderRadius:16}]:{alignItems:"center",justifyContent:"center",gap:3}}><View style={[s.tabIconWrap,todayCompactNav&&{height:24},screen===item.key&&!referenceTabs&&s.tabIconActive]}>{todayCompactNav?<Image source={todayNavArt[item.key]} accessible={false} fadeDuration={0} resizeMode="contain" style={{width:20,height:20,tintColor:screen===item.key?welcomeTheme.accent:welcomeTheme.ink}}/>:<Text style={[s.tabGlyph,referenceTabs&&s.tabGlyphReference,screen===item.key&&s.tabGlyphActive]}>{item.glyph}</Text>}</View><Text style={[s.tabLabel,referenceTabs&&s.tabLabelReference,screen===item.key&&s.tabLabelActive]}>{item.label}</Text></View></MotionPressable>)}</View>
       {celebrationEpoch !== null && celebrationEpoch === sessionEpoch.current && <SignInCelebration key={celebrationEpoch} onComplete={finishCelebration}/>}
     </SafeAreaView>
   );
