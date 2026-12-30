@@ -77,6 +77,9 @@ export const layout = {
 } as const;
 
 export const motion = {
+  pressIn: 90,
+  pressScale: 0.975,
+  arrivalOpacity: 0.94,
   fast: 140,
   standard: 220,
   emphasis: 320,

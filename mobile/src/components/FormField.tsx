@@ -26,7 +26,7 @@ type FormFieldProps = Pick<
   | "accessibilityLabel"
   | "accessibilityHint"
   | "testID"
-> & { variant?: "standard" | "welcome-phone"; welcomeHeight?: number; welcomeScale?: number };
+> & { variant?: "standard" | "welcome-phone"; welcomeHeight?: number; welcomeVisualHeight?: number; welcomeScale?: number };
 
 export function FormField({
   value,
@@ -43,6 +43,7 @@ export function FormField({
   autoComplete,
   variant = "standard",
   welcomeHeight = 48,
+  welcomeVisualHeight,
   welcomeScale = 0.414,
   accessibilityLabel,
   accessibilityHint,
@@ -54,11 +55,12 @@ export function FormField({
   const welcome = variant === "welcome-phone";
   // Android EditText must expose its editable value, not a competing contentDescription.
   return (
-    <View style={welcome ? [styles.welcomeRow,{minHeight:Math.max(50,welcomeHeight),borderRadius:38*welcomeScale,paddingHorizontal:38*welcomeScale,gap:24*welcomeScale}] : styles.container}>
+    <View style={welcome ? [styles.welcomeRow,{minHeight:Math.max(50,welcomeHeight),paddingHorizontal:43*welcomeScale,gap:24*welcomeScale}] : styles.container}>
       {welcome ? <>
-        <View style={styles.phoneIcon} accessible={false} importantForAccessibility="no"><View style={styles.phoneDot}/></View>
-        <Text nativeID={labelId} accessibilityLabel={label} style={[styles.prefix,{fontSize:30*welcomeScale}]}>+91</Text>
-        <View style={styles.verticalRule}/>
+        <View pointerEvents="none" accessible={false} importantForAccessibility="no" style={[styles.welcomeBorder,{height:welcomeVisualHeight??welcomeHeight,borderRadius:38*welcomeScale}]}/>
+        <View style={[styles.phoneIcon,{marginRight:13*welcomeScale}]} accessible={false} importantForAccessibility="no"><View style={styles.phoneDot}/></View>
+        <Text nativeID={labelId} accessibilityLabel={label} style={[styles.prefix,{fontSize:30*welcomeScale,minWidth:99*welcomeScale}]}>+91</Text>
+        <View pointerEvents="none" accessible={false} importantForAccessibility="no" style={[styles.verticalRule,{height:44*welcomeScale,marginRight:-6*welcomeScale}]}/>
       </> : !!label && <Text nativeID={labelId} style={styles.label}>{label}</Text>}
       <TextInput
         value={value}
@@ -87,7 +89,8 @@ export function FormField({
 }
 
 const styles = StyleSheet.create({
-  welcomeRow: { minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: "#B6A1F3", backgroundColor: "#FAF7FE", flexDirection: "row", alignItems: "center", paddingHorizontal: 14, gap: 10 },
+  welcomeRow: { minHeight: 48, flexDirection: "row", alignItems: "center", paddingHorizontal: 14, gap: 10 },
+  welcomeBorder:{position:"absolute",left:0,right:0,alignSelf:"center",borderWidth:1,borderColor:"#B6A1F3",backgroundColor:"#FAF7FE"},
   phoneIcon: { width: 12, height: 18, borderWidth: 1.6, borderColor: "#080A25", borderRadius: 3, justifyContent: "flex-end", alignItems: "center", paddingBottom: 2 },
   phoneDot: { height: 2, width: 2, backgroundColor: "#080A25", borderRadius: 1 },
   prefix: { color: "#080A25", fontSize: 14, fontWeight: "800" },

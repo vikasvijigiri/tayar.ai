@@ -44,6 +44,20 @@ describe("sign-in celebration", () => {
     expect(remove).toHaveBeenCalledTimes(1);
   });
 
+  test("parent re-render keeps animation graph and latest completion callback", async () => {
+    const first = jest.fn();
+    const latest = jest.fn();
+    const {rerender} = render(<SignInCelebration onComplete={first}/>);
+    await waitFor(() => expect(screen.getByTestId("sign-in-confetti", {includeHiddenElements: true})).toBeTruthy());
+    rerender(<SignInCelebration onComplete={latest}/>);
+    expect(Animated.timing).toHaveBeenCalledTimes(1);
+    act(() => completion({finished:true}));
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledTimes(1);
+    act(() => completion({finished:true}));
+    expect(latest).toHaveBeenCalledTimes(1);
+  });
+
   test("respects reduce motion and never starts a native animation", async () => {
     AccessibilityInfo.isReduceMotionEnabled.mockResolvedValue(true);
     const onComplete = jest.fn();

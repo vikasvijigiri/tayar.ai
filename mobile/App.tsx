@@ -31,6 +31,7 @@ import { PageHeader } from "./src/components/PageHeader";
 import { SurfaceCard } from "./src/components/SurfaceCard";
 import { ActionButton } from "./src/components/ActionButton";
 import { FormField } from "./src/components/FormField";
+import { MotionProvider } from "./src/components/PremiumMotion";
 import { ScreenContainer } from "./src/components/ScreenContainer";
 import { SavedPractice } from "./src/components/SavedPractice";
 import { AccountLifecycle } from "./src/components/AccountLifecycle";
@@ -306,15 +307,14 @@ function AppContent() {
 
 
   const sendOtp = async () => {
-    setAuthMessage(""); setAuthError(false);
     const phoneDigits = phone.replace(/\D/g, "");
-    const nationalNumber = phoneDigits.startsWith("91") ? phoneDigits.slice(2) : phoneDigits;
+    const nationalNumber = phoneDigits.length === 12 && phoneDigits.startsWith("91") ? phoneDigits.slice(2) : phoneDigits;
     const normalizedPhone = `+91${nationalNumber}`;
     if (!/^[6-9]\d{9}$/.test(nationalNumber)) { setAuthError(true); setAuthMessage("Enter your 10-digit Indian mobile number."); return; }
     const lastSent = otpLastSentAt.current;
     const waitMs = lastSent?.phone === normalizedPhone ? 30000 - (Date.now() - lastSent.at) : 0;
     if (waitMs > 0) { setAuthError(true); setAuthMessage("Wait " + Math.ceil(waitMs / 1000) + "s before requesting another code."); return; }
-    setAuthLoading(true);
+    setAuthMessage(""); setAuthError(false); setAuthLoading(true);
     try { firebaseConfirmation.current = await sendFirebasePhoneCode(normalizedPhone); otpLastSentAt.current = { phone: normalizedPhone, at: Date.now() }; setPhone(normalizedPhone); setOtpSent(true); setAuthMessage("Code sent by Firebase."); }
     catch (error) { setAuthError(true); setAuthMessage(firebaseAuthErrorMessage(error, "Could not send code.")); }
     finally { setAuthLoading(false); }
@@ -911,7 +911,7 @@ function AppContent() {
 }
 
 export default function App() {
-  return <SafeAreaProvider initialMetrics={initialWindowMetrics}><AppContent /></SafeAreaProvider>;
+  return <SafeAreaProvider initialMetrics={initialWindowMetrics}><MotionProvider><AppContent /></MotionProvider></SafeAreaProvider>;
 }
 
 function ServiceStatus({status}:{status:ApiStatus}) {

@@ -27,11 +27,23 @@ describe("approved welcome sign-in design", () => {
     expect(m.primary).toBeGreaterThanOrEqual(48);
     expect(m.google).toBeGreaterThanOrEqual(48);
     expect(m.hero).toBeLessThan(h);
+    expect(m.phoneVisual).toBeLessThanOrEqual(m.phone);
+    expect(m.primaryVisual).toBeLessThanOrEqual(m.primary);
+    expect(m.googleVisual).toBeLessThanOrEqual(m.google);
+    expect(m.primaryGap).toBeGreaterThanOrEqual(0);
+    expect(m.googleGap).toBeGreaterThanOrEqual(0);
   });
   test("does not strip valid national numbers starting with 91", () => {
     expect(nationalPhone("9123456789")).toBe("9123456789");
     expect(nationalPhone("+91 9123456789")).toBe("9123456789");
     expect(nationalPhone("12")).toBe("12");
+  });
+  test("footer uses honest live text rather than claims embedded in artwork", () => {
+    render(<WelcomeSignIn {...props()}/>);
+    expect(screen.getByText("Source-verified\npractice")).toBeTruthy();
+    expect(screen.getByText("Personal\nprogress")).toBeTruthy();
+    expect(screen.getByText("Secure &\nprivate")).toBeTruthy();
+    expect(screen.queryByText(/500K|12\.6K/)).toBeNull();
   });
   test("busy and error state preserve accessibility", () => {
     const callbacks = props();
@@ -41,4 +53,21 @@ describe("approved welcome sign-in design", () => {
     expect(screen.getByRole("button", { name: "Continue" }).props.accessibilityState.disabled).toBe(true);
     expect(screen.getByRole("button", { name: "Continue with Google" }).props.accessibilityState.disabled).toBe(true);
   });
+});
+
+test("reference-ratio viewport uses the original visual coordinate scale",()=>{
+  const m=welcomeMetrics(390,390*1672/941,1);
+  expect(m.y).toBeCloseTo(m.x);
+  expect(m.hero/m.y).toBeCloseTo(561);
+  expect(m.tileHeight/m.y).toBeCloseTo(257);
+  expect(m.tileArtHeight/m.y).toBeCloseTo(170);
+  expect(m.phoneVisual/m.y).toBeCloseTo(95);
+  expect(m.primaryVisual/m.y).toBeCloseTo(102);
+  expect(m.googleVisual/m.y).toBeCloseTo(93);
+});
+test("large accessibility text expands the visual surface instead of clipping the text",()=>{
+  const m=welcomeMetrics(320,600,1.5);
+  expect(m.phoneVisual).toBeGreaterThanOrEqual(75);
+  expect(m.primaryVisual).toBeGreaterThanOrEqual(72);
+  expect(m.googleVisual).toBeGreaterThanOrEqual(72);
 });
