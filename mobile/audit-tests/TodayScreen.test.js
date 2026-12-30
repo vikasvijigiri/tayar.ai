@@ -70,3 +70,30 @@ test("compact catalogue decoration preserves actual course names and unpublished
     expect(screen.queryByText("Start verified practice →")).toBeNull();
   } finally {dims.mockRestore();}
 });
+
+test("dense catalogue leaves room for four quick actions without shrinking their touch targets",()=>{
+  const rn=require("react-native");
+  const dims=jest.spyOn(rn,"useWindowDimensions").mockReturnValue({width:411,height:731,scale:2.625,fontScale:1});
+  try {
+    const entries=[["rrb_ntpc","RRB NTPC"],["ssc_cgl","SSC CGL"],["banking_foundation","Banking Exam Preparation"],["defence_foundation","Defence Exam Preparation"]];
+    const courses=entries.map(([id,title],i)=>({id,title,subtitle:"Exam preparation",description:"Study coverage",status:i===0?"published":"planned",question_count:i===0?50:0,image_key:"study-notes"}));
+    const p=props({courses});
+    render(<TodayScreen {...p}/>);
+    // Guard the compact vertical budget; never apply a fixed maxHeight or
+    // hide overflow on the title/body for larger text or new catalogue names.
+    for(const [id,title] of entries){
+      const card=screen.getByTestId("today-course-"+id);
+      const style=rn.StyleSheet.flatten(card.props.style);
+      expect(style.minHeight).toBeLessThanOrEqual(90);
+      expect(style.maxHeight).toBeUndefined();
+      expect(card.props.accessibilityLabel).toBe("View "+title+" course details");
+    }
+    expect(screen.getByTestId("today-quick-actions")).toBeTruthy();
+    for(const key of ["revision","practice","courses","progress"]){
+      const button=screen.getByTestId("today-quick-"+key);
+      expect(rn.StyleSheet.flatten(button.props.style).minHeight).toBeGreaterThanOrEqual(48);
+      expect(button.props.accessibilityRole).toBe("button");
+    }
+    expect(screen.getByText("Daily Practice")).toBeTruthy();
+  } finally {dims.mockRestore();}
+});
