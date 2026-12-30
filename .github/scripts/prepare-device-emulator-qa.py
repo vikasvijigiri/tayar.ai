@@ -330,6 +330,7 @@ JOURNEY_LABELS = (
     ("today-design-02", "dashboard"),
     ("^Learn$", "learn_navigation"),
     ("Choose your exam", "exam_catalog"),
+    ("Learn & Prepare", "exam_catalog"),
     ("^SSC$", "ssc_filter"),
     ("View SSC CGL course details", "ssc_course"),
     ("^RRB$", "rrb_filter"),

@@ -119,16 +119,16 @@ for (const token of ['background', 'surfaceRaised', 'textPrimary', 'accentPrimar
 console.log("Design system checks passed: centralized semantic colors, spacing, radii, type, layout and motion tokens");
 
 if (!app.includes('from "./src/components/PageHeader"')) throw new Error("Learner screens must use the shared page header");
-if ((app.match(/<PageHeader\b/g) || []).length !== 6 || !app.includes('testID="today-design-02"') || !app.includes('accessibilityRole="header" style={ui.greetingTitle}')) throw new Error("Six shared page headers and the design-specific accessible Today heading are required");
+if ((app.match(/<PageHeader\b/g) || []).length !== 5 || !app.includes('testID="learn-design-03"') || !app.includes('accessibilityRole="header">Learn &amp; Prepare') || !app.includes('testID="today-design-02"') || !app.includes('accessibilityRole="header" style={ui.greetingTitle}')) throw new Error("Five shared page headers and the design-specific accessible Today and Learn headings are required");
 const pageHeader = readText('src/components/PageHeader.tsx');
 if (!pageHeader.includes('accessibilityRole="header"') || !pageHeader.includes('titleCompact') || !pageHeader.includes("leadingContent?: ReactNode") || !pageHeader.includes("{leadingContent}")) throw new Error("Page headers must expose heading semantics, compact-phone typography and optional leading content");
-console.log("Shared UI checks passed: six shared headers and the accessible Today design heading");
+console.log("Shared UI checks passed: five shared headers and accessible Today and Learn design headings");
 
-if ((app.match(/<SurfaceCard\b/g) || []).length !== 11 || (app.match(/<\/SurfaceCard>/g) || []).length !== 11) throw new Error("All shared content cards must use SurfaceCard with balanced wrappers");
+if ((app.match(/<SurfaceCard\b/g) || []).length !== 12 || (app.match(/<\/SurfaceCard>/g) || []).length !== 12) throw new Error("All shared content cards must use SurfaceCard with balanced wrappers");
 if (!app.includes('from "./src/components/SurfaceCard"')) throw new Error("App must consume the shared SurfaceCard component");
 const surfaceCard = readText('src/components/SurfaceCard.tsx');
 if (!surfaceCard.includes('colors.surface') || !surfaceCard.includes('radii.lg') || !surfaceCard.includes('spacing.lg')) throw new Error("SurfaceCard must use shared design tokens");
-console.log("Shared surface checks passed: eleven content cards use the tokenized SurfaceCard");
+console.log("Shared surface checks passed: twelve content cards use the tokenized SurfaceCard");
 
 if ((app.match(/<ActionButton\b/g) || []).length < 8) throw new Error("Static learner actions must use the shared ActionButton");
 if (!app.includes('from "./src/components/ActionButton"')) throw new Error("App must consume the shared ActionButton");

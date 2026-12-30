@@ -44,7 +44,7 @@ tags:
 - assertVisible: "Your AI Learning Mentor is Here"
 - takeScreenshot: today
 - tapOn: "^Learn$"
-- assertVisible: "Choose your exam"
+- assertVisible: "Learn & Prepare.*"
 - takeScreenshot: learn
 - scrollUntilVisible:
     element: "^SSC$"
