@@ -76,3 +76,22 @@ test("reference catalogue categories are real filters and planned courses cannot
   expect(screen.getByText("Not yet available for enrolment")).toBeTruthy();
   expect(screen.queryByRole("button",{name:"Start verified practice →"})).toBeNull();
 });
+
+test("welcome theme is shared and compact search and filters retain 48dp touch targets",()=>{
+  const rn=require("react-native");
+  const {colors,welcomeTheme,layout}=require("../src/theme/tokens");
+  expect(colors.background).toBe(welcomeTheme.canvas);
+  expect(colors.textPrimary).toBe(welcomeTheme.ink);
+  expect(colors.accentPrimary).toBe(welcomeTheme.accent);
+  const dimensions=jest.spyOn(rn,"useWindowDimensions");
+  try {
+    dimensions.mockReturnValue({width:411,height:732,scale:2.625,fontScale:1});
+    render(<LearnScreen {...props}/>);
+    for(const name of ["Course availability filters","SSC","See all courses"]){
+      const button=screen.queryByRole("button",{name});
+      if(name==="See all courses"&&!button) continue;
+      expect(button).toBeTruthy();
+      expect(rn.StyleSheet.flatten(button.props.style).minHeight).toBeGreaterThanOrEqual(layout.minimumTouchTarget);
+    }
+  } finally {dimensions.mockRestore();}
+});

@@ -213,3 +213,24 @@ const premiumMotion=readText("src/components/PremiumMotion.tsx");
 if (!premiumMotion.includes("useNativeDriver:true") || !premiumMotion.includes("reduceMotionChanged") || !premiumMotion.includes("isInteraction:false") || !premiumMotion.includes("subscription.remove()") || !root.includes("<MotionProvider>") || !root.includes("<ScreenArrival key={screen}>") || !actionButton.includes("<MotionPressable")) throw new Error("Premium motion must be bounded, native-driven, accessible and shared");
 if (/Animated\.loop\(|requestAnimationFrame\(|setInterval\(/.test(premiumMotion)) throw new Error("Premium motion cannot use perpetual loops or JS frame timers");
 console.log("Native premium motion contracts passed");
+
+// Fail before bundling if a native static illustration was not included in the checkout.
+const path = require('node:path');
+const sourceFiles = [
+  'App.tsx',
+  ...fs.readdirSync('src', { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && /\.(tsx?|jsx?)$/.test(entry.name))
+    .map(entry => path.join(entry.parentPath || entry.path, entry.name)),
+];
+let bundledArtwork = 0;
+for (const file of sourceFiles) {
+  for (const match of readText(file).matchAll(/require\(\s*["'](\.[^"']+\.(?:png|jpe?g|webp|gif|svg))["']\s*\)/gi)) {
+    const asset = path.resolve(path.dirname(file), match[1]);
+    if (!fs.existsSync(asset) || !fs.statSync(asset).isFile()) {
+      throw new Error('Missing bundled artwork: '+match[1]+' referenced by '+file);
+    }
+    bundledArtwork++;
+  }
+}
+if (bundledArtwork===0) throw new Error('Bundled artwork scan found no native assets');
+console.log('Bundled native artwork references verified: '+bundledArtwork);

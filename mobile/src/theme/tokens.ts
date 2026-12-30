@@ -4,16 +4,24 @@
  * Keep visual primitives here so screens share one source of truth.
  * Existing semantic color aliases are retained for a behavior-preserving migration.
  */
+/** Source of truth: the accepted welcome screen, not illustrative learner data. */
+export const welcomeTheme = {
+  canvas:"#F6F0FC", ink:"#080A25", secondary:"#485777", surface:"#FCF9FF",
+  field:"#FAF7FE", border:"#E6DBF9", strongBorder:"#B6A1F3", accent:"#6B27E7",
+  lilac:"#F2E3FC", peach:"#FEEFE5", mint:"#DCFBEF", sky:"#E4F4FF",
+  shadow:"#A28CC7", white:"#FFFFFF",
+} as const;
+
 export const colors = {
-  background: "#F8F5FF",
-  surface: "#FFFFFF",
-  surfaceRaised: "#F0E9FF",
-  textPrimary: "#17132D",
-  textSecondary: "#59546C",
-  accentPrimary: "#6417D8",
+  background: welcomeTheme.canvas,
+  surface: welcomeTheme.surface,
+  surfaceRaised: welcomeTheme.lilac,
+  textPrimary: welcomeTheme.ink,
+  textSecondary: welcomeTheme.secondary,
+  accentPrimary: welcomeTheme.accent,
   accentSecondary: "#4F18AA",
   accentWarm: "#925414",
-  border: "#E6DDF5",
+  border: welcomeTheme.border,
   danger: "#B42335",
   success: "#087A56",
   overlay: "rgba(23, 19, 45, 0.42)",
@@ -88,4 +96,4 @@ export const motion = {
 export type ColorToken = keyof typeof colors;
 export type SpacingToken = keyof typeof spacing;
 
-export const visual = { violet: "#6417D8", violetDeep: "#41208C", lilac: "#EDE3FF", peach: "#FFF0DC", sky: "#E1F2FF", mint: "#DCF7EB", rose: "#FCE5F1", white: "#FFFFFF" } as const;
+export const visual = { violet: welcomeTheme.accent, violetDeep: "#41208C", lilac: welcomeTheme.lilac, peach: welcomeTheme.peach, sky: welcomeTheme.sky, mint: welcomeTheme.mint, rose: "#FCE5F1", white: "#FFFFFF" } as const;

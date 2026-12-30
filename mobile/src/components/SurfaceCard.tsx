@@ -1,6 +1,6 @@
 import React, { ReactNode } from "react";
 import { StyleSheet, View, ViewStyle, StyleProp } from "react-native";
-import { colors, radii, spacing } from "../theme/tokens";
+import { colors, radii, spacing, welcomeTheme } from "../theme/tokens";
 
 type SurfaceCardProps = {
   children: ReactNode;
@@ -20,7 +20,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     marginBottom: spacing.xl,
-    shadowColor: "#41208C", shadowOpacity: 0.07, shadowRadius: 10,
+    shadowColor: welcomeTheme.shadow, shadowOpacity: 0.15, shadowRadius: 7,
     shadowOffset: { width: 0, height: 4 }, elevation: 2,
   },
 });
