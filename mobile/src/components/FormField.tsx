@@ -55,12 +55,12 @@ export function FormField({
   const welcome = variant === "welcome-phone";
   // Android EditText must expose its editable value, not a competing contentDescription.
   return (
-    <View style={welcome ? [styles.welcomeRow,{minHeight:Math.max(50,welcomeHeight),paddingHorizontal:38*welcomeScale,gap:24*welcomeScale}] : styles.container}>
+    <View style={welcome ? [styles.welcomeRow,{minHeight:Math.max(50,welcomeHeight),paddingHorizontal:43*welcomeScale,gap:24*welcomeScale}] : styles.container}>
       {welcome ? <>
         <View pointerEvents="none" accessible={false} importantForAccessibility="no" style={[styles.welcomeBorder,{height:welcomeVisualHeight??welcomeHeight,borderRadius:38*welcomeScale}]}/>
-        <View style={styles.phoneIcon} accessible={false} importantForAccessibility="no"><View style={styles.phoneDot}/></View>
+        <View style={[styles.phoneIcon,{marginRight:13*welcomeScale}]} accessible={false} importantForAccessibility="no"><View style={styles.phoneDot}/></View>
         <Text nativeID={labelId} accessibilityLabel={label} style={[styles.prefix,{fontSize:30*welcomeScale,minWidth:99*welcomeScale}]}>+91</Text>
-        <View style={styles.verticalRule}/>
+        <View pointerEvents="none" accessible={false} importantForAccessibility="no" style={[styles.verticalRule,{height:44*welcomeScale,marginRight:-6*welcomeScale}]}/>
       </> : !!label && <Text nativeID={labelId} style={styles.label}>{label}</Text>}
       <TextInput
         value={value}

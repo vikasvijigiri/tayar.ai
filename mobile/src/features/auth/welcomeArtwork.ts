@@ -10,7 +10,8 @@ export const welcomeArtwork = {
   shield: require("./assets/shield.png"),
   people: require("./assets/people.png"),
   lock: require("./assets/lock.png"),
-  wave: require("./assets/wave.jpg"),
+  // Original wave and clean background strips; the accessible footer labels remain live native text.
+  footerBackground: require("./assets/footerBackground.jpg"),
   titleSpark: require("./assets/titleSpark.png"),
   buttonSpark: require("./assets/buttonSpark.png"),
 } as const;

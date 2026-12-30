@@ -38,6 +38,13 @@ describe("approved welcome sign-in design", () => {
     expect(nationalPhone("+91 9123456789")).toBe("9123456789");
     expect(nationalPhone("12")).toBe("12");
   });
+  test("footer uses honest live text rather than claims embedded in artwork", () => {
+    render(<WelcomeSignIn {...props()}/>);
+    expect(screen.getByText("Source-verified\npractice")).toBeTruthy();
+    expect(screen.getByText("Personal\nprogress")).toBeTruthy();
+    expect(screen.getByText("Secure &\nprivate")).toBeTruthy();
+    expect(screen.queryByText(/500K|12\.6K/)).toBeNull();
+  });
   test("busy and error state preserve accessibility", () => {
     const callbacks = props();
     render(<WelcomeSignIn {...callbacks} busy message="Please try again" error/>);

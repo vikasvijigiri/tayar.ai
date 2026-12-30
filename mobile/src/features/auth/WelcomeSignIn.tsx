@@ -37,7 +37,7 @@ export function welcomeMetrics(width: number, availableHeight: number, fontScale
     tilesGap:Math.max(0,48*y-(phone-phoneVisual)/2),
     primaryGap:Math.max(0,34*y-(phone-phoneVisual)/2-(primary-primaryVisual)/2),
     googleGap:Math.max(0,22*y-(primary-primaryVisual)/2-(google-googleVisual)/2),
-    waveGap:Math.max(0,20*y-(google-googleVisual)/2),
+    waveGap:Math.max(0,6*y-(google-googleVisual)/2),
     roomy: fontScale <= 1.15,
   };
 }
@@ -51,10 +51,10 @@ const WelcomeIntro=React.memo(function WelcomeIntro({m,showSparks}:{m:ReturnType
   const {x,y,type:t}=m;
   return <>
         <View style={styles.headingWrap}>
-          <Text accessibilityRole="header" accessibilityLabel="Your exam journey starts here" testID="welcome-heading" style={[styles.heading, {fontSize:74*t,lineHeight:m.roomy?Math.max(75*y,70*t):82*t,transform:m.roomy?[{scaleX:1.045},{scaleY:0.94}]:undefined}]}>Your exam journey{"\n"}starts here</Text>
-          {showSparks && <Art source={art.titleSpark} style={{position:"absolute",width:56*x,height:65*x,right:135*x,bottom:0}}/>}
+          <Text accessibilityRole="header" accessibilityLabel="Your exam journey starts here" testID="welcome-heading" style={[styles.heading, {fontSize:74*t,lineHeight:m.roomy?Math.max(75*y,70*t):82*t,transform:m.roomy?[{scaleX:1.066},{scaleY:0.94}]:undefined}]}>Your exam journey{"\n"}starts here</Text>
+          {showSparks && <Art source={art.titleSpark} style={{position:"absolute",width:56*x,height:65*x,right:140*x,bottom:4*y}}/>}
         </View>
-        <Text style={[styles.subtitle, {fontSize:29.5*t,lineHeight:m.roomy?Math.max(38*y,33*t):38*t,marginTop:8*y,marginBottom:33*y,transform:m.roomy?[{scaleX:1.06},{scaleY:0.92}]:undefined}]}>Practice, learn, and track your progress with{"\n"}AI-powered tools to ace your exams.</Text>
+        <Text style={[styles.subtitle, {fontSize:29.5*t,lineHeight:m.roomy?Math.max(38*y,33*t):38*t,marginTop:6*y,marginBottom:35*y,transform:m.roomy?[{scaleX:1.085},{scaleY:0.92}]:undefined}]}>Practice, learn, and track your progress with{"\n"}AI-powered tools to ace your exams.</Text>
         <View style={[styles.tiles, {gap:11*x,marginHorizontal:9*x,marginBottom:m.tilesGap}]}>
           {features.map(feature => (
             <View key={feature.label} style={[styles.tile,{backgroundColor:feature.color,flex:feature.width,minHeight:m.tileHeight,borderRadius:38*x,paddingBottom:7*y}]}>
@@ -92,8 +92,8 @@ export function WelcomeSignIn({ phone, onPhoneChange, onContinue, onGoogle, busy
         </MotionPressable>
         {!!message&&<Text accessibilityRole="alert" style={[styles.message,{color:error?"#9C2342":"#226446"}]}>{message}</Text>}
       </View>
-      <Art source={art.wave} resizeMode="stretch" style={{width:"100%",height:59*y,marginTop:m.waveGap}}/>
-      <View style={[styles.footer,{paddingHorizontal:67*x,paddingTop:4*y,paddingBottom:43*y}]}>
+      <View style={[styles.footer,{marginTop:m.waveGap,paddingHorizontal:67*x,paddingTop:63*y,paddingBottom:57*y}]}>
+        <Art source={art.footerBackground} resizeMode="stretch" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]}/>
         {[{icon:art.shield,label:"Source-verified\npractice"},{icon:art.people,label:"Personal\nprogress"},{icon:art.lock,label:"Secure &\nprivate"}].map((item,i)=>(
           <View key={item.label} style={[styles.footerItem,i===2&&styles.lastFooter,{gap:12*x}]}>
             <Art source={item.icon} style={{width:47*x,height:51*x}}/><Text style={[styles.footerText,{fontSize:22*t,lineHeight:28*t}]}>{item.label}</Text>
