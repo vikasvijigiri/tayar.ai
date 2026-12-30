@@ -30,7 +30,7 @@
     "postcss": "^8.5.31",
     "image-size": "^2.0.4",
     "node-forge": "1.5.0",
-    "minimatch": "11.0.10",
+    "minimatch": "11.0.31",
     "plist": "5.0.1"
   }
 }
