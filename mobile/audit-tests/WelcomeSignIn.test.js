@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import { render, screen, fireEvent } from "@testing-library/react-native";
 import { WelcomeSignIn, nationalPhone, welcomeMetrics } from "../src/features/auth/WelcomeSignIn";
 
@@ -38,6 +38,27 @@ describe("approved welcome sign-in design", () => {
     expect(nationalPhone("+91 9123456789")).toBe("9123456789");
     expect(nationalPhone("12")).toBe("12");
   });
+  test("hero aligns without changing flow and footer artwork is not inside a padded surface", () => {
+    render(<WelcomeSignIn {...props()}/>);
+    const hero=screen.getByRole("image",{name:"Tayar.ai — student learning with an AI companion"});
+    const style=StyleSheet.flatten(hero.props.style);
+    expect(style.transform[0].translateY).toBeGreaterThan(0);
+    expect(style.transform[0].translateY).toBeLessThan(1);
+    const footer=StyleSheet.flatten(screen.getByTestId("welcome-footer-surface").props.style);
+    expect(footer.paddingHorizontal).toBeUndefined();
+    expect(footer.paddingTop).toBeUndefined();
+  });
+
+  test("Android uses bundled heading typeface at standard font scale", () => {
+    const previous=Platform.OS;
+    Platform.OS="android";
+    const dimensions=jest.spyOn(require("react-native"),"useWindowDimensions").mockReturnValue({width:411,height:790,fontScale:1,scale:2.625});
+    try {
+      render(<WelcomeSignIn {...props()}/>);
+      expect(StyleSheet.flatten(screen.getByTestId("welcome-heading").props.style).fontFamily).toBe("TayarWelcomeBold");
+    } finally { dimensions.mockRestore();Platform.OS=previous; }
+  });
+
   test("footer uses honest live text rather than claims embedded in artwork", () => {
     render(<WelcomeSignIn {...props()}/>);
     expect(screen.getByText("Source-verified\npractice")).toBeTruthy();

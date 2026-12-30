@@ -1,11 +1,12 @@
 import React from "react";
-import { ActivityIndicator, Image, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from "react-native";
+import { ActivityIndicator, Image, Platform, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from "react-native";
 import { MotionPressable } from "../../components/PremiumMotion";
 import { FormField } from "../../components/FormField";
 import { welcomeArtwork as art } from "./welcomeArtwork";
 
 export const welcomeBackground = "#F6F0FC";
 const ink = "#080A25";
+const nativeWelcomeFont = {fontFamily:"TayarWelcomeBold",fontWeight:"normal" as const,letterSpacing:0};
 type Props = {
   phone: string; onPhoneChange: (digits: string) => void; onContinue: () => void;
   onGoogle: () => void; busy: boolean; message?: string; error?: boolean;
@@ -49,12 +50,13 @@ function Art({ source, style, resizeMode = "contain" }: { source: ImageSourcePro
 // Static decoration does not need to reconcile on every phone keystroke or validation result.
 const WelcomeIntro=React.memo(function WelcomeIntro({m,showSparks}:{m:ReturnType<typeof welcomeMetrics>;showSparks:boolean}) {
   const {x,y,type:t}=m;
+  const customFont=Platform.OS==="android"&&m.roomy;
   return <>
         <View style={styles.headingWrap}>
-          <Text accessibilityRole="header" accessibilityLabel="Your exam journey starts here" testID="welcome-heading" style={[styles.heading, {fontSize:74*t,lineHeight:m.roomy?Math.max(75*y,70*t):82*t,transform:m.roomy?[{scaleX:1.066},{scaleY:0.94}]:undefined}]}>Your exam journey{"\n"}starts here</Text>
+          <Text accessibilityRole="header" accessibilityLabel="Your exam journey starts here" testID="welcome-heading" style={[styles.heading, customFont&&nativeWelcomeFont, {fontSize:(customFont?68:74)*t,lineHeight:m.roomy?Math.max(75*y,70*t):82*t,transform:m.roomy?(customFont?[{scaleX:0.97},{scaleY:0.99}]:[{scaleX:1.066},{scaleY:0.94}]):undefined}]}>Your exam journey{"\n"}starts here</Text>
           {showSparks && <Art source={art.titleSpark} style={{position:"absolute",width:56*x,height:65*x,right:140*x,bottom:4*y}}/>}
         </View>
-        <Text style={[styles.subtitle, {fontSize:29.5*t,lineHeight:m.roomy?Math.max(38*y,33*t):38*t,marginTop:6*y,marginBottom:35*y,transform:m.roomy?[{scaleX:1.085},{scaleY:0.92}]:undefined}]}>Practice, learn, and track your progress with{"\n"}AI-powered tools to ace your exams.</Text>
+        <Text style={[styles.subtitle, {fontSize:29.5*t,lineHeight:m.roomy?Math.max(38*y,33*t):38*t,marginTop:4*y,marginBottom:37*y,transform:m.roomy?[{scaleX:1.085},{scaleY:0.92}]:undefined}]}>Practice, learn, and track your progress with{"\n"}AI-powered tools to ace your exams.</Text>
         <View style={[styles.tiles, {gap:11*x,marginHorizontal:9*x,marginBottom:m.tilesGap}]}>
           {features.map(feature => (
             <View key={feature.label} style={[styles.tile,{backgroundColor:feature.color,flex:feature.width,minHeight:m.tileHeight,borderRadius:38*x,paddingBottom:7*y}]}>
@@ -72,33 +74,36 @@ export function WelcomeSignIn({ phone, onPhoneChange, onContinue, onGoogle, busy
   const m = React.useMemo(()=>welcomeMetrics(width, availableHeight ?? height, fontScale),[width,availableHeight,height,fontScale]);
   const { x, y, type: t } = m;
   const showSparks = width >= 350 && m.roomy;
+  const customFont=Platform.OS==="android"&&m.roomy;
   return (
     <View style={[styles.page, { width: m.w }]}>
       {/* One continuous original illustration eliminates the previous crop seam and blank right edge. */}
-      <Image source={art.brandHero} resizeMode="stretch" fadeDuration={0} style={{width:"100%",height:m.hero}} accessibilityRole="image" accessibilityLabel="Tayar.ai — student learning with an AI companion"/>
+      <Image source={art.brandHero} resizeMode="stretch" fadeDuration={0} style={{width:"100%",height:m.hero,transform:[{translateY:y}]}} accessible={true} accessibilityRole="image" accessibilityLabel="Tayar.ai — student learning with an AI companion"/>
       <View style={[styles.content, { paddingHorizontal: m.gutter }]}>
         <WelcomeIntro m={m} showSparks={showSparks}/>
         <FormField variant="welcome-phone" welcomeHeight={m.phone} welcomeVisualHeight={m.phoneVisual} welcomeScale={x} testID="auth-phone" accessibilityLabel="Indian phone number" value={phone} onChangeText={value => onPhoneChange(nationalPhone(value))} placeholder="Enter your phone number" keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel-national" editable={!busy} onSubmitEditing={onContinue} returnKeyType="go"/>
-        <View style={{marginTop:m.primaryGap}}>
+        <View style={{marginTop:m.primaryGap,marginRight:m.roomy?15*x:0}}>
           <MotionPressable nativeAndroidFeedback accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{disabled: busy, busy}} disabled={busy} onPress={onContinue} android_ripple={{color:"#FFFFFF33",foreground:true}} style={[styles.buttonHit,{minHeight:m.primary,borderRadius:m.primary/2},busy&&styles.disabled]}>
             <View pointerEvents="none" style={[styles.continue,{position:"absolute",left:0,right:0,height:m.primaryVisual,borderRadius:m.primaryVisual/2}]}><Art source={art.primaryGradient} style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]} resizeMode="stretch"/></View>
-            {busy ? <ActivityIndicator color="#FFFFFF"/> : <View style={styles.primaryLabel}><Text style={[styles.continueText,{fontSize:38*t,transform:m.roomy?[{scaleX:1.04},{scaleY:0.94}]:undefined}]}>Continue</Text><View accessible={false} importantForAccessibility="no" style={{width:44*x,height:32*y,marginLeft:24*x,justifyContent:"center"}}><View style={{width:37*x,height:3*x,borderRadius:2*x,backgroundColor:"#FFFFFF"}}/><View style={{position:"absolute",right:5*x,width:17*x,height:17*x,borderTopWidth:3*x,borderRightWidth:3*x,borderColor:"#FFFFFF",transform:[{rotate:"45deg"}]}}/></View></View>}
+            {busy ? <ActivityIndicator color="#FFFFFF"/> : <View style={[styles.primaryLabel,m.roomy&&{transform:[{translateX:8*x}]}]}><Text style={[styles.continueText,customFont&&nativeWelcomeFont,{fontSize:(customFont?37:38)*t,lineHeight:customFont?48*t:undefined,transform:m.roomy?(customFont?[{scaleX:0.99},{scaleY:0.94},{translateY:-2*y}]:[{scaleX:1.04},{scaleY:0.94}]):undefined}]}>Continue</Text><View accessible={false} importantForAccessibility="no" style={{width:44*x,height:32*y,marginLeft:28*x,justifyContent:"center"}}><View style={{width:37*x,height:4*x,borderRadius:2*x,backgroundColor:"#FFFFFF"}}/><View style={{position:"absolute",right:5*x,width:17*x,height:17*x,borderTopWidth:4*x,borderRightWidth:4*x,borderColor:"#FFFFFF",transform:[{rotate:"45deg"}]}}/></View></View>}
           </MotionPressable>
           {showSparks&&<View pointerEvents="none" style={{position:"absolute",top:-27*y,right:-10*x}}><Art source={art.buttonSpark} style={{width:63*x,height:48*y}}/></View>}
         </View>
         <MotionPressable nativeAndroidFeedback accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled:busy,busy}} disabled={busy} onPress={onGoogle} android_ripple={{color:"#6B27E71A",foreground:true}} style={[styles.buttonHit,{minHeight:m.google,borderRadius:m.google/2,marginTop:m.googleGap},busy&&styles.disabled]}>
           <View pointerEvents="none" style={[styles.google,{position:"absolute",left:0,right:0,height:m.googleVisual,borderRadius:m.googleVisual/2}]}/><View style={[styles.primaryLabel,{gap:26*x}]}><Art source={art.google} style={{width:52*x,height:52*x}}/>
-          <Text style={[styles.googleText,{fontSize:31.5*t,transform:m.roomy?[{scaleX:1.06},{scaleY:0.96}]:undefined}]}>Continue with Google</Text></View>
+          <Text style={[styles.googleText,customFont&&nativeWelcomeFont,{fontSize:(customFont?30:31.5)*t,lineHeight:customFont?40*t:undefined,transform:m.roomy?(customFont?[{scaleY:0.94},{translateY:-2*y}]:[{scaleX:1.06},{scaleY:0.96}]):undefined}]}>Continue with Google</Text></View>
         </MotionPressable>
         {!!message&&<Text accessibilityRole="alert" style={[styles.message,{color:error?"#9C2342":"#226446"}]}>{message}</Text>}
       </View>
-      <View style={[styles.footer,{marginTop:m.waveGap,paddingHorizontal:67*x,paddingTop:63*y,paddingBottom:57*y}]}>
+      <View testID="welcome-footer-surface" style={[styles.footerSurface,{marginTop:m.waveGap}]}>
         <Art source={art.footerBackground} resizeMode="stretch" style={[StyleSheet.absoluteFill,{width:"100%",height:"100%"}]}/>
+        <View style={[styles.footer,{paddingHorizontal:67*x,paddingTop:63*y,paddingBottom:57*y}]}>
         {[{icon:art.shield,label:"Source-verified\npractice"},{icon:art.people,label:"Personal\nprogress"},{icon:art.lock,label:"Secure &\nprivate"}].map((item,i)=>(
-          <View key={item.label} style={[styles.footerItem,i===2&&styles.lastFooter,{gap:12*x}]}>
-            <Art source={item.icon} style={{width:47*x,height:51*x}}/><Text style={[styles.footerText,{fontSize:22*t,lineHeight:28*t}]}>{item.label}</Text>
+          <View key={item.label} style={[styles.footerItem,i===2&&styles.lastFooter,{flex:[282,306,219][i],gap:12*x}]}>
+            <Art source={item.icon} style={{width:51*x,height:55*x}}/><Text style={[styles.footerText,{fontSize:22*t,lineHeight:28*t}]}>{item.label}</Text>
           </View>
         ))}
+        </View>
       </View>
     </View>
   );
@@ -120,7 +125,8 @@ const styles = StyleSheet.create({
   googleText:{fontWeight:"800",color:ink,flexShrink:1,textAlign:"center",includeFontPadding:false},
   disabled:{opacity:.65},
   message:{fontSize:13,lineHeight:18,marginTop:8,textAlign:"center"},
-  footer:{flexDirection:"row",alignItems:"center",backgroundColor:"#E9DDF9"},
+  footerSurface:{backgroundColor:"#E9DDF9"},
+  footer:{flexDirection:"row",alignItems:"center"},
   footerItem:{flex:1,flexDirection:"row",alignItems:"center",justifyContent:"center",borderRightWidth:1,borderRightColor:"#C9B0FA",paddingHorizontal:3},
   lastFooter:{borderRightWidth:0},
   footerText:{color:"#273153",flexShrink:1,includeFontPadding:false},
