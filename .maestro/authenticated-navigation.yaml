@@ -54,7 +54,13 @@ tags:
       id: "today-course-rail"
     timeout: 30000
 - takeScreenshot: today
-- tapOn: "^Learn$"
+# Exercise the real Today quick action after the unscrolled viewport capture.
+- scrollUntilVisible:
+    element:
+      id: "today-quick-courses"
+    direction: DOWN
+- tapOn:
+    id: "today-quick-courses"
 - assertVisible: "Learn & Prepare.*"
 - takeScreenshot: learn
 # Exercise the new real status filters and study-tool routes before answering.

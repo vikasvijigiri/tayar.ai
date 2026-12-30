@@ -29,3 +29,21 @@ test("failed plan exposes retry and practice without inventing data",()=>{
   expect(screen.queryByText("3-Day Streak")).toBeNull();
   expect(screen.queryByTestId("today-progress-summary")).toBeNull();
 });
+
+test("dense Today keeps real course and shortcut navigation with compact action affordances",()=>{
+  const rn=require("react-native");
+  const dims=jest.spyOn(rn,"useWindowDimensions").mockReturnValue({width:411,height:731,scale:2.625,fontScale:1});
+  try {
+    const p=props({courses:[{id:"rrb_ntpc",title:"RRB NTPC",subtitle:"Quantitative aptitude",description:"Verified",status:"published",question_count:50,image_key:"study-notes"}]});
+    render(<TodayScreen {...p}/>);
+    expect(screen.getByText("Quantitative aptitude")).toBeTruthy();
+    expect(screen.getByText("50 questions")).toBeTruthy();
+    expect(screen.getByTestId("today-course-rail")).toBeTruthy();
+    const quick=screen.getByTestId("today-quick-courses");
+    expect(rn.StyleSheet.flatten(quick.props.style).minHeight).toBeGreaterThanOrEqual(48);
+    fireEvent.press(quick);
+    expect(p.onLearn).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByRole("button",{name:"See All Courses"}));
+    expect(p.onLearn).toHaveBeenCalledTimes(2);
+  } finally {dims.mockRestore();}
+});
