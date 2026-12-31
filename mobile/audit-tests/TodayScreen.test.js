@@ -59,11 +59,14 @@ test("compact catalogue decoration preserves actual course names and unpublished
   const rn=require("react-native");
   const dims=jest.spyOn(rn,"useWindowDimensions").mockReturnValue({width:411,height:731,scale:2.625,fontScale:1});
   try {
-    const p=props({courses:[{id:"banking_foundation",title:"Banking Exam Preparation",subtitle:"Banking aptitude",description:"Course overview text",status:"planned",question_count:0,image_key:"banking"},{id:"defence_foundation",title:"Defence Exam Preparation",subtitle:"Defence aptitude",description:"Course overview text",status:"planned",question_count:0,image_key:"defence"}]});
+    const p=props({courses:[{id:"banking_foundation",title:"Banking Exam Preparation",subtitle:"Banking aptitude",description:"Course overview text",status:"catalogue",question_count:0,image_key:"banking"},{id:"defence_foundation",title:"Defence Exam Preparation",subtitle:"Defence aptitude",description:"Course overview text",status:"catalogue",question_count:0,image_key:"defence"}]});
     render(<TodayScreen {...p}/>);
     expect(screen.getByText("Banking Exams")).toBeTruthy();
     expect(screen.getByText("Defence Exams")).toBeTruthy();
     expect(screen.getAllByText("Coming soon")).toHaveLength(2);
+    const statusStyles=screen.getAllByText("Coming soon").map(node=>rn.StyleSheet.flatten(node.props.style).color);
+    expect(statusStyles).toContain("#1762BC");
+    expect(statusStyles).toContain("#5920C2");
     fireEvent.press(screen.getByRole("button",{name:"View Banking Exam Preparation course details"}));
     expect(screen.getByText("Banking Exam Preparation")).toBeTruthy();
     expect(screen.getByText("Banking aptitude")).toBeTruthy();
@@ -76,7 +79,7 @@ test("dense catalogue leaves room for four quick actions without shrinking their
   const dims=jest.spyOn(rn,"useWindowDimensions").mockReturnValue({width:411,height:731,scale:2.625,fontScale:1});
   try {
     const entries=[["rrb_ntpc","RRB NTPC"],["ssc_cgl","SSC CGL"],["banking_foundation","Banking Exam Preparation"],["defence_foundation","Defence Exam Preparation"]];
-    const courses=entries.map(([id,title],i)=>({id,title,subtitle:"Exam preparation",description:"Study coverage",status:i===0?"published":"planned",question_count:i===0?50:0,image_key:"study-notes"}));
+    const courses=entries.map(([id,title],i)=>({id,title,subtitle:"Exam preparation",description:"Study coverage",status:i===0?"published":"catalogue",question_count:i===0?50:0,image_key:"study-notes"}));
     const p=props({courses});
     render(<TodayScreen {...p}/>);
     // Guard the compact vertical budget; never apply a fixed maxHeight or
