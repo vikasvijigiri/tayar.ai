@@ -9,7 +9,7 @@
     "jscpd": "5.4.4",
     "pixelmatch": "7.1.0",
     "pngjs": "7.0.0",
-    "typescript-eslint": "8.76.0"
+    "typescript-eslint": "8.79.0"
   },
   "overrides": {
     "dependency-cruiser": {
