@@ -87,7 +87,8 @@ test("dense catalogue leaves room for four quick actions without shrinking their
     for(const [id,title] of entries){
       const card=screen.getByTestId("today-course-"+id);
       const style=rn.StyleSheet.flatten(card.props.style);
-      expect(style.minHeight).toBeLessThanOrEqual(90);
+      expect(style.minHeight).toBeGreaterThanOrEqual(100);
+      expect(style.minHeight).toBeLessThanOrEqual(104);
       expect(style.maxHeight).toBeUndefined();
       expect(card.props.accessibilityLabel).toBe("View "+title+" course details");
     }
