@@ -9,7 +9,7 @@
     "test": "node ./scripts/smoke-test.cjs && node ./scripts/contracts-test.cjs && node ./scripts/api-client-test.cjs && node ./scripts/session-test.cjs && node ./scripts/lifecycle-client-test.cjs && node ./scripts/learner-interactions-test.cjs"
   },
   "dependencies": {
-    "@react-native-firebase/app": "20.1.0",
+    "@react-native-firebase/app": "27.2.0",
     "@react-native-firebase/auth": "20.1.0",
     "@react-native-google-signin/google-signin": "17.0.0",
     "expo": "~57.0.34",
