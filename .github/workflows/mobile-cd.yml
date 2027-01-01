@@ -60,7 +60,7 @@ jobs:
         # a transient boot failure. The emulator result remains visible as the
         # job result and is not masked by this upload.
         if: always() && vars.APPETIZE_PREVIEW_ENABLED == 'true'
-        uses: appetizeio/github-action-appetize@ad90cd939d77bd5234ee5354ef7780e0bf4b7eaa
+        uses: appetizeio/github-action-appetize@2a2c772c74955925c1a7575fea8e4d58056f547d
         with:
           apiToken: ${{ secrets.APPETIZE_API_TOKEN }}
           # Use the existing preview app when the optional repository secret is
