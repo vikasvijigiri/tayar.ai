@@ -1,23 +1,27 @@
 import React, { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { ActionButton } from "../../components/ActionButton";
-import { MentorBanner, FeatureTile, VisualTile, GradientFill } from "../../components/PremiumVisuals";
-import { SurfaceCard } from "../../components/SurfaceCard";
-import { colors, visual } from "../../theme/tokens";
-
+import { Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
+import {ActionButton} from "../../components/ActionButton";
+import {GradientFill} from "../../components/PremiumVisuals";
+import {ReferenceHeader, ReferenceBanner, reference as s} from "../../components/ReferenceScreen";
+import {welcomeTheme} from "../../theme/tokens";
 const plans=["Monthly","Annual"] as const;
-const plannedPrice = {Monthly: "₹99/month", Annual: "₹799/year"} as const;
+const plannedPrice={Monthly:"₹99/month",Annual:"₹799/year"} as const;
 /** Non-transactional membership preview. No live prices, order creation, or paid access without server/store configuration. */
 export function ProScreen({onBack}:{onBack:()=>void}) {
-  const [selected,setSelected]=useState<(typeof plans)[number]>("Annual");
-  return <>
-    <ActionButton label="← Back to profile" onPress={onBack} variant="secondary"/>
-    <MentorBanner title="Upgrade to Tayar Pro" description="Explore the planned monthly and annual memberships. Checkout is not live yet."/>
-    <Text accessibilityRole="header" style={s.title}>Choose a plan</Text>
-    <View style={s.row}>{plans.map((plan,i)=><TouchableOpacity accessibilityRole="button" accessibilityState={{selected:selected===plan}} accessibilityLabel={plan+" plan preview"} key={plan} onPress={()=>setSelected(plan)} style={[s.plan,{backgroundColor:i===1?visual.peach:visual.lilac},selected===plan&&s.selected]}>{selected===plan&&<GradientFill/>}<VisualTile glyph="▦"/><Text style={[s.planTitle,selected===plan&&s.white]}>{plan}</Text><Text style={[s.body,selected===plan&&s.white]}>Planned {plannedPrice[plan]}</Text><Text style={[s.body,selected===plan&&s.white]}>{selected===plan?"✓ Selected":"Preview"}</Text></TouchableOpacity>)}</View>
-    <SurfaceCard><Text accessibilityRole="header" style={s.title}>Planned membership features</Text><View style={s.row}><FeatureTile glyph="▤" label="Course access"/><FeatureTile glyph="✦" tone={visual.sky} label="Learning tools"/><FeatureTile glyph="↗" tone={visual.mint} label="Revision insights"/><FeatureTile glyph="★" tone={visual.peach} label="Learning milestones"/></View><Text style={s.body}>Benefits and availability will be confirmed before launch.</Text></SurfaceCard>
-    <SurfaceCard><VisualTile glyph="▣" tone={visual.mint}/><Text accessibilityRole="header" style={s.title}>Payment availability</Text><Text style={s.body}>Secure checkout is not enabled. No payment details are collected on this screen.</Text><View style={s.row}><FeatureTile glyph="▣" label="UPI · unavailable"/><FeatureTile glyph="▤" tone={visual.sky} label="Card · unavailable"/><FeatureTile glyph="▦" tone={visual.mint} label="Banking · unavailable"/></View><Text style={s.body}>Payment methods depend on the configured store or eligible checkout provider.</Text></SurfaceCard>
-    <SurfaceCard><VisualTile glyph="%" tone={visual.rose}/><Text accessibilityRole="header" style={s.title}>Promo code</Text><Text style={s.body}>Available once checkout is enabled.</Text></SurfaceCard><SurfaceCard><Text accessibilityRole="header" style={s.title}>Order summary</Text><Text style={s.body}>Selected plan: {selected}</Text><Text style={s.body}>Subtotal: —</Text><Text style={s.body}>Discount: —</Text><Text style={s.body}>Tax: —</Text><Text style={s.body}>Total: unavailable until the store returns a verified price.</Text><ActionButton label="Purchases unavailable" disabled onPress={()=>{}}/></SurfaceCard>
-  </>;
+ const [selected,setSelected]=useState<(typeof plans)[number]>("Annual");
+ const {fontScale,width}=useWindowDimensions(), stacked=fontScale>1.2||width<340;
+ const row=stacked?{gap:6}:{flexDirection:"row" as const,gap:6};
+ return <View testID="pro-checkout-design-09">
+  <ReferenceHeader onBack={onBack}/><ReferenceBanner title="Upgrade to Tayar Pro" description="Preview planned membership. Checkout is not live yet."/>
+  <Text accessibilityRole="header" style={[s.heading,{marginBottom:6}]}>Choose a plan</Text>
+  <View style={[row,{marginBottom:8}]}>{plans.map((plan,i)=><TouchableOpacity key={plan} accessibilityRole="button" accessibilityState={{selected:selected===plan}} accessibilityLabel={plan+" plan preview"} onPress={()=>setSelected(plan)} style={[s.card,{flex:1,minHeight:100,overflow:"hidden",backgroundColor:i===1?"#FFF1E2":"#F1E8FC",borderColor:selected===plan?welcomeTheme.accent:"#E7E1F1",marginBottom:0}]}>
+   {selected===plan&&<GradientFill/>}<Text style={[s.heading,selected===plan&&{color:"#FFFFFF"}]}>{selected===plan?"✓ ":"○ "}{plan}</Text><Text style={[s.small,selected===plan&&{color:"#F4EBFF"}]}>Membership preview</Text><Text style={{fontSize:20,fontWeight:"900",color:selected===plan?"#FFFFFF":welcomeTheme.ink,marginTop:6}}>{`Planned ${plannedPrice[plan]}`}</Text><Text style={[s.small,selected===plan&&{color:"#FFFFFF"}]}>{selected===plan?"Selected":"Preview"}</Text>
+  </TouchableOpacity>)}</View>
+  <Text accessibilityRole="header" style={[s.heading,{marginBottom:6}]}>Planned membership features</Text>
+  <View style={s.card}>{[["▤","Course access","✦","Learning tools"],["↗","Revision insights","★","Learning milestones"]].map(([a,b,c,d])=><View key={b} style={[row,{marginBottom:4}]}>{[[a,b],[c,d]].map(([glyph,label])=><View key={label} style={{flex:1,flexDirection:"row",alignItems:"center",gap:6,minHeight:37}}><Text style={{fontSize:20,color:welcomeTheme.accent}}>{glyph}</Text><Text style={[s.heading,{fontSize:12,flex:1}]}>{label}</Text></View>)}</View>)}<Text style={s.small}>Benefits and availability will be confirmed before launch.</Text></View>
+  <Text accessibilityRole="header" style={[s.heading,{marginBottom:6}]}>Payment availability</Text>
+  <View style={[row,{marginBottom:8}]}>{["UPI","Card","Banking"].map((name,i)=><View key={name} style={[s.card,{flex:1,alignItems:"center",backgroundColor:["#F1E8FC","#EAF2FF","#E8F8F0"][i],marginBottom:0}]}><Text style={{fontSize:19,color:welcomeTheme.accent}}>{["▰","▤","▦"][i]}</Text><Text style={s.heading}>{name}</Text><Text style={s.small}>Unavailable</Text></View>)}</View>
+  <View style={[s.card,s.row]}><Text style={{fontSize:22,color:welcomeTheme.accent}}>%</Text><View style={{flex:1}}><Text accessibilityRole="header" style={s.heading}>Promo code</Text><Text style={s.small}>Available once checkout is enabled.</Text></View></View>
+  <View style={s.card}><Text accessibilityRole="header" style={s.heading}>Order summary</Text><Text style={s.small}>Selected plan: {selected}</Text><Text style={s.small}>Subtotal: —   Discount: —   Tax: —</Text><Text style={s.heading}>Total: unavailable</Text><Text style={s.small}>No payment details are collected. Verified store pricing is required.</Text></View><ActionButton label="Purchases unavailable" disabled onPress={()=>{}}/>
+ </View>;
 }
-const s=StyleSheet.create({title:{fontSize:19,fontWeight:"900",color:colors.textPrimary,marginBottom:12},row:{flexDirection:"row",flexWrap:"wrap",gap:8,marginBottom:12},plan:{overflow:"hidden",flexBasis:96,flexGrow:1,borderRadius:20,padding:12,borderWidth:2,borderColor:colors.border,gap:5,minHeight:112},selected:{borderColor:colors.accentPrimary},white:{color:visual.white},planTitle:{fontSize:16,fontWeight:"900",color:colors.textPrimary},body:{fontSize:14,lineHeight:21,color:colors.textSecondary}});

@@ -95,3 +95,19 @@ test("welcome theme is shared and compact search and filters retain 48dp touch t
     }
   } finally {dimensions.mockRestore();}
 });
+
+test("compact catalogue expansion remains available both below featured cards and in empty filters",()=>{
+  const rn=require("react-native"), dimensions=jest.spyOn(rn,"useWindowDimensions");
+  const onFilter=jest.fn();
+  try {
+    dimensions.mockReturnValue({width:411,height:732,scale:2.625,fontScale:1});
+    const {rerender}=render(<LearnScreen {...props} onFilter={onFilter} courseFilter="SSC"/>);
+    fireEvent.press(screen.getByRole("button",{name:"See all courses"}));
+    expect(onFilter).toHaveBeenCalledWith("All");
+    rerender(<LearnScreen {...props} onFilter={onFilter} courseFilter="Banking"/>);
+    const all=screen.getByRole("button",{name:"See all courses"});
+    expect(rn.StyleSheet.flatten(all.props.style).minHeight).toBeGreaterThanOrEqual(48);
+    fireEvent.press(all);
+    expect(onFilter).toHaveBeenCalledTimes(2);
+  } finally {dimensions.mockRestore();}
+});

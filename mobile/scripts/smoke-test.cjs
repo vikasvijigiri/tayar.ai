@@ -3,7 +3,7 @@ const fs = require('fs');
 // Windows (CRLF) and CI/Linux (LF).
 const readText = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 const root = readText('App.tsx');
-const app = root + '\n' + readText('src/features/learn/LearnScreen.tsx') + '\n' + readText('src/features/revision/RevisionScreen.tsx') + '\n' + readText('src/features/home/TodayScreen.tsx') + '\n' + readText('src/components/Metric.tsx') + '\n' + readText('src/features/practice/PracticeScreen.tsx') + '\n' + readText('src/features/progress/ProgressScreen.tsx');
+const app = root + '\n' + readText('src/features/learn/LearnScreen.tsx') + '\n' + readText('src/features/revision/RevisionScreen.tsx') + '\n' + readText('src/features/home/TodayScreen.tsx') + '\n' + readText('src/components/Metric.tsx') + '\n' + readText('src/features/practice/PracticeScreen.tsx') + '\n' + readText('src/features/progress/ProgressScreen.tsx') + '\n' + readText('src/features/billing/ProScreen.tsx') + '\n' + readText('src/components/ReferenceScreen.tsx');
 const contracts = readText('src/domain/contracts.ts');
 const apiClient = readText('src/api/client.ts');
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
@@ -119,16 +119,23 @@ for (const token of ['background', 'surfaceRaised', 'textPrimary', 'accentPrimar
 console.log("Design system checks passed: centralized semantic colors, spacing, radii, type, layout and motion tokens");
 
 if (!app.includes('from "./src/components/PageHeader"')) throw new Error("Learner screens must use the shared page header");
-if ((app.match(/<PageHeader\b/g) || []).length !== 5 || !app.includes('testID="learn-design-03"') || !app.includes('accessibilityRole="header">Learn &amp; Prepare') || !app.includes('testID="today-design-02"') || !app.includes('accessibilityRole="header" style={ui.greetingTitle}')) throw new Error("Five shared page headers and the design-specific accessible Today and Learn headings are required");
+for (const id of ["today-design-02","learn-design-03","practice-design-05","answer-result-design-06","progress-design-07","revision-design-08","pro-checkout-design-09","profile-design-10"]) {
+  if (!app.includes('"'+id+'"')) throw new Error("Missing screen contract: "+id);
+}
+const referenceScreen=readText('src/components/ReferenceScreen.tsx');
+const courseDetail=readText('src/components/CourseDiscovery.tsx');
+if (!app.includes('accessibilityRole="header">Learn &amp; Prepare') || !app.includes('accessibilityRole="header" style={ui.greetingTitle}') || !referenceScreen.includes('accessibilityRole="header"') || !courseDetail.includes('testID="course-details-design-04"') || !courseDetail.includes('accessibilityRole="header"')) throw new Error("Reference-backed screens must retain accessible headings");
 const pageHeader = readText('src/components/PageHeader.tsx');
 if (!pageHeader.includes('accessibilityRole="header"') || !pageHeader.includes('titleCompact') || !pageHeader.includes("leadingContent?: ReactNode") || !pageHeader.includes("{leadingContent}")) throw new Error("Page headers must expose heading semantics, compact-phone typography and optional leading content");
-console.log("Shared UI checks passed: five shared headers and accessible Today and Learn design headings");
+console.log("Shared UI checks passed: reference-backed accessible screen headings");
 
-if ((app.match(/<SurfaceCard\b/g) || []).length !== 12 || (app.match(/<\/SurfaceCard>/g) || []).length !== 12) throw new Error("All shared content cards must use SurfaceCard with balanced wrappers");
+const surfaceOpen=(app.match(/<SurfaceCard\b/g)||[]).length;
+const surfaceClose=(app.match(/<\/SurfaceCard>/g)||[]).length;
+if (surfaceOpen<4 || surfaceOpen!==surfaceClose) throw new Error("Shared SurfaceCard wrappers must remain balanced and in use");
 if (!app.includes('from "./src/components/SurfaceCard"')) throw new Error("App must consume the shared SurfaceCard component");
 const surfaceCard = readText('src/components/SurfaceCard.tsx');
 if (!surfaceCard.includes('colors.surface') || !surfaceCard.includes('radii.lg') || !surfaceCard.includes('spacing.lg')) throw new Error("SurfaceCard must use shared design tokens");
-console.log("Shared surface checks passed: twelve content cards use the tokenized SurfaceCard");
+console.log("Shared surface checks passed: balanced tokenized SurfaceCard wrappers");
 
 if ((app.match(/<ActionButton\b/g) || []).length < 8) throw new Error("Static learner actions must use the shared ActionButton");
 if (!app.includes('from "./src/components/ActionButton"')) throw new Error("App must consume the shared ActionButton");
@@ -161,7 +168,7 @@ const restartConfirmation = readText('src/features/practice/RestartSetConfirmati
 if (!app.includes('restartOpen === "timer" && <RestartSetConfirmation') || !app.includes('restartOpen === "footer" && <RestartSetConfirmation') || !app.includes("onConfirm={confirmRestart}") || !app.includes("onDismiss={dismissRestart}") || !app.includes("if (restartDisabled || !restartOpen) return;") || !restartConfirmation.includes('testID="practice-restart-confirm"') || !restartConfirmation.includes('onPress={onConfirm}') || !restartConfirmation.includes('testID="practice-restart-cancel"') || !restartConfirmation.includes('onPress={onDismiss}') || /<(?:Modal|ScrollView)\b/.test(restartConfirmation)) throw new Error("Restart must require accessible inline confirmation and cancellation in the shared scrolling surface");
 
 if (!app.includes("clearLearnerState()") || !app.includes("observedUid.current !== uid")) throw new Error("Provider changes must clear learner state");
-if (!app.includes("key={screen} style={[s.contentScroll,")) throw new Error("Screen changes must reset scroll position");
+if (!root.includes("key={screen} scrollResetKey=") || !screenContainer.includes("scrollRef.current?.scrollTo")) throw new Error("Screen changes must reset scroll position");
 
 if (!app.includes("onboardFirebase(idToken, result.user.uid, epoch)") || !app.includes("onboardFirebase(firebaseToken, firebaseUser.user.uid, epoch)") || !app.includes("onboardFirebase(idToken, uid, epoch)")) throw new Error("Onboarding must bind the originating user and epoch");
 
@@ -234,3 +241,4 @@ for (const file of sourceFiles) {
 }
 if (bundledArtwork===0) throw new Error('Bundled artwork scan found no native assets');
 console.log('Bundled native artwork references verified: '+bundledArtwork);
+

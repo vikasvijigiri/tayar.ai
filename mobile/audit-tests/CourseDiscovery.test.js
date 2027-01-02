@@ -174,3 +174,38 @@ test("dense card badges are truthful and full titles remain accessible",()=>{
     expect(screen.queryByRole("button",{name:"Start verified practice →"})).toBeNull();
   } finally {dimensions.mockRestore();}
 });
+
+test("dense Learn expansion retains a full touch target and detail exposes only actual services",()=>{
+  const rn=require("react-native"), dimensions=jest.spyOn(rn,"useWindowDimensions");
+  const expand=jest.fn(), practice=jest.fn();
+  try {
+    dimensions.mockReturnValue({width:411,height:732,scale:2.625,fontScale:1});
+    render(<CourseDiscovery courses={courses} learnDesign onLearnExpand={expand} onPractice={practice}/>);
+    const all=screen.getByRole("button",{name:"See all courses"});
+    expect(rn.StyleSheet.flatten(all.props.style).minHeight).toBeGreaterThanOrEqual(48);
+    fireEvent.press(all);
+    expect(expand).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByRole("button",{name:"View RRB NTPC course details"}));
+    expect(screen.getByRole("header",{name:"Course Details"})).toBeTruthy();
+    expect(screen.getByText("12 source-verified questions")).toBeTruthy();
+    expect(screen.getByText("Worked solutions")).toBeTruthy();
+    expect(screen.queryByText("Completion Certificate")).toBeNull();
+    expect(screen.queryByText("Meet Your Mentors")).toBeNull();
+    fireEvent.press(screen.getByRole("button",{name:"Start verified practice →"}));
+    expect(practice).toHaveBeenCalledWith(courses[0]);
+  } finally {dimensions.mockRestore();}
+});
+
+test("large font detail stacks, and a published course without supported practice cannot start",()=>{
+  const rn=require("react-native"), dimensions=jest.spyOn(rn,"useWindowDimensions");
+  const unsupported={...courses[1],status:"published",question_count:12};
+  try {
+    dimensions.mockReturnValue({width:320,height:640,scale:2,fontScale:1.5});
+    render(<CourseDiscovery courses={[unsupported]} learnDesign onPractice={jest.fn()}/>);
+    fireEvent.press(screen.getByRole("button",{name:"View SSC CGL course details"}));
+    expect(screen.getByText("12 source-verified questions")).toBeTruthy();
+    expect(screen.queryByRole("button",{name:"Start verified practice →"})).toBeNull();
+    fireEvent.press(screen.getByRole("button",{name:"← Back to courses"}));
+    expect(screen.queryByText("Course overview")).toBeNull();
+  } finally {dimensions.mockRestore();}
+});
