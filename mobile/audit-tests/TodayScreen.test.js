@@ -37,11 +37,11 @@ test("dense Today keeps real course and shortcut navigation with compact action 
     const p=props({courses:[{id:"rrb_ntpc",title:"RRB NTPC",subtitle:"Quantitative aptitude",description:"Verified",status:"published",question_count:50,image_key:"study-notes"}]});
     render(<TodayScreen {...p}/>);
     expect(screen.getByRole("button",{name:"View RRB NTPC course details"})).toBeTruthy();
-    expect(screen.queryByText("Quantitative aptitude")).toBeNull();
+    expect(screen.getByText("Quantitative aptitude")).toBeTruthy();
     expect(screen.getByText("50 questions")).toBeTruthy();
     expect(screen.getByTestId("today-course-rail")).toBeTruthy();
     fireEvent.press(screen.getByRole("button",{name:"View RRB NTPC course details"}));
-    expect(screen.getByText("Quantitative aptitude")).toBeTruthy();
+    expect(screen.getAllByText("Quantitative aptitude").length).toBeGreaterThanOrEqual(1);
     fireEvent.press(screen.getByRole("button",{name:"← Back to courses"}));
     const quick=screen.getByTestId("today-quick-courses");
     expect(rn.StyleSheet.flatten(quick.props.style).minHeight).toBeGreaterThanOrEqual(48);
@@ -69,7 +69,7 @@ test("compact catalogue decoration preserves actual course names and unpublished
     expect(statusStyles).toContain("#5920C2");
     fireEvent.press(screen.getByRole("button",{name:"View Banking Exam Preparation course details"}));
     expect(screen.getByText("Banking Exam Preparation")).toBeTruthy();
-    expect(screen.getByText("Banking aptitude")).toBeTruthy();
+    expect(screen.getAllByText("Banking aptitude").length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("Start verified practice →")).toBeNull();
   } finally {dims.mockRestore();}
 });
@@ -87,7 +87,8 @@ test("dense catalogue leaves room for four quick actions without shrinking their
     for(const [id,title] of entries){
       const card=screen.getByTestId("today-course-"+id);
       const style=rn.StyleSheet.flatten(card.props.style);
-      expect(style.minHeight).toBeLessThanOrEqual(90);
+      expect(style.minHeight).toBeGreaterThanOrEqual(96);
+      expect(style.minHeight).toBeLessThanOrEqual(100);
       expect(style.maxHeight).toBeUndefined();
       expect(card.props.accessibilityLabel).toBe("View "+title+" course details");
     }
@@ -98,5 +99,7 @@ test("dense catalogue leaves room for four quick actions without shrinking their
       expect(button.props.accessibilityRole).toBe("button");
     }
     expect(screen.getByText("Daily Practice")).toBeTruthy();
+    expect(screen.getByText("3 / 10 today")).toBeTruthy();
   } finally {dims.mockRestore();}
 });
+
