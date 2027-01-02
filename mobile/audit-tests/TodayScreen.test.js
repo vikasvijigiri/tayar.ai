@@ -101,3 +101,23 @@ test("dense catalogue leaves room for four quick actions without shrinking their
     expect(screen.getByText("Daily Practice")).toBeTruthy();
   } finally {dims.mockRestore();}
 });
+
+test("Today bundled Android heading font is scoped to standard font scale",()=>{
+  const rn=require("react-native");
+  const previous=rn.Platform.OS;
+  rn.Platform.OS="android";
+  const dims=jest.spyOn(rn,"useWindowDimensions").mockReturnValue({width:411,height:731,scale:2.625,fontScale:1});
+  try {
+    const p=props({courses:[{id:"rrb_ntpc",title:"RRB NTPC",subtitle:"Quantitative aptitude",description:"Verified",status:"published",question_count:50,image_key:"study-notes"}]});
+    const {rerender}=render(<TodayScreen {...p}/>);
+    const font=node=>rn.StyleSheet.flatten(node.props.style).fontFamily;
+    expect(font(screen.getByTestId("today-hero-title"))).toBe("TayarTodayBold");
+    expect(font(screen.getByText("Explore Courses"))).toBe("TayarTodayBold");
+    expect(font(screen.getByText("RRB NTPC"))).toBe("TayarTodayBold");
+    dims.mockReturnValue({width:411,height:731,scale:2.625,fontScale:1.4});
+    rerender(<TodayScreen {...p}/>);
+    expect(font(screen.getByTestId("today-hero-title"))).not.toBe("TayarTodayBold");
+    expect(font(screen.getByText("Explore Courses"))).not.toBe("TayarTodayBold");
+    expect(font(screen.getByText("RRB NTPC"))).not.toBe("TayarTodayBold");
+  } finally {dims.mockRestore();rn.Platform.OS=previous;}
+});
